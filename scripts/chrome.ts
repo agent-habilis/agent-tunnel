@@ -57,7 +57,17 @@ export function follow(stream: ReadableStream<Uint8Array>, label: string) {
   }
 }
 
+/**
+ * Start the web server on `port`. With `E2E_WEB_EXTERNAL=1`, a server that
+ * already runs there is used instead, for example the Docker image.
+ */
 export async function startWeb(port: number): Promise<void> {
+  if (process.env.E2E_WEB_EXTERNAL === '1') {
+    await until(`a web server on port ${port}`, () =>
+      fetch(`http://localhost:${port}/app/`).then((response) => response.ok, () => false),
+    )
+    return
+  }
   const web = spawn(['bun', path.join(ROOT, 'web/server.ts')], { PORT: String(port) })
   await follow(web.stdout, 'web').waitFor(/agent-tunnel web on/)
 }

@@ -12,7 +12,7 @@
 import { launchChrome, report, startWeb, step, until, type Page } from './chrome.ts'
 import { checkSampleSite } from './site-checks.ts'
 
-const WEB_PORT = 3458
+const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3458)
 const HOME = `http://localhost:${WEB_PORT}/app/`
 const BIG_BYTES = 5_000_000
 

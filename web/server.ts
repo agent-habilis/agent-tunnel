@@ -133,3 +133,12 @@ const server = Bun.serve({
 })
 
 console.log(`agent-tunnel web on ${server.url}`)
+
+// As process 1 of a container, a signal with no handler is ignored: without
+// these, `docker stop` waits its 10 s and then kills the server.
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, () => {
+    server.stop()
+    process.exit(0)
+  })
+}
