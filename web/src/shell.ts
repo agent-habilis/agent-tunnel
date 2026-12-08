@@ -95,7 +95,7 @@ async function registerWorker(): Promise<void> {
   await navigator.serviceWorker.ready
 }
 
-/** Response body bytes since the last sample. */
+/** Response body bytes from the wire, before decoding, since the last sample. */
 let bytesSinceSample = 0
 
 function sample(tunnel: Tunnel): void {
@@ -127,10 +127,12 @@ async function answer(tunnel: Tunnel, request: FetchRequest, port: MessagePort):
       }
     }
     reply({ type: 'head', status: response.status, headers: JSON.parse(response.headersJson) })
+    let counted = 0
     for (;;) {
       const bytes = await response.read()
+      bytesSinceSample += response.wireBytes - counted
+      counted = response.wireBytes
       if (!bytes || cancelled) break
-      bytesSinceSample += bytes.byteLength
       reply({ type: 'chunk', bytes }, [bytes.buffer])
     }
     response.free()

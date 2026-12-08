@@ -43,9 +43,18 @@ async fn get_with(
     path: &str,
     headers: Vec<(String, String)>,
 ) -> Result<(ResponseHead, Vec<u8>)> {
+    request(connection, "GET", path, headers).await
+}
+
+async fn request(
+    connection: &Connection,
+    method: &str,
+    path: &str,
+    headers: Vec<(String, String)>,
+) -> Result<(ResponseHead, Vec<u8>)> {
     let (mut send, mut recv) = connection.open_bi().await?;
     let request = RequestHead {
-        method: "GET".into(),
+        method: method.into(),
         path: path.into(),
         headers,
     };
@@ -91,6 +100,102 @@ async fn a_native_client_gets_files_over_quic() -> Result<()> {
 
     let (head, _) = get(&connection, "/../secret").await?;
     assert_eq!(head.status, 400);
+
+    connection.close(0u32.into(), b"done");
+    provider.shutdown().await
+}
+
+fn header<'a>(head: &'a ResponseHead, name: &str) -> Option<&'a str> {
+    head.headers
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.as_str())
+}
+
+fn accept(value: &str) -> Vec<(String, String)> {
+    vec![("accept-encoding".into(), value.into())]
+}
+
+fn decode(coding: Option<&str>, body: &[u8]) -> Vec<u8> {
+    use std::io::Read as _;
+    let mut out = Vec::new();
+    match coding {
+        Some("gzip") => {
+            flate2::read::GzDecoder::new(body)
+                .read_to_end(&mut out)
+                .unwrap();
+        }
+        Some("br") => {
+            brotli_decompressor::Decompressor::new(body, 4096)
+                .read_to_end(&mut out)
+                .unwrap();
+        }
+        None => out.extend_from_slice(body),
+        Some(other) => panic!("no decoder for {other}"),
+    }
+    out
+}
+
+#[tokio::test]
+async fn text_goes_out_compressed_as_the_client_accepts() -> Result<()> {
+    let dir = fixture();
+    let script = (0..20_000)
+        .map(|i| format!("let v{i} = {i};\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    std::fs::write(dir.path().join("app.js"), &script)?;
+    std::fs::create_dir(dir.path().join("docs"))?;
+    for i in 0..40 {
+        std::fs::write(dir.path().join("docs").join(format!("note-{i}.txt")), "x")?;
+    }
+    let provider = provider(dir.path()).await?;
+    let client = Endpoint::builder(presets::Minimal)
+        .relay_mode(RelayMode::Disabled)
+        .bind()
+        .await?;
+    let connection = client
+        .connect(provider.endpoint().addr(), HTTP_ALPN)
+        .await?;
+
+    for (accepted, coding) in [("br, gzip", Some("br")), ("gzip", Some("gzip")), ("", None)] {
+        let (head, body) = get_with(&connection, "/app.js", accept(accepted)).await?;
+        assert_eq!(head.status, 200);
+        assert_eq!(header(&head, "content-encoding"), coding, "{accepted}");
+        assert_eq!(header(&head, "vary"), Some("accept-encoding"));
+        if coding.is_some() {
+            assert_eq!(header(&head, "content-length"), None);
+            assert!(body.len() * 4 < script.len(), "{} B", body.len());
+        }
+        assert_eq!(decode(coding, &body), script.as_bytes(), "{accepted}");
+    }
+
+    // The listing is built in memory: the other body path.
+    let (head, body) = get_with(&connection, "/docs/", accept("gzip")).await?;
+    assert_eq!(header(&head, "content-encoding"), Some("gzip"));
+    let html = String::from_utf8(decode(Some("gzip"), &body))?;
+    assert!(html.contains("note-39.txt"));
+
+    // A range, a HEAD, and a type that is compressed already stay identity.
+    let mut ranged = accept("br");
+    ranged.push(("range".into(), "bytes=0-99".into()));
+    let (head, body) = get_with(&connection, "/app.js", ranged).await?;
+    assert_eq!(
+        (head.status, header(&head, "content-encoding")),
+        (206, None)
+    );
+    assert_eq!(body, script.as_bytes()[..100]);
+
+    let (head, body) = request(&connection, "HEAD", "/app.js", accept("br")).await?;
+    assert_eq!(header(&head, "content-encoding"), None);
+    assert_eq!(
+        header(&head, "content-length"),
+        Some(script.len().to_string().as_str())
+    );
+    assert!(body.is_empty());
+
+    let (head, body) = get_with(&connection, "/big.bin", accept("br")).await?;
+    assert_eq!(header(&head, "content-encoding"), None);
+    assert_eq!(body.len(), 300_000);
 
     connection.close(0u32.into(), b"done");
     provider.shutdown().await

@@ -10,7 +10,9 @@
  * `bun scripts/build-wasm.ts`.
  */
 import path from 'node:path'
+import zlib from 'node:zlib'
 
+import { negotiate, type Coding } from './src/encoding.ts'
 import { shellPath, shellRoute, siteRequest } from './src/route.ts'
 
 const PORT = Number(process.env.PORT ?? 3000)
@@ -30,17 +32,41 @@ async function bundle(entry: string): Promise<string> {
   return script!.text()
 }
 
-async function wasm(): Promise<{ path: string; bytes: Uint8Array }> {
-  const file = Bun.file(path.join(WASM_DIST, 'agent_tunnel_wasm_bg.wasm'))
-  if (!(await file.exists())) {
+/** 1 app file in each coding, compressed once. */
+type Asset = { headers: Record<string, string>; identity: Uint8Array } & Record<Coding, Uint8Array>
+
+function asset(body: string | Uint8Array, headers: Record<string, string>): Asset {
+  const identity = typeof body === 'string' ? new TextEncoder().encode(body) : body
+  return {
+    headers,
+    identity,
+    br: zlib.brotliCompressSync(identity, {
+      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY },
+    }),
+    gzip: Bun.gzipSync(identity, { level: 9 }),
+  }
+}
+
+function send(request: Request, { headers, ...bodies }: Asset): Response {
+  const coding = negotiate(request.headers.get('accept-encoding'), ['br', 'gzip'])
+  const vary = { ...headers, vary: 'accept-encoding' }
+  if (!coding) return new Response(bodies.identity, { headers: vary })
+  return new Response(bodies[coding], { headers: { ...vary, 'content-encoding': coding } })
+}
+
+async function wasm(): Promise<{ path: string; asset: Asset }> {
+  const binary = path.join(WASM_DIST, 'agent_tunnel_wasm_bg.wasm')
+  const files = [binary, `${binary}.br`, `${binary}.gz`].map((name) => Bun.file(name))
+  if (!(await Promise.all(files.map((file) => file.exists()))).every(Boolean)) {
     console.error('error: no wasm build. Run: bun scripts/build-wasm.ts')
     process.exit(1)
   }
-  const bytes = new Uint8Array(await file.arrayBuffer())
+  const [identity, br, gzip] = await Promise.all(files.map(async (file) => new Uint8Array(await file.arrayBuffer())))
   // The name carries the content hash, so the browser can cache it forever
   // and a rebuild can never answer with a stale binary.
-  const digest = new Bun.CryptoHasher('sha256').update(bytes).digest('hex').slice(0, 12)
-  return { path: `/wasm/agent_tunnel_wasm_bg.${digest}.wasm`, bytes }
+  const digest = new Bun.CryptoHasher('sha256').update(identity!).digest('hex').slice(0, 12)
+  const headers = { 'content-type': 'application/wasm', 'cache-control': 'public, max-age=31536000, immutable' }
+  return { path: `/wasm/agent_tunnel_wasm_bg.${digest}.wasm`, asset: { headers, identity: identity!, br: br!, gzip: gzip! } }
 }
 
 const [shellJs, homeJs, swJs, binary] = await Promise.all([
@@ -51,7 +77,7 @@ const [shellJs, homeJs, swJs, binary] = await Promise.all([
 ])
 const page = async (name: string) =>
   (await Bun.file(path.join(WEB, name)).text()).replace('{{WASM_PATH}}', binary.path)
-const [shellHtml, homeHtml] = await Promise.all([page('shell.html'), page('home.html')])
+const text = (name: string) => Bun.file(path.join(WEB, name)).text()
 // `dot`: a hidden file keeps its folder in the snapshot, as a pick does.
 const sampleFiles = [...new Bun.Glob('**/*').scanSync({ cwd: SAMPLE, dot: true })].sort()
 const isSampleFile = new Set(sampleFiles)
@@ -60,40 +86,37 @@ const HTML = { 'content-type': 'text/html; charset=utf-8', ...NO_CACHE }
 const JS = { 'content-type': 'text/javascript; charset=utf-8', ...NO_CACHE }
 const CSS = { 'content-type': 'text/css; charset=utf-8', ...NO_CACHE }
 
+const APP: Record<string, Asset> = {
+  '/app/': asset(await page('home.html'), HTML),
+  '/home.js': asset(homeJs, JS),
+  '/home.css': asset(await text('home.css'), CSS),
+  '/shell.js': asset(shellJs, JS),
+  '/shell.css': asset(await text('shell.css'), CSS),
+  // The worker lives at `/sw.js` and controls `/app/`.
+  '/sw.js': asset(swJs, { ...JS, 'service-worker-allowed': '/app/' }),
+  [binary.path]: binary.asset,
+}
+const shellPage = asset(await page('shell.html'), HTML)
+
 const server = Bun.serve({
   port: PORT,
   fetch(request) {
     const url = new URL(request.url)
+    const app = APP[url.pathname]
+    if (app) return send(request, app)
     switch (url.pathname) {
       case '/':
       case '/app':
         return Response.redirect('/app/', 302)
-      case '/app/':
-        return new Response(homeHtml, { headers: HTML })
-      case '/home.js':
-        return new Response(homeJs, { headers: JS })
-      case '/home.css':
-        return new Response(Bun.file(path.join(WEB, 'home.css')), { headers: CSS })
-      case '/shell.js':
-        return new Response(shellJs, { headers: JS })
-      case '/shell.css':
-        return new Response(Bun.file(path.join(WEB, 'shell.css')), { headers: CSS })
       case '/sample/manifest.json':
         return Response.json(sampleFiles, { headers: NO_CACHE })
-      case '/sw.js':
-        // The worker lives at `/sw.js` and controls `/app/`.
-        return new Response(swJs, { headers: { ...JS, 'service-worker-allowed': '/app/' } })
-      case binary.path:
-        return new Response(binary.bytes, {
-          headers: { 'content-type': 'application/wasm', 'cache-control': 'public, max-age=31536000, immutable' },
-        })
     }
 
     const shell = shellRoute(url.pathname)
     if (shell) {
       if (url.pathname === shellPath(shell.hash, '')) return Response.redirect(shellPath(shell.hash) + url.search, 301)
       // Any path below the hash is a deep link: the shell shows it in the frame.
-      return new Response(shellHtml, { headers: HTML })
+      return send(request, shellPage)
     }
     if (url.pathname.startsWith('/sample/')) {
       const name = decodeURIComponent(url.pathname.slice('/sample/'.length))

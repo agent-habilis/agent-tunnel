@@ -77,6 +77,9 @@ pub(crate) fn err(step: &str, error: &impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&format!("{step}: {error}"))
 }
 
+/// The codings that [`TunnelResponse`] decodes.
+const ACCEPT_ENCODING: &str = "br, gzip";
+
 /// 1 connection to 1 provider.
 #[wasm_bindgen]
 #[derive(Debug)]
@@ -172,8 +175,12 @@ impl Tunnel {
         headers_json: String,
         body: Option<Vec<u8>>,
     ) -> Result<TunnelResponse, JsValue> {
-        let headers: Headers =
+        let mut headers: Headers =
             serde_json::from_str(&headers_json).map_err(|error| err("read the headers", &error))?;
+        // The page cannot send this header, and the browser does not decode
+        // a response that a service worker makes: the tunnel is its own hop.
+        headers.retain(|(name, _)| !name.eq_ignore_ascii_case("accept-encoding"));
+        headers.push(("accept-encoding".into(), ACCEPT_ENCODING.into()));
         let request = RequestHead {
             method,
             path,
