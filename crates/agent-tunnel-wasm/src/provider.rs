@@ -1,0 +1,308 @@
+//! The provider in a tab: 1 endpoint that serves many viewers.
+//!
+//! iroh's `Router` needs `Send` handlers, and a JS function is not `Send`. So
+//! this runs its own accept loop on the JS task queue, and dispatches on the
+//! ALPN.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use agent_tunnel_proto::{
+    HTTP_ALPN, Headers, RequestHead, ResponseHead, SIGNAL_ALPN, Ticket, encode_head, read_head,
+    relay_ladder,
+};
+use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
+    Connection, Incoming, RecvStream, SendStream,
+};
+use habilis_network_iroh_webrtc_transport::iroh::{Endpoint, EndpointId, SecretKey};
+use habilis_network_iroh_webrtc_transport::{
+    BrowserHubTransport, IceServers, MAX_ENVELOPE_BYTES, SignalEnvelope, WebRtcHandle,
+    browser_answer,
+};
+use js_sys::{Function, Promise, Reflect, Uint8Array};
+use wasm_bindgen::JsCast as _;
+use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
+use wasm_bindgen_futures::{JsFuture, spawn_local};
+
+use crate::{err, online_builder};
+
+/// A provider that answers each HTTP request with a JS handler.
+///
+/// The handler gets `(method, path, headersJson)` and returns a promise of
+/// `{ status, headers, body }`: `headers` a list of `[name, value]` pairs,
+/// `body` a `ReadableStream<Uint8Array>` or `null`.
+#[wasm_bindgen]
+#[derive(Debug)]
+pub struct Provider {
+    endpoint: Endpoint,
+    ticket: String,
+    /// Open HTTP connections: 1 per viewer tab.
+    viewers: Rc<Cell<u32>>,
+    /// Response body bytes sent since the last [`Provider::take_bytes_sent`].
+    bytes_sent: Rc<Cell<f64>>,
+    _hub: Arc<BrowserHubTransport>,
+}
+
+#[wasm_bindgen]
+impl Provider {
+    /// Bind the endpoint, reach a relay, and start to accept.
+    ///
+    /// # Errors
+    /// The endpoint does not bind.
+    pub async fn start(handler: Function) -> Result<Provider, JsValue> {
+        console_error_panic_hook::set_once();
+        let key = SecretKey::generate();
+        let local = key.public();
+        let hub = BrowserHubTransport::new(local);
+        let handle = WebRtcHandle::new(Arc::clone(&hub));
+
+        let endpoint = online_builder(key, relay_ladder())
+            .alpns(vec![SIGNAL_ALPN.to_vec(), HTTP_ALPN.to_vec()])
+            .add_custom_transport(handle.transport())
+            .path_selector(handle.path_selector())
+            .bind()
+            .await
+            .map_err(|error| err("bind the provider endpoint", &error))?;
+        endpoint.online().await;
+
+        let ticket = Ticket {
+            id: local,
+            relay: endpoint.addr().relay_urls().next().cloned(),
+        }
+        .encode();
+
+        let counters = Counters::default();
+        spawn_local(accept_loop(
+            endpoint.clone(),
+            Arc::clone(&hub),
+            handler,
+            counters.clone(),
+        ));
+        Ok(Self {
+            endpoint,
+            ticket,
+            viewers: counters.viewers,
+            bytes_sent: counters.bytes_sent,
+            _hub: hub,
+        })
+    }
+
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn ticket(&self) -> String {
+        self.ticket.clone()
+    }
+
+    /// The number of viewers connected now.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn viewers(&self) -> u32 {
+        self.viewers.get()
+    }
+
+    /// Response body bytes sent since the last call.
+    #[wasm_bindgen(js_name = takeBytesSent)]
+    #[must_use]
+    pub fn take_bytes_sent(&self) -> f64 {
+        self.bytes_sent.replace(0.0)
+    }
+
+    /// Stop to accept and close every connection.
+    pub async fn stop(&self) {
+        self.endpoint.close().await;
+    }
+}
+
+/// The counts that the accept loop keeps and [`Provider`] reads.
+#[derive(Debug, Clone, Default)]
+struct Counters {
+    viewers: Rc<Cell<u32>>,
+    /// `f64`, the JS number: it is exact up to 2^53 bytes.
+    bytes_sent: Rc<Cell<f64>>,
+}
+
+async fn accept_loop(
+    endpoint: Endpoint,
+    hub: Arc<BrowserHubTransport>,
+    handler: Function,
+    counters: Counters,
+) {
+    let local = endpoint.id();
+    while let Some(incoming) = endpoint.accept().await {
+        let hub = Arc::clone(&hub);
+        let handler = handler.clone();
+        let counters = counters.clone();
+        spawn_local(async move {
+            if let Err(error) = serve(incoming, local, &hub, handler, &counters).await {
+                web_sys::console::debug_1(&error);
+            }
+        });
+    }
+}
+
+async fn serve(
+    incoming: Incoming,
+    local: EndpointId,
+    hub: &BrowserHubTransport,
+    handler: Function,
+    counters: &Counters,
+) -> Result<(), JsValue> {
+    let connection = incoming
+        .accept()
+        .map_err(|error| err("accept", &error))?
+        .await
+        .map_err(|error| err("handshake", &error))?;
+    match connection.alpn() {
+        alpn if alpn == SIGNAL_ALPN => answer_signal(&connection, local, hub).await,
+        alpn if alpn == HTTP_ALPN => {
+            let viewers = &counters.viewers;
+            viewers.set(viewers.get() + 1);
+            serve_http(&connection, &handler, &counters.bytes_sent).await;
+            viewers.set(viewers.get() - 1);
+            // Without this the session stays in the hub until its channel
+            // times out.
+            hub.detach(&connection.remote_id());
+            Ok(())
+        }
+        _ => Err(JsValue::from_str("an unknown ALPN")),
+    }
+}
+
+/// Answer 1 offer and attach the session. The remote id is the TLS-proven
+/// one, never the claim in the envelope.
+async fn answer_signal(
+    connection: &Connection,
+    local: EndpointId,
+    hub: &BrowserHubTransport,
+) -> Result<(), JsValue> {
+    let remote = connection.remote_id();
+    let (mut send, mut recv) = connection
+        .accept_bi()
+        .await
+        .map_err(|error| err("accept the signal stream", &error))?;
+    let raw = recv
+        .read_to_end(MAX_ENVELOPE_BYTES)
+        .await
+        .map_err(|error| err("read the offer", &error))?;
+    let offer: SignalEnvelope =
+        serde_json::from_slice(&raw).map_err(|error| err("decode the offer", &error))?;
+    let (pending, answer) = browser_answer(local, &offer, &IceServers::default()).await?;
+    let encoded = serde_json::to_vec(&answer).map_err(|error| err("encode the answer", &error))?;
+    // The answer goes out before the wait: the offerer cannot open the
+    // channel until it has the answer.
+    send.write_all(&encoded)
+        .await
+        .map_err(|error| err("send the answer", &error))?;
+    send.finish()
+        .map_err(|error| err("finish the answer", &error))?;
+    pending.complete(hub, remote).await?;
+    connection.close(0u32.into(), b"jsep done");
+    Ok(())
+}
+
+async fn serve_http(connection: &Connection, handler: &Function, bytes_sent: &Rc<Cell<f64>>) {
+    while let Ok((send, recv)) = connection.accept_bi().await {
+        let handler = handler.clone();
+        let bytes_sent = Rc::clone(bytes_sent);
+        spawn_local(async move {
+            if let Err(error) = exchange(&handler, send, recv, &bytes_sent).await {
+                web_sys::console::debug_1(&error);
+            }
+        });
+    }
+}
+
+async fn exchange(
+    handler: &Function,
+    mut send: SendStream,
+    mut recv: RecvStream,
+    bytes_sent: &Cell<f64>,
+) -> Result<(), JsValue> {
+    let request: RequestHead = read_head(&mut recv)
+        .await
+        .map_err(|error| err("read the request", &error))?;
+    let headers_json = serde_json::to_string(&request.headers)
+        .map_err(|error| err("encode the headers", &error))?;
+    let promise: Promise = handler
+        .call3(
+            &JsValue::NULL,
+            &JsValue::from_str(&request.method),
+            &JsValue::from_str(&request.path),
+            &JsValue::from_str(&headers_json),
+        )?
+        .dyn_into()?;
+    let reply = JsFuture::from(promise).await?;
+
+    let head = ResponseHead {
+        status: status_of(&reply)?,
+        headers: headers_of(&reply)?,
+    };
+    let framed = encode_head(&head).map_err(|error| err("encode the response", &error))?;
+    send.write_all(&framed)
+        .await
+        .map_err(|error| err("send the response", &error))?;
+
+    let body = Reflect::get(&reply, &JsValue::from_str("body"))?;
+    if !body.is_null() && !body.is_undefined() {
+        pump(&body, &mut send, bytes_sent).await?;
+    }
+    send.finish()
+        .map_err(|error| err("finish the response", &error))?;
+    // Let the viewer read the tail before the stream drops.
+    send.stopped().await.ok();
+    Ok(())
+}
+
+/// Copy a `ReadableStream<Uint8Array>` onto the QUIC stream. QUIC flow
+/// control paces the reads.
+async fn pump(
+    stream: &JsValue,
+    send: &mut SendStream,
+    bytes_sent: &Cell<f64>,
+) -> Result<(), JsValue> {
+    let reader = call0(stream, "getReader")?;
+    loop {
+        let chunk = JsFuture::from(call0(&reader, "read")?.dyn_into::<Promise>()?).await?;
+        if Reflect::get(&chunk, &JsValue::from_str("done"))?.is_truthy() {
+            return Ok(());
+        }
+        let bytes: Uint8Array = Reflect::get(&chunk, &JsValue::from_str("value"))?.dyn_into()?;
+        if let Err(error) = send.write_all(&bytes.to_vec()).await {
+            call0(&reader, "cancel").ok();
+            return Err(err("send the body", &error));
+        }
+        bytes_sent.set(bytes_sent.get() + f64::from(bytes.length()));
+    }
+}
+
+fn call0(target: &JsValue, method: &str) -> Result<JsValue, JsValue> {
+    let function: Function = Reflect::get(target, &JsValue::from_str(method))?.dyn_into()?;
+    function.call0(target)
+}
+
+fn status_of(reply: &JsValue) -> Result<u16, JsValue> {
+    let status = Reflect::get(reply, &JsValue::from_str("status"))?
+        .as_f64()
+        .ok_or_else(|| JsValue::from_str("the handler returned no status"))?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "checked to be an HTTP status first"
+    )]
+    if (100.0..=599.0).contains(&status) {
+        Ok(status as u16)
+    } else {
+        Err(JsValue::from_str(
+            "the handler returned a status out of range",
+        ))
+    }
+}
+
+fn headers_of(reply: &JsValue) -> Result<Headers, JsValue> {
+    let headers = Reflect::get(reply, &JsValue::from_str("headers"))?;
+    let json = js_sys::JSON::stringify(&headers)?
+        .as_string()
+        .unwrap_or_default();
+    serde_json::from_str(&json).map_err(|error| err("read the handler headers", &error))
+}

@@ -1,0 +1,30 @@
+//! The wire vocabulary of agent-tunnel: the ALPNs, the ticket, and the
+//! request and response heads.
+//!
+//! One HTTP exchange is one bidirectional QUIC stream:
+//!
+//! - the client writes a framed [`RequestHead`], then the request body, then
+//!   finishes its half;
+//! - the provider writes a framed [`ResponseHead`], then the response body,
+//!   then finishes its half.
+//!
+//! The end of a stream delimits the body, so a body needs no length.
+
+mod head;
+mod proto_error;
+mod relays;
+mod ticket;
+
+pub use head::{
+    HEAD_PREFIX_LEN, Headers, MAX_HEAD_LEN, RequestHead, ResponseHead, decode_head, encode_head,
+    head_len, read_head,
+};
+pub use proto_error::ProtoError;
+pub use relays::relay_ladder;
+pub use ticket::Ticket;
+
+/// The JSEP exchange that sets up a WebRTC session, carried over the relay.
+pub const SIGNAL_ALPN: &[u8] = b"agent-tunnel/signal/1";
+
+/// The HTTP exchanges, one per bidirectional stream.
+pub const HTTP_ALPN: &[u8] = b"agent-tunnel/http/1";

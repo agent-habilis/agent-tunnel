@@ -1,0 +1,47 @@
+# A workspace of its own: an empty `[workspace]` table makes this a root. It is
+# wasm32 only (`web-sys`), and in the native workspace feature unification
+# would give the transport crate both of its backends at once.
+[workspace]
+
+[package]
+name = "agent-tunnel-wasm"
+description = "The browser client of agent-tunnel: an iroh endpoint in a tab"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+habilis-network-iroh-webrtc-transport = { git = "https://github.com/agent-habilis/habilis-network", tag = "v0.6.1", features = ["web"] }
+agent-tunnel-proto = { path = "../agent-tunnel-proto" }
+
+anyhow = "1"
+serde_json = "1"
+# Pinned to the wasm-bindgen-cli on PATH: the glue and the binary must come
+# from the same version, or wasm-bindgen refuses to link them.
+wasm-bindgen = "=0.2.126"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+web-sys = { version = "0.3", features = ["console"] }
+
+# Each getrandom generation in the graph is switched to its wasm backend a
+# different way. A transitive dependency cannot turn its own backend on.
+getrandom = { version = "0.3", features = ["wasm_js"] }
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+
+[profile.release]
+# The binary goes over the wire to a tab: size matters more than speed.
+opt-level = "s"
+lto = true

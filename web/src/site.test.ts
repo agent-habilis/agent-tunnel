@@ -1,0 +1,170 @@
+import { describe, expect, test } from 'bun:test'
+
+import { contentType } from './mime.ts'
+import { answer, type Reply } from './site.ts'
+import { liveSource, pickedEntries, snapshotSource, type DirectoryHandle } from './sources.ts'
+
+const file = (name: string, text: string) => new File([text], name)
+
+const site = () =>
+  snapshotSource([
+    { path: 'index.html', file: file('index.html', '<h1>home</h1>') },
+    { path: 'docs/index.html', file: file('index.html', 'docs') },
+    { path: 'a b.css', file: file('a b.css', 'body{}') },
+    { path: 'empty/.keep', file: file('.keep', '') },
+  ])
+
+const header = (reply: Reply, name: string) => reply.headers.find(([key]) => key === name)?.[1]
+const text = (reply: Reply) => new Response(reply.body).text()
+
+test('the root serves index.html', async () => {
+  const reply = await answer(site(), 'GET', '/')
+  expect(reply.status).toBe(200)
+  expect(await text(reply)).toBe('<h1>home</h1>')
+  expect(header(reply, 'content-type')).toBe('text/html; charset=utf-8')
+  expect(header(reply, 'content-length')).toBe('13')
+})
+
+test('a percent-encoded name is decoded, and the query is ignored', async () => {
+  const reply = await answer(site(), 'GET', '/a%20b.css?v=1')
+  expect(reply.status).toBe(200)
+  expect(await text(reply)).toBe('body{}')
+})
+
+test('a folder without its slash redirects, with its query', async () => {
+  const reply = await answer(site(), 'GET', '/docs?x=1')
+  expect(reply.status).toBe(301)
+  expect(header(reply, 'location')).toBe('docs/?x=1')
+})
+
+test('a folder with its slash serves its index', async () => {
+  expect(await text(await answer(site(), 'GET', '/docs/'))).toBe('docs')
+})
+
+test('a folder with no index is 404', async () => {
+  expect((await answer(site(), 'GET', '/empty/')).status).toBe(404)
+})
+
+test('a missing file is 404', async () => {
+  expect((await answer(site(), 'GET', '/nope.js')).status).toBe(404)
+})
+
+test('a path that leaves the root is refused', async () => {
+  for (const path of ['/../etc/passwd', '/docs/../../x', '/%2e%2e/x', '/a%5c..%5cb', '/%E0%A4%A']) {
+    expect((await answer(site(), 'GET', path)).status, path).toBe(400)
+  }
+})
+
+test('HEAD has the headers and no body', async () => {
+  const reply = await answer(site(), 'HEAD', '/')
+  expect(reply.status).toBe(200)
+  expect(header(reply, 'content-length')).toBe('13')
+  expect(reply.body).toBeNull()
+})
+
+test('POST is 405 with an allow header', async () => {
+  const reply = await answer(site(), 'POST', '/')
+  expect(reply.status).toBe(405)
+  expect(header(reply, 'allow')).toBe('GET, HEAD')
+})
+
+test('a folder pick drops the picked folder name', () => {
+  const picked = Object.defineProperty(file('a.css', ''), 'webkitRelativePath', { value: 'my-site/css/a.css' })
+  expect(pickedEntries([picked])[0]!.path).toBe('css/a.css')
+})
+
+test('a snapshot skips a picked path with a parent component', async () => {
+  const source = snapshotSource([{ path: '../x.txt', file: file('x.txt', 'x') }])
+  expect(await source.resolve(['x.txt'])).toBeNull()
+})
+
+test('the MIME table matches the native one on a few names', () => {
+  expect(contentType('app.MJS')).toBe('text/javascript; charset=utf-8')
+  expect(contentType('logo.svg')).toBe('image/svg+xml')
+  expect(contentType('Makefile')).toBe('application/octet-stream')
+  expect(contentType('.hidden')).toBe('application/octet-stream')
+})
+
+/** An in-memory directory handle that throws the same DOMExceptions as Chrome. */
+function fakeHandle(tree: Record<string, unknown>): DirectoryHandle {
+  return {
+    async getDirectoryHandle(name) {
+      const child = tree[name]
+      if (child === undefined) throw new DOMException('missing', 'NotFoundError')
+      if (child instanceof File) throw new DOMException('a file', 'TypeMismatchError')
+      return fakeHandle(child as Record<string, unknown>)
+    },
+    async getFileHandle(name) {
+      const child = tree[name]
+      if (child === undefined) throw new DOMException('missing', 'NotFoundError')
+      if (!(child instanceof File)) throw new DOMException('a folder', 'TypeMismatchError')
+      return { getFile: async () => tree[name] as File }
+    },
+  }
+}
+
+test('a live source reads the file as it is at request time', async () => {
+  const tree: Record<string, unknown> = { 'index.html': file('index.html', 'v1') }
+  const source = liveSource(fakeHandle(tree))
+  expect(await text(await answer(source, 'GET', '/'))).toBe('v1')
+  tree['index.html'] = file('index.html', 'v2')
+  expect(await text(await answer(source, 'GET', '/'))).toBe('v2')
+})
+
+test('a live source tells folders, files and misses apart', async () => {
+  const source = liveSource(fakeHandle({ docs: { 'index.html': file('index.html', 'docs') } }))
+  expect((await answer(source, 'GET', '/docs')).status).toBe(301)
+  expect(await text(await answer(source, 'GET', '/docs/'))).toBe('docs')
+  expect((await answer(source, 'GET', '/docs/missing.css')).status).toBe(404)
+  expect((await answer(source, 'GET', '/nope/x.css')).status).toBe(404)
+})
+
+describe('byte ranges', () => {
+  const media = () => snapshotSource([{ path: 'a.mp3', file: file('a.mp3', '0123456789') }])
+  const ranged = (range: string, extra: [string, string][] = []) =>
+    answer(media(), 'GET', '/a.mp3', [['range', range], ...extra])
+
+  test('a full file says it accepts ranges', async () => {
+    expect(header(await answer(media(), 'GET', '/a.mp3'), 'accept-ranges')).toBe('bytes')
+  })
+
+  test('a closed range is 206 with that slice', async () => {
+    const reply = await ranged('bytes=2-5')
+    expect(reply.status).toBe(206)
+    expect(await text(reply)).toBe('2345')
+    expect(header(reply, 'content-range')).toBe('bytes 2-5/10')
+    expect(header(reply, 'content-length')).toBe('4')
+    expect(header(reply, 'content-type')).toBe('audio/mpeg')
+  })
+
+  test('an open range runs to the end, and the end is clamped', async () => {
+    expect(await text(await ranged('bytes=7-'))).toBe('789')
+    const clamped = await ranged('bytes=8-99')
+    expect(await text(clamped)).toBe('89')
+    expect(header(clamped, 'content-range')).toBe('bytes 8-9/10')
+  })
+
+  test('a suffix range is the last bytes', async () => {
+    expect(await text(await ranged('bytes=-3'))).toBe('789')
+    expect(await text(await ranged('bytes=-50'))).toBe('0123456789')
+  })
+
+  test('a range past the end is 416', async () => {
+    for (const range of ['bytes=10-', 'bytes=-0']) {
+      const reply = await ranged(range)
+      expect(reply.status, range).toBe(416)
+      expect(header(reply, 'content-range')).toBe('bytes */10')
+    }
+  })
+
+  test('a malformed range, several ranges, or If-Range give the whole file', async () => {
+    for (const range of ['bytes=5-2', 'bytes=a-b', 'lines=1-2', 'bytes=0-1,4-5']) {
+      expect((await ranged(range)).status, range).toBe(200)
+    }
+    expect((await ranged('bytes=0-1', [['if-range', '"x"']])).status).toBe(200)
+  })
+
+  test('the range header name is matched in any case', async () => {
+    expect((await answer(media(), 'GET', '/a.mp3', [['Range', 'bytes=0-0']])).status).toBe(206)
+  })
+})

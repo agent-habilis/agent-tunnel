@@ -1,0 +1,220 @@
+//! The browser client of agent-tunnel: an iroh endpoint in a tab that sends
+//! HTTP exchanges to the provider.
+//!
+//! # 2 endpoints, 1 key
+//!
+//! - The *signal* endpoint holds the relay. It swaps 1 JSEP envelope in each
+//!   direction with the provider.
+//! - The *data* endpoint has no relay and only the WebRTC transport. It
+//!   carries the HTTP traffic.
+//!
+//! iroh does not move a live connection onto a transport attached after it.
+//! A dial from the signal endpoint would settle on the relay and stay there,
+//! so the data endpoint has no other path to settle on. 1 key, because the
+//! provider keys its WebRTC sessions by endpoint id. Only the signal endpoint
+//! holds the relay: 2 endpoints with 1 key on 1 relay fight over the
+//! registration. (From the `chat-webrtc` example of the transport crate.)
+//!
+//! If the JSEP round fails, the HTTP connection goes over the relay instead,
+//! and [`Tunnel::transport`] says `relay`.
+
+mod negotiate;
+mod provider;
+mod response;
+
+use std::sync::Arc;
+
+use agent_tunnel_proto::{
+    HTTP_ALPN, Headers, RequestHead, ResponseHead, Ticket, encode_head, read_head, relay_ladder,
+};
+use habilis_network_iroh_webrtc_transport::iroh::address_lookup::{PkarrPublisher, PkarrResolver};
+use habilis_network_iroh_webrtc_transport::iroh::endpoint::{Builder, Connection, Path, presets};
+use habilis_network_iroh_webrtc_transport::iroh::{
+    Endpoint, EndpointAddr, RelayMode, RelayUrl, SecretKey, TransportAddr,
+};
+use habilis_network_iroh_webrtc_transport::{
+    BrowserHubTransport, WEBRTC_TRANSPORT_ID, WebRtcHandle, custom_addr,
+};
+use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
+
+pub use provider::Provider;
+pub use response::TunnelResponse;
+
+/// An endpoint builder with every lookup that a browser has: pkarr publish
+/// and resolve over HTTPS. UDP, mDNS, DHT and DNS do not exist in a browser.
+///
+/// `relays` is the relay map. A provider homes on the whole relay ladder. A
+/// viewer needs only the relay in its ticket: measuring the 7 relays of the
+/// ladder before it goes online adds about 1 s to each connect.
+pub(crate) fn online_builder(key: SecretKey, relays: Vec<RelayUrl>) -> Builder {
+    Endpoint::builder(presets::Minimal)
+        .secret_key(key)
+        .relay_mode(RelayMode::custom(relays))
+        .address_lookup(PkarrPublisher::n0_dns())
+        .address_lookup(PkarrResolver::n0_dns())
+}
+
+/// A JS error with the step that failed: "dial the provider: timed out".
+pub(crate) fn err(step: &str, error: &impl std::fmt::Display) -> JsValue {
+    JsValue::from_str(&format!("{step}: {error}"))
+}
+
+/// 1 connection to 1 provider.
+#[wasm_bindgen]
+#[derive(Debug)]
+pub struct Tunnel {
+    connection: Connection,
+    /// Held to keep them bound: a dropped endpoint closes its connections.
+    _signal: Endpoint,
+    _data: Option<Endpoint>,
+    _hub: Arc<BrowserHubTransport>,
+}
+
+#[wasm_bindgen]
+impl Tunnel {
+    /// Connect to the provider that `ticket` names.
+    ///
+    /// # Errors
+    /// The ticket does not decode, or no connection can be made.
+    pub async fn connect(ticket: String) -> Result<Tunnel, JsValue> {
+        console_error_panic_hook::set_once();
+        let ticket = Ticket::decode(&ticket).map_err(|error| err("decode the hash", &error))?;
+
+        let key = SecretKey::generate();
+        let local = key.public();
+        // No relay in the ticket: home on the ladder, and pkarr finds the
+        // provider's relay.
+        let relays = ticket
+            .relay
+            .clone()
+            .map_or_else(relay_ladder, |url| vec![url]);
+        let signal = online_builder(key.clone(), relays)
+            .bind()
+            .await
+            .map_err(|error| err("bind the signal endpoint", &error))?;
+        signal.online().await;
+
+        let hub = BrowserHubTransport::new(local);
+        let handle = WebRtcHandle::new(Arc::clone(&hub));
+
+        let (connection, data) = match negotiate::negotiate(&signal, &ticket, local, &hub).await {
+            Ok(remote) => {
+                let data = Endpoint::builder(presets::Minimal)
+                    .secret_key(key)
+                    .relay_mode(RelayMode::Disabled)
+                    .add_custom_transport(handle.transport())
+                    .path_selector(handle.path_selector())
+                    .bind()
+                    .await
+                    .map_err(|error| err("bind the data endpoint", &error))?;
+                let target =
+                    EndpointAddr::from_parts(remote, [TransportAddr::Custom(custom_addr(remote))]);
+                let connection = data
+                    .connect(target, HTTP_ALPN)
+                    .await
+                    .map_err(|error| err("dial the provider over WebRTC", &error))?;
+                (connection, Some(data))
+            }
+            Err(error) => {
+                web_sys::console::warn_1(&JsValue::from_str(&format!(
+                    "agent-tunnel: no WebRTC session ({}), using the relay",
+                    error.as_string().unwrap_or_default()
+                )));
+                let connection = signal
+                    .connect(negotiate::provider_addr(&ticket), HTTP_ALPN)
+                    .await
+                    .map_err(|error| err("dial the provider over the relay", &error))?;
+                (connection, None)
+            }
+        };
+
+        Ok(Self {
+            connection,
+            _signal: signal,
+            _data: data,
+            _hub: hub,
+        })
+    }
+
+    /// Send 1 request. `headers_json` is a JSON list of `[name, value]` pairs.
+    ///
+    /// # Errors
+    /// The stream fails, or the provider answers with a bad head.
+    pub async fn fetch(
+        &self,
+        method: String,
+        path: String,
+        headers_json: String,
+        body: Option<Vec<u8>>,
+    ) -> Result<TunnelResponse, JsValue> {
+        let headers: Headers =
+            serde_json::from_str(&headers_json).map_err(|error| err("read the headers", &error))?;
+        let request = RequestHead {
+            method,
+            path,
+            headers,
+        };
+        let (mut send, mut recv) = self
+            .connection
+            .open_bi()
+            .await
+            .map_err(|error| err("open a stream", &error))?;
+        let head = encode_head(&request).map_err(|error| err("encode the request", &error))?;
+        send.write_all(&head)
+            .await
+            .map_err(|error| err("send the request", &error))?;
+        if let Some(body) = body {
+            send.write_all(&body)
+                .await
+                .map_err(|error| err("send the request body", &error))?;
+        }
+        send.finish()
+            .map_err(|error| err("finish the request", &error))?;
+
+        let head: ResponseHead = read_head(&mut recv)
+            .await
+            .map_err(|error| err("read the response", &error))?;
+        Ok(TunnelResponse::new(head, recv))
+    }
+
+    /// Has the connection closed?
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn closed(&self) -> bool {
+        self.connection.close_reason().is_some()
+    }
+
+    /// The transport that carries the traffic now: `webrtc`, `relay`, `ip`,
+    /// or `none`.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn transport(&self) -> String {
+        let paths = self.connection.paths();
+        let Some(selected) = paths.iter().find(Path::is_selected) else {
+            return "none".to_owned();
+        };
+        match selected.remote_addr() {
+            TransportAddr::Custom(custom) if custom.id() == WEBRTC_TRANSPORT_ID => "webrtc".into(),
+            TransportAddr::Custom(custom) => format!("custom({})", custom.id()),
+            TransportAddr::Ip(_) => "ip".into(),
+            TransportAddr::Relay(_) => "relay".into(),
+            other => format!("{other:?}"),
+        }
+    }
+
+    /// The QUIC round-trip time on the selected path, in ms. The same
+    /// measure on every transport.
+    #[wasm_bindgen(getter, js_name = "rttMs")]
+    #[must_use]
+    pub fn rtt_ms(&self) -> Option<f64> {
+        let paths = self.connection.paths();
+        let selected = paths.iter().find(Path::is_selected)?;
+        let rtt = self.connection.rtt(selected.id())?;
+        Some(rtt.as_secs_f64() * 1000.0)
+    }
+
+    /// Close the connection. Idempotent.
+    pub fn close(&self) {
+        self.connection.close(0u32.into(), b"bye");
+    }
+}

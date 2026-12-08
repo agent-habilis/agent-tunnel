@@ -1,0 +1,28 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 2rem;
+}
+
+h1 {
+  color: rgb(214, 90, 49);
+}
+
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.grid a {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+img,
+video {
+  max-width: 100%;
+  height: auto;
+}

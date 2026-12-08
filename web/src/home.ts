@@ -1,0 +1,101 @@
+/**
+ * The home page at `/app/`: pick a folder, or the sample site, and serve it
+ * from this tab.
+ */
+import type { Provider } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
+
+import { mountBar, SAMPLE_MS, viewersText } from './bar.ts'
+import { canPickLive, pickFolderFiles, pickLiveFolder } from './pick.ts'
+import { startProvider } from './provide.ts'
+import { shellPath } from './route.ts'
+import { liveSource, pickedEntries, snapshotSource, type FileSource } from './sources.ts'
+import { loadWasm } from './wasm.ts'
+
+// Loaded at once, and awaited only after a pick: an await before a picker
+// spends the user activation.
+const wasmReady = loadWasm()
+
+const pick = document.querySelector<HTMLElement>('#pick')!
+const serving = document.querySelector<HTMLElement>('#serving')!
+const bar = document.querySelector<HTMLElement>('#bar')!
+const live = document.querySelector<HTMLButtonElement>('#share-live')!
+const snapshot = document.querySelector<HTMLButtonElement>('#share-snapshot')!
+const sample = document.querySelector<HTMLButtonElement>('#share-sample')!
+const status = document.querySelector<HTMLElement>('#status')!
+
+if (!canPickLive()) live.hidden = true
+
+live.addEventListener('click', () => void share(pickLiveFolder().then(liveSource), 'a live folder'))
+snapshot.addEventListener('click', () =>
+  void share(pickFolderFiles().then((files) => snapshotSource(pickedEntries(files))), 'a folder snapshot'),
+)
+sample.addEventListener('click', () => void share(sampleSource(), 'the sample site'))
+
+async function share(picked: Promise<FileSource>, what: string): Promise<void> {
+  let source: FileSource
+  try {
+    source = await picked
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    status.textContent = `Could not open ${what}: ${String(error)}`
+    return
+  }
+  for (const button of [live, snapshot, sample]) button.disabled = true
+  status.textContent = 'Reaching a relay…'
+  try {
+    await wasmReady
+    showServing(await startProvider(source), source.live, what)
+  } catch (error) {
+    status.textContent = `Could not start: ${String(error)}`
+    for (const button of [live, snapshot, sample]) button.disabled = false
+  }
+}
+
+/** The sample site, from the web server, as a snapshot in this tab. */
+async function sampleSource(): Promise<FileSource> {
+  const paths: string[] = await (await fetch('/sample/manifest.json')).json()
+  const entries = await Promise.all(
+    paths.map(async (path) => {
+      const blob = await (await fetch(`/sample/${path}`)).blob()
+      return { path, file: new File([blob], path.split('/').at(-1)!) }
+    }),
+  )
+  return snapshotSource(entries)
+}
+
+function showServing(provider: Provider, isLive: boolean, what: string): void {
+  const link = new URL(shellPath(provider.ticket), location.href).href
+  pick.hidden = true
+  serving.hidden = false
+  bar.hidden = false
+  serving.querySelector<HTMLInputElement>('#link')!.value = link
+  serving.querySelector<HTMLAnchorElement>('#open')!.href = link
+  serving.querySelector<HTMLElement>('#what')!.textContent = `Sharing ${what}.`
+  serving.querySelector<HTMLElement>('#mode')!.textContent = isLive
+    ? 'Live: each request reads the file as it is on disk now.'
+    : 'Snapshot: the files as they were when you picked them.'
+  serving.querySelector<HTMLButtonElement>('#copy')!.addEventListener('click', () => void navigator.clipboard.writeText(link))
+  serving.querySelector<HTMLButtonElement>('#stop')!.addEventListener('click', async () => {
+    window.removeEventListener('beforeunload', keepOpen)
+    await provider.stop()
+    location.reload()
+  })
+  window.addEventListener('beforeunload', keepOpen)
+
+  const view = mountBar(bar, () => void navigator.clipboard.writeText(link))
+  const update = () =>
+    view.update({
+      state: 'connected',
+      label: 'sharing',
+      hash: provider.ticket,
+      detail: viewersText(provider.viewers),
+      bytesPerSecond: (provider.takeBytesSent() * 1000) / SAMPLE_MS,
+    })
+  update()
+  setInterval(update, SAMPLE_MS)
+}
+
+/** Closing this tab ends the share, so ask first. */
+function keepOpen(event: BeforeUnloadEvent): void {
+  event.preventDefault()
+}
