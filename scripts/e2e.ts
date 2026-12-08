@@ -11,6 +11,7 @@ import path from 'node:path'
 
 import { follow, launchChrome, report, spawn, startWeb, step, until, type Page } from './chrome.ts'
 import { formatRate } from '../web/src/format.ts'
+import { checkBarLayout } from './bar-checks.ts'
 import { checkSampleSite } from './site-checks.ts'
 import { ROOT, run } from './tools.ts'
 
@@ -137,6 +138,7 @@ await until('the home renders again', () =>
   page.evaluate<boolean>(`document.querySelector('#site')?.contentDocument?.querySelector('a[href="audio/"]') != null`),
 )
 const sampleChecks = await checkSampleSite(page, (url) => chrome.newPage(url))
+const barChecks = await checkBarLayout(page, 'viewer')
 
 step('stop the provider')
 const stopped = Date.now()
@@ -161,6 +163,7 @@ const checks: [string, boolean][] = [
   ['the first tab stays connected', firstStillUp],
   ['the bar says disconnected within 5 s of a provider stop', down.state === 'disconnected' && downSeconds <= 5],
   ...sampleChecks,
+  ...barChecks,
 ]
 await page.close()
 report(checks)

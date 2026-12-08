@@ -10,6 +10,7 @@
  *   file system: a real `FileSystemDirectoryHandle`, on the real code path.
  */
 import { launchChrome, report, startWeb, step, until, type Page } from './chrome.ts'
+import { checkBarLayout } from './bar-checks.ts'
 import { checkSampleSite } from './site-checks.ts'
 
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3458)
@@ -68,6 +69,7 @@ const providerBar = await until('the provider bar counts 1 viewer', async () => 
 })
 step(`provider bar: ${providerBar}`)
 checks.push(['the provider bar says sharing with 1 viewer', providerBar.startsWith('sharing')])
+checks.push(...(await checkBarLayout(sampleProvider, 'provider')))
 
 checks.push(...(await checkSampleSite(sampleViewer, (url) => viewerChrome.newPage(url))))
 

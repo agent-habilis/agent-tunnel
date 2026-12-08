@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { formatBytes, formatRate, formatRtt, shortHash, transportLabel } from './format.ts'
+import { formatBytes, formatRate, formatRtt, transportLabel } from './format.ts'
 
 test('bytes use decimal units with 1 decimal below 10', () => {
   expect(formatBytes(0)).toBe('0 B')
@@ -12,11 +12,6 @@ test('bytes use decimal units with 1 decimal below 10', () => {
 
 test('a rate is bytes per second', () => {
   expect(formatRate(340_000)).toBe('340 KB/s')
-})
-
-test('a long hash keeps its first and last 4 characters', () => {
-  expect(shortHash('7f3aXXXXXXXXc91e')).toBe('7f3a…c91e')
-  expect(shortHash('short')).toBe('short')
 })
 
 test('transports read as words', () => {

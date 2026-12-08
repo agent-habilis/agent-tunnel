@@ -82,12 +82,11 @@ function showServing(provider: Provider, isLive: boolean, what: string): void {
   })
   window.addEventListener('beforeunload', keepOpen)
 
-  const view = mountBar(bar, () => void navigator.clipboard.writeText(link))
+  const view = mountBar(bar)
   const update = () =>
     view.update({
       state: 'connected',
       label: 'sharing',
-      hash: provider.ticket,
       detail: viewersText(provider.viewers),
       bytesPerSecond: (provider.takeBytesSent() * 1000) / SAMPLE_MS,
     })

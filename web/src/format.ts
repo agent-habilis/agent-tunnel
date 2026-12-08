@@ -18,12 +18,6 @@ export function formatRate(bytesPerSecond: number): string {
   return `${formatBytes(bytesPerSecond)}/s`
 }
 
-/** `7f3a…c91e`: enough to tell 2 tunnels apart. */
-export function shortHash(hash: string): string {
-  if (hash.length <= 9) return hash
-  return `${hash.slice(0, 4)}…${hash.slice(-4)}`
-}
-
 export function transportLabel(transport: string): string {
   switch (transport) {
     case 'webrtc':

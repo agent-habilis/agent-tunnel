@@ -58,18 +58,28 @@ body {
   background: var(--down);
 }
 
-#bar .hash {
-  all: unset;
-  cursor: pointer;
-  color: var(--bar-dim);
-}
-
-#bar .hash:hover {
-  color: var(--bar-fg);
-}
-
 #bar .sep {
   color: var(--bar-dim);
+}
+
+/*
+ * A narrow bar drops its parts: the rate, then the path detail. Each
+ * breakpoint is the bar's width with its longest texts (`disconnected`,
+ * `WebRTC direct · 999 ms`, `999 KB/s`), measured in Chrome, plus a margin;
+ * `scripts/bar-checks.ts` tests both sides of each one.
+ */
+@media (max-width: 439px) {
+  #bar .rate,
+  #bar .sep-rate {
+    display: none;
+  }
+}
+
+@media (max-width: 339px) {
+  #bar .detail,
+  #bar .sep-detail {
+    display: none;
+  }
 }
 
 #site {

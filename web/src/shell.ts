@@ -18,12 +18,11 @@ const frameId = tabFrameId()
 navigator.serviceWorker.addEventListener('message', (event) => {
   if (isOwnerQuery(event.data)) event.ports[0]?.postMessage(event.data.frame === frameId)
 })
-const bar = mountBar(document.querySelector('#bar')!, () => void navigator.clipboard.writeText(location.href))
+const bar = mountBar(document.querySelector('#bar')!)
 const frame = document.querySelector<HTMLIFrameElement>('#site')!
 
 const model: BarModel = {
   state: 'connecting',
-  hash: route?.hash ?? '',
   detail: pathText(null, null),
   bytesPerSecond: 0,
 }
