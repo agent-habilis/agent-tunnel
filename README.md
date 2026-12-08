@@ -125,8 +125,9 @@ Share a folder from a terminal:
 cargo run --release -p agent-tunnel -- serve fixtures/site
 ```
 
-The command prints the link. The link opens the local web server. To open
-the link on the production site, add `--web-url https://agent-tunnel.net`.
+The command prints the link. The link opens the production site,
+https://agent-tunnel.net. To open the link on the local web server, add
+`--web-url http://localhost:3000`.
 
 ## Docker
 

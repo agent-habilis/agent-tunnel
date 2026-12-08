@@ -26,8 +26,9 @@ enum Command {
         /// The relay to meet browsers on. Default: the relay ladder.
         #[arg(long)]
         relay: Option<RelayUrl>,
-        /// The web app that opens the link.
-        #[arg(long, default_value = "http://localhost:3000")]
+        /// The web app that opens the link. For a local web server:
+        /// `--web-url http://localhost:3000`.
+        #[arg(long, default_value = "https://agent-tunnel.net")]
         web_url: String,
         /// Gather host ICE candidates only. For a machine with no internet.
         #[arg(long)]
