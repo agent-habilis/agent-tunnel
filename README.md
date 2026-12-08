@@ -24,7 +24,7 @@ Keep the provider tab open: it is the server of the folder.
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
   Page[Shared page in a frame] --> SW[Service worker]
   SW --> Shell[Shell]
   Shell --> Tunnel[wasm Tunnel]
