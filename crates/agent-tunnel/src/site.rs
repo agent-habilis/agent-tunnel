@@ -3,10 +3,12 @@
 use std::io;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use agent_tunnel_proto::{Headers, RequestHead, ResponseHead};
 use percent_encoding::percent_decode_str;
 
+use crate::listing::{ListEntry, render_listing};
 use crate::mime;
 
 /// What 1 request resolves to.
@@ -73,7 +75,11 @@ impl Site {
             if !request_path(&request.path).ends_with('/') {
                 return redirect_to_slash(&request.path);
             }
-            path.push("index.html");
+            let index = path.join("index.html");
+            if tokio::fs::metadata(&index).await.is_err() {
+                return self.listing(&path, &relative, body).await;
+            }
+            path = index;
         }
 
         // A symlink can point out of the root, so check the real path.
@@ -189,6 +195,69 @@ fn requested_range(headers: &Headers, size: u64) -> Ranged {
         Ranged::Unsatisfiable
     } else {
         Ranged::Part(start..end.min(size - 1) + 1)
+    }
+}
+
+impl Site {
+    /// The page for a folder with no `index.html`.
+    async fn listing(&self, dir: &Path, relative: &Path, body: bool) -> Answer {
+        let Some(entries) = self.entries(dir).await else {
+            return fixed(404, vec![], "not found");
+        };
+        let mut folder = String::from("/");
+        for part in relative {
+            folder.push_str(&part.to_string_lossy());
+            folder.push('/');
+        }
+        let html = render_listing(&folder, &entries);
+        Answer::Fixed {
+            head: ResponseHead {
+                status: 200,
+                headers: vec![
+                    ("content-type".into(), "text/html; charset=utf-8".into()),
+                    ("content-length".into(), html.len().to_string()),
+                    ("cache-control".into(), "no-cache".into()),
+                ],
+            },
+            body: if body { html.into_bytes() } else { Vec::new() },
+        }
+    }
+
+    /// The entries of a folder in the root, or `None` if it is not one. An
+    /// entry whose real path leaves the root is left out: its link would 404.
+    async fn entries(&self, dir: &Path) -> Option<Vec<ListEntry>> {
+        let folder = tokio::fs::canonicalize(dir).await.ok()?;
+        if !folder.starts_with(&self.root) {
+            return None;
+        }
+        let mut read = tokio::fs::read_dir(&folder).await.ok()?;
+        let mut entries = Vec::new();
+        while let Ok(Some(entry)) = read.next_entry().await {
+            // A name that is not UTF-8 has no URL that leads back to it.
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            let Ok(target) = tokio::fs::canonicalize(entry.path()).await else {
+                continue;
+            };
+            if !target.starts_with(&self.root) {
+                continue;
+            }
+            let Ok(metadata) = tokio::fs::metadata(&target).await else {
+                continue;
+            };
+            entries.push(ListEntry {
+                name,
+                dir: metadata.is_dir(),
+                size: if metadata.is_dir() { 0 } else { metadata.len() },
+                modified: metadata
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                    .and_then(|since| i64::try_from(since.as_millis()).ok()),
+            });
+        }
+        Some(entries)
     }
 }
 
@@ -441,5 +510,80 @@ mod tests {
         let mut request = ranged("bytes=0-1");
         request.headers.push(("If-Range".into(), "\"x\"".into()));
         assert_eq!(head_of(site.answer(&request).await).status, 200);
+    }
+
+    fn files() -> (tempfile::TempDir, Site) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("files/sub")).unwrap();
+        std::fs::write(dir.path().join("files/a b.txt"), "12345").unwrap();
+        std::fs::write(dir.path().join("files/.hidden"), "x").unwrap();
+        std::fs::create_dir(dir.path().join("empty")).unwrap();
+        let site = Site::open(dir.path()).unwrap();
+        (dir, site)
+    }
+
+    fn listing_of(answer: Answer) -> (ResponseHead, String) {
+        let Answer::Fixed { head, body } = answer else {
+            panic!("expected a listing");
+        };
+        (head, String::from_utf8(body).unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_folder_with_no_index_lists_its_entries() {
+        let (_dir, site) = files();
+        let (head, html) = listing_of(site.answer(&get("/files/")).await);
+        assert_eq!(head.status, 200);
+        assert_eq!(
+            header(&head, "content-type"),
+            Some("text/html; charset=utf-8")
+        );
+        assert_eq!(
+            header(&head, "content-length"),
+            Some(html.len().to_string().as_str())
+        );
+        assert!(html.contains("<h1>Index of /files/</h1>"));
+        assert!(html.contains("<a href=\"sub/\">sub/</a>"));
+        assert!(html.contains("<a href=\"a%20b.txt\">a b.txt</a>"));
+        assert!(!html.contains(".hidden"));
+    }
+
+    #[tokio::test]
+    async fn the_root_with_no_index_lists_too() {
+        let (_dir, site) = files();
+        let (head, html) = listing_of(site.answer(&get("/")).await);
+        assert_eq!(head.status, 200);
+        assert!(html.contains("<h1>Index of /</h1>"));
+        assert!(!html.contains("Parent Directory"));
+    }
+
+    #[tokio::test]
+    async fn head_of_a_listing_has_no_body() {
+        let (_dir, site) = files();
+        let mut request = get("/empty/");
+        request.method = "HEAD".into();
+        let Answer::Fixed { head, body } = site.answer(&request).await else {
+            panic!("expected a listing");
+        };
+        assert_eq!(head.status, 200);
+        assert!(body.is_empty());
+        assert_ne!(header(&head, "content-length"), Some("0"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_listing_leaves_out_a_symlink_out_of_the_root() {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.txt"), "secret").unwrap();
+        let (dir, site) = files();
+        std::os::unix::fs::symlink(
+            outside.path().join("secret.txt"),
+            dir.path().join("files/link.txt"),
+        )
+        .unwrap();
+        let (head, html) = listing_of(site.answer(&get("/files/")).await);
+        assert_eq!(head.status, 200);
+        assert!(html.contains("a b.txt"));
+        assert!(!html.contains("link.txt"));
     }
 }

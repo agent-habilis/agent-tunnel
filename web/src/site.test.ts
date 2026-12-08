@@ -41,8 +41,42 @@ test('a folder with its slash serves its index', async () => {
   expect(await text(await answer(site(), 'GET', '/docs/'))).toBe('docs')
 })
 
-test('a folder with no index is 404', async () => {
-  expect((await answer(site(), 'GET', '/empty/')).status).toBe(404)
+test('a folder with no index lists its entries, without hidden names', async () => {
+  const empty = await answer(site(), 'GET', '/empty/')
+  expect(empty.status).toBe(200)
+  expect(header(empty, 'content-type')).toBe('text/html; charset=utf-8')
+  const html = await text(empty)
+  expect(html).toContain('<h1>Index of /empty/</h1>')
+  expect(html).toContain('Parent Directory')
+  expect(html).not.toContain('.keep')
+  expect(header(empty, 'content-length')).toBe(String(new TextEncoder().encode(html).length))
+})
+
+test('a listing shows the decoded folder path', async () => {
+  const source = snapshotSource([{ path: 'my docs/a.txt', file: file('a.txt', 'a') }])
+  const html = await text(await answer(source, 'GET', '/my%20docs/'))
+  expect(html).toContain('<h1>Index of /my docs/</h1>')
+  expect(html).toContain('<a href="a.txt">a.txt</a>')
+})
+
+test('HEAD of a listing has the headers and no body', async () => {
+  const reply = await answer(site(), 'HEAD', '/empty/')
+  expect(reply.status).toBe(200)
+  expect(Number(header(reply, 'content-length'))).toBeGreaterThan(0)
+  expect(reply.body).toBeNull()
+})
+
+test('a snapshot lists files and subfolders with their sizes', async () => {
+  const source = snapshotSource([
+    { path: 'files/a.txt', file: new File(['12345'], 'a.txt', { lastModified: 0 }) },
+    { path: 'files/sub/b.txt', file: file('b.txt', 'b') },
+  ])
+  expect(await source.list(['files'])).toEqual([
+    { name: 'a.txt', dir: false, size: 5, modified: 0 },
+    { name: 'sub', dir: true, size: 0, modified: null },
+  ])
+  expect(await source.list(['nope'])).toBeNull()
+  expect(await source.list(['files', 'a.txt'])).toBeNull()
 })
 
 test('a missing file is 404', async () => {
@@ -100,6 +134,13 @@ function fakeHandle(tree: Record<string, unknown>): DirectoryHandle {
       if (!(child instanceof File)) throw new DOMException('a folder', 'TypeMismatchError')
       return { getFile: async () => tree[name] as File }
     },
+    async *entries() {
+      for (const [name, child] of Object.entries(tree)) {
+        yield child instanceof File
+          ? [name, { kind: 'file' as const, getFile: async () => child }]
+          : [name, { kind: 'directory' as const }]
+      }
+    },
   }
 }
 
@@ -109,6 +150,15 @@ test('a live source reads the file as it is at request time', async () => {
   expect(await text(await answer(source, 'GET', '/'))).toBe('v1')
   tree['index.html'] = file('index.html', 'v2')
   expect(await text(await answer(source, 'GET', '/'))).toBe('v2')
+})
+
+test('a live source lists the folder as it is at request time', async () => {
+  const tree: Record<string, unknown> = { notes: { 'a.txt': new File(['aa'], 'a.txt', { lastModified: 7 }) } }
+  const source = liveSource(fakeHandle(tree))
+  expect(await source.list(['notes'])).toEqual([{ name: 'a.txt', dir: false, size: 2, modified: 7 }])
+  ;(tree.notes as Record<string, unknown>)['sub'] = {}
+  expect((await source.list(['notes']))?.map((entry) => entry.name)).toEqual(['a.txt', 'sub'])
+  expect(await source.list(['missing'])).toBeNull()
 })
 
 test('a live source tells folders, files and misses apart', async () => {

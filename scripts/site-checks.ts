@@ -114,5 +114,32 @@ export async function checkSampleSite(page: Page, open: (url: string) => Promise
   checks.push(['a deep link opens on its page in a new tab', (await shellPath(shared)) === `${root}gallery/mandelbrot.html`])
   await shared.close()
 
+  step('files: a folder with no index.html is listed')
+  await page.send('Page.bringToFront')
+  await click(page, 'a[href="../"]')
+  await h1Is(page, 'agent-tunnel fixture')
+  await click(page, 'a[href="files/"]')
+  await h1Is(page, 'Index of /files/')
+  const names = await inFrame<string[]>(page, `[...doc.querySelectorAll('td a')].map((a) => a.textContent)`)
+  step(`files/ lists: ${names.join(', ')}`)
+  checks.push([
+    'the listing shows folders first, then files, without hidden names',
+    names.join('|') ===
+      'Parent Directory|docs/|empty/|café.txt|data.json|name with spaces.txt|photo.jpg|readme.txt|table.csv',
+  ])
+  await click(page, 'a[href="docs/"]')
+  await h1Is(page, 'Index of /files/docs/')
+  await click(page, 'a[href="deep/"]')
+  await h1Is(page, 'Index of /files/docs/deep/')
+  await click(page, 'a[href="../"]')
+  await h1Is(page, 'Index of /files/docs/')
+  checks.push(['Parent Directory goes 1 folder up', (await shellPath(page)) === `${root}files/docs/`])
+  await click(page, 'a[href="guide.md"]')
+  const guide = await until('the file opens from the listing', () =>
+    inFrame<string | null>(page, `doc.body?.innerText.includes('# Guide') ? doc.body.innerText : null`),
+  )
+  checks.push(['a file opens from the listing', guide.startsWith('# Guide')])
+  checks.push(['the address bar follows into the listing', (await shellPath(page)) === `${root}files/docs/guide.md`])
+
   return checks
 }

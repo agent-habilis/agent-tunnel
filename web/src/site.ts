@@ -3,6 +3,7 @@
  * `crates/agent-tunnel/src/site.rs`, so a site behaves the same from either
  * provider.
  */
+import { renderListing } from './listing.ts'
 import { contentType } from './mime.ts'
 import type { FileSource } from './sources.ts'
 
@@ -29,6 +30,7 @@ export async function answer(
     // index.html 1 level too high.
     if (!bare.endsWith('/')) return redirectToSlash(path, bare)
     entry = await source.resolve([...segments, 'index.html'])
+    if (!entry) return listing(source, method, segments)
   }
   if (entry?.kind !== 'file') return fixed(404, 'not found')
 
@@ -72,6 +74,23 @@ function requestedRange(headers: readonly [string, string][], size: number): [nu
   if (end < start) return null
   if (start >= size) return 'unsatisfiable'
   return [start, Math.min(end, size - 1)]
+}
+
+/** The page for a folder with no `index.html`. */
+async function listing(source: FileSource, method: string, segments: string[]): Promise<Reply> {
+  const entries = await source.list(segments)
+  if (!entries) return fixed(404, 'not found')
+  const folder = segments.length === 0 ? '/' : `/${segments.join('/')}/`
+  const bytes = new TextEncoder().encode(renderListing(folder, entries))
+  return {
+    status: 200,
+    headers: [
+      ['content-type', 'text/html; charset=utf-8'],
+      ['content-length', String(bytes.length)],
+      ['cache-control', 'no-cache'],
+    ],
+    body: method === 'HEAD' ? null : new Blob([bytes]).stream(),
+  }
 }
 
 /** The path without its query or fragment. */

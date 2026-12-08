@@ -87,6 +87,9 @@ const liveLink = await shareFrom(
   await write('index.html', '<h1>version 1</h1>')
   await write('big.bin', new Uint8Array(${BIG_BYTES}))
   window.writeLive = write
+  const notes = await dir.getDirectoryHandle('notes', { create: true })
+  await (await (await notes.getFileHandle('a.txt', { create: true })).createWritable()).close()
+  window.addNote = async (name) => (await (await notes.getFileHandle(name, { create: true })).createWritable()).close()
   window.showDirectoryPicker = async () => dir
 })()`,
 )
@@ -105,7 +108,7 @@ const fetchSite = (path: string) =>
     const started = performance.now()
     const response = await document.querySelector('#site').contentWindow.fetch('${path}', { cache: 'no-store' })
     const bytes = new Uint8Array(await response.clone().arrayBuffer()).length
-    return { status: response.status, text: bytes < 1000 ? await response.text() : '', bytes, ms: performance.now() - started }
+    return { status: response.status, text: bytes < 100_000 ? await response.text() : '', bytes, ms: performance.now() - started }
   })()`)
 const after = await fetchSite('./')
 checks.push(['an edit on the provider shows on the next request', after.text === '<h1>version 2</h1>'])
@@ -116,5 +119,13 @@ checks.push(['the viewer gets all 5 MB of a live file', big.status === 200 && bi
 
 const missing = await fetchSite('./nope.css')
 checks.push(['a missing file is 404', missing.status === 404])
+
+const notesBefore = await fetchSite('./notes/')
+await liveProvider.evaluate(`window.addNote('b.txt')`)
+const notesAfter = await fetchSite('./notes/')
+checks.push([
+  'a live listing shows a file added on disk',
+  notesBefore.text.includes('a.txt') && !notesBefore.text.includes('b.txt') && notesAfter.text.includes('b.txt'),
+])
 
 report(checks)

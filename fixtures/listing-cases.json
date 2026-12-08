@@ -1,0 +1,104 @@
+{
+  "about": "The folder listing page, rendered from the same input by crates/agent-tunnel/src/listing.rs and web/src/listing.ts. Both test suites read this file. `modified` is milliseconds since the Unix epoch, or null if not known. `html` is the page, 1 line per item.",
+  "cases": [
+    {
+      "name": "the root has no parent row; folders come first; hidden names are left out",
+      "path": "/",
+      "entries": [
+        { "name": "zeta.txt", "dir": false, "size": 512, "modified": 1765101600000 },
+        { "name": "docs", "dir": true, "size": 0, "modified": 1765098000000 },
+        { "name": ".keep", "dir": false, "size": 0, "modified": 1765098000000 },
+        { "name": "alpha.txt", "dir": false, "size": 4096, "modified": null },
+        { "name": "assets", "dir": true, "size": 0, "modified": null }
+      ],
+      "html": [
+        "<!DOCTYPE html>",
+        "<html>",
+        "<head>",
+        "<meta charset=\"utf-8\">",
+        "<title>Index of /</title>",
+        "</head>",
+        "<body>",
+        "<h1>Index of /</h1>",
+        "<table>",
+        "<tr><th>Name</th><th>Last modified</th><th>Size</th></tr>",
+        "<tr><th colspan=\"3\"><hr></th></tr>",
+        "<tr><td><a href=\"assets/\">assets/</a></td><td>-</td><td align=\"right\">-</td></tr>",
+        "<tr><td><a href=\"docs/\">docs/</a></td><td>2025-12-07 09:00</td><td align=\"right\">-</td></tr>",
+        "<tr><td><a href=\"alpha.txt\">alpha.txt</a></td><td>-</td><td align=\"right\">4.0K</td></tr>",
+        "<tr><td><a href=\"zeta.txt\">zeta.txt</a></td><td>2025-12-07 10:00</td><td align=\"right\">512</td></tr>",
+        "<tr><th colspan=\"3\"><hr></th></tr>",
+        "</table>",
+        "</body>",
+        "</html>",
+        ""
+      ]
+    },
+    {
+      "name": "a subfolder has a parent row; names are escaped in text and encoded in links",
+      "path": "/my docs/<b>&/",
+      "entries": [
+        { "name": "name with spaces.txt", "dir": false, "size": 12800, "modified": 0 },
+        { "name": "café & \"tea\".txt", "dir": false, "size": 1258291, "modified": 951782400000 },
+        { "name": "a#b?c!'()*.md", "dir": false, "size": 10485760000, "modified": 1700000000000 }
+      ],
+      "html": [
+        "<!DOCTYPE html>",
+        "<html>",
+        "<head>",
+        "<meta charset=\"utf-8\">",
+        "<title>Index of /my docs/&lt;b&gt;&amp;/</title>",
+        "</head>",
+        "<body>",
+        "<h1>Index of /my docs/&lt;b&gt;&amp;/</h1>",
+        "<table>",
+        "<tr><th>Name</th><th>Last modified</th><th>Size</th></tr>",
+        "<tr><th colspan=\"3\"><hr></th></tr>",
+        "<tr><td><a href=\"../\">Parent Directory</a></td><td>&nbsp;</td><td align=\"right\">-</td></tr>",
+        "<tr><td><a href=\"a%23b%3Fc%21%27%28%29%2A.md\">a#b?c!&#39;()*.md</a></td><td>2023-11-14 22:13</td><td align=\"right\">9.8G</td></tr>",
+        "<tr><td><a href=\"caf%C3%A9%20%26%20%22tea%22.txt\">café &amp; &quot;tea&quot;.txt</a></td><td>2000-02-29 00:00</td><td align=\"right\">1.2M</td></tr>",
+        "<tr><td><a href=\"name%20with%20spaces.txt\">name with spaces.txt</a></td><td>1970-01-01 00:00</td><td align=\"right\">13K</td></tr>",
+        "<tr><th colspan=\"3\"><hr></th></tr>",
+        "</table>",
+        "</body>",
+        "</html>",
+        ""
+      ]
+    },
+    {
+      "name": "an empty folder lists only its parent row",
+      "path": "/empty/",
+      "entries": [],
+      "html": [
+        "<!DOCTYPE html>",
+        "<html>",
+        "<head>",
+        "<meta charset=\"utf-8\">",
+        "<title>Index of /empty/</title>",
+        "</head>",
+        "<body>",
+        "<h1>Index of /empty/</h1>",
+        "<table>",
+        "<tr><th>Name</th><th>Last modified</th><th>Size</th></tr>",
+        "<tr><th colspan=\"3\"><hr></th></tr>",
+        "<tr><td><a href=\"../\">Parent Directory</a></td><td>&nbsp;</td><td align=\"right\">-</td></tr>",
+        "<tr><th colspan=\"3\"><hr></th></tr>",
+        "</table>",
+        "</body>",
+        "</html>",
+        ""
+      ]
+    }
+  ],
+  "sizes": [
+    [0, "0"],
+    [1023, "1023"],
+    [1024, "1.0K"],
+    [1280, "1.3K"],
+    [10239, "10K"],
+    [10240, "10K"],
+    [1048575, "1024K"],
+    [1048576, "1.0M"],
+    [1073741824, "1.0G"]
+  ]
+}

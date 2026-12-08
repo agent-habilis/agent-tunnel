@@ -10,18 +10,38 @@
  *   seen, and a changed file can fail to read.
  */
 
+import type { ListEntry } from './listing.ts'
+
 /** What a path names. `segments` are decoded and safe: no `.`, `..` or ''. */
 export type Entry = { kind: 'file'; file: File } | { kind: 'dir' }
 
 export type FileSource = {
   readonly live: boolean
   resolve(segments: readonly string[]): Promise<Entry | null>
+  /** The entries of the folder at `segments`, or `null` if it is not a folder. */
+  list(segments: readonly string[]): Promise<ListEntry[] | null>
 }
+
+type FileHandle = { getFile(): Promise<File> }
 
 /** The part of `FileSystemDirectoryHandle` that a live source uses. */
 export type DirectoryHandle = {
   getDirectoryHandle(name: string): Promise<DirectoryHandle>
-  getFileHandle(name: string): Promise<{ getFile(): Promise<File> }>
+  getFileHandle(name: string): Promise<FileHandle>
+  entries(): AsyncIterable<[string, ({ kind: 'file' } & FileHandle) | { kind: 'directory' }]>
+}
+
+function fileEntry(name: string, file: File): ListEntry {
+  return { name, dir: false, size: file.size, modified: file.lastModified }
+}
+
+function dirEntry(name: string): ListEntry {
+  return { name, dir: true, size: 0, modified: null }
+}
+
+/** `NotFoundError` and `TypeMismatchError`: the path names nothing of that kind. */
+function isMiss(error: unknown): boolean {
+  return error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'TypeMismatchError')
 }
 
 export function liveSource(root: DirectoryHandle): FileSource {
@@ -37,12 +57,25 @@ export function liveSource(root: DirectoryHandle): FileSource {
         atLast = true
         return { kind: 'file', file: await (await dir.getFileHandle(last)).getFile() }
       } catch (error) {
-        if (!(error instanceof DOMException)) throw error
         // A file handle on a folder name: the name is a folder.
-        if (error.name === 'TypeMismatchError' && atLast) return { kind: 'dir' }
-        if (error.name === 'NotFoundError' || error.name === 'TypeMismatchError') return null
+        if (error instanceof DOMException && error.name === 'TypeMismatchError' && atLast) return { kind: 'dir' }
+        if (isMiss(error)) return null
         throw error
       }
+    },
+    async list(segments) {
+      let dir = root
+      try {
+        for (const segment of segments) dir = await dir.getDirectoryHandle(segment)
+      } catch (error) {
+        if (isMiss(error)) return null
+        throw error
+      }
+      const entries: ListEntry[] = []
+      for await (const [name, handle] of dir.entries()) {
+        entries.push(handle.kind === 'file' ? fileEntry(name, await handle.getFile()) : dirEntry(name))
+      }
+      return entries
     },
   }
 }
@@ -66,6 +99,16 @@ export function snapshotSource(entries: readonly SnapshotEntry[]): FileSource {
       const file = files.get(key)
       if (file) return { kind: 'file', file }
       return dirs.has(key) ? { kind: 'dir' } : null
+    },
+    async list(segments) {
+      const key = segments.join('/')
+      if (!dirs.has(key)) return null
+      const prefix = key === '' ? '' : `${key}/`
+      const isChild = (path: string) => path.startsWith(prefix) && path !== key && !path.slice(prefix.length).includes('/')
+      return [
+        ...[...files].filter(([path]) => isChild(path)).map(([path, file]) => fileEntry(path.slice(prefix.length), file)),
+        ...[...dirs].filter(isChild).map((path) => dirEntry(path.slice(prefix.length))),
+      ]
     },
   }
 }

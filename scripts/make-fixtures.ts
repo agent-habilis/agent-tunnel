@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Make the media of the sample site in `fixtures/site/`: an audio page, a
- * video page, and a gallery with 1 detail page per image. Everything comes
+ * video page, a gallery with 1 detail page per image, and `files/`, a folder
+ * with no `index.html` that the providers list. Everything comes
  * from ffmpeg's own test sources, so it has no license and no download.
  *
  * The output is checked in: only a change of this script needs ffmpeg.
@@ -69,6 +70,20 @@ for (const [i, image] of images.entries()) {
     <img id="photo" src="${image.name}.jpg" alt="${image.title}" width="800" height="500" />
     <p><a rel="prev" href="${previous.name}.html">← ${previous.title}</a> · <a rel="next" href="${next.name}.html">${next.title} →</a></p>`)
 }
+
+// --- files: no index.html, so each folder shows its listing ---
+const FILES = path.join(SITE, 'files')
+const text = (file: string, content: string) => Bun.write(path.join(FILES, file), content)
+await text('readme.txt', 'A folder with no index.html: the provider lists it, like Apache.\n')
+await text('data.json', `${JSON.stringify({ name: 'agent-tunnel', files: 9, listing: true }, null, 2)}\n`)
+await text('table.csv', 'name,size\nreadme.txt,65\ndata.json,62\n')
+await text('name with spaces.txt', 'A name with spaces: its link is percent-encoded.\n')
+await text('café.txt', 'A name with a non-ASCII letter.\n')
+await text('docs/guide.md', '# Guide\n\nA file in a subfolder.\n')
+await text('docs/notes.txt', 'Another file in a subfolder.\n')
+await text('docs/deep/leaf.txt', 'A file 2 folders down.\n')
+await text('empty/.keep', '')
+ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x200', '-frames:v', '1', '-q:v', '4', path.join(FILES, 'photo.jpg'))
 
 async function page(file: string, title: string, body: string): Promise<void> {
   const depth = file.split('/').length - 1

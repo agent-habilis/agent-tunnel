@@ -52,7 +52,8 @@ const [shellJs, homeJs, swJs, binary] = await Promise.all([
 const page = async (name: string) =>
   (await Bun.file(path.join(WEB, name)).text()).replace('{{WASM_PATH}}', binary.path)
 const [shellHtml, homeHtml] = await Promise.all([page('shell.html'), page('home.html')])
-const sampleFiles = [...new Bun.Glob('**/*').scanSync({ cwd: SAMPLE })].sort()
+// `dot`: a hidden file keeps its folder in the snapshot, as a pick does.
+const sampleFiles = [...new Bun.Glob('**/*').scanSync({ cwd: SAMPLE, dot: true })].sort()
 const isSampleFile = new Set(sampleFiles)
 
 const HTML = { 'content-type': 'text/html; charset=utf-8', ...NO_CACHE }
