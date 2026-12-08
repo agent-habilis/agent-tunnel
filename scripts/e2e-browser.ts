@@ -128,4 +128,26 @@ checks.push([
   notesBefore.text.includes('a.txt') && !notesBefore.text.includes('b.txt') && notesAfter.text.includes('b.txt'),
 ])
 
+// --- the provider goes away ---
+/** Seconds until the viewer's bar says disconnected. */
+async function secondsToDisconnect(viewer: Page): Promise<number> {
+  const started = Date.now()
+  await until('the viewer bar says disconnected', async () =>
+    (await viewer.evaluate<string>(`document.querySelector('#bar')?.dataset.state ?? ''`)) === 'disconnected',
+  )
+  return (Date.now() - started) / 1000
+}
+
+await sampleProvider.evaluate(`document.querySelector('#stop').click()`)
+const afterStop = await secondsToDisconnect(sampleViewer)
+step(`Stop sharing: the viewer saw it in ${afterStop.toFixed(1)} s`)
+checks.push(['the viewer sees Stop sharing within 5 s', afterStop <= 5])
+
+// A crash sends nothing: the viewer must notice the silence.
+// A crashed tab never answers the command, so do not wait for a reply.
+void liveProvider.send('Page.crash').catch(() => {})
+const afterCrash = await secondsToDisconnect(liveViewer)
+step(`provider tab crash: the viewer saw it in ${afterCrash.toFixed(1)} s`)
+checks.push(['the viewer sees a dead provider tab within 15 s', afterCrash <= 15])
+
 report(checks)

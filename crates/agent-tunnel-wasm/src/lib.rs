@@ -23,14 +23,17 @@ mod provider;
 mod response;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use agent_tunnel_proto::{
     HTTP_ALPN, Headers, RequestHead, ResponseHead, Ticket, encode_head, read_head, relay_ladder,
 };
 use habilis_network_iroh_webrtc_transport::iroh::address_lookup::{PkarrPublisher, PkarrResolver};
-use habilis_network_iroh_webrtc_transport::iroh::endpoint::{Builder, Connection, Path, presets};
+use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
+    Builder, Connection, Path, QuicTransportConfig, presets,
+};
 use habilis_network_iroh_webrtc_transport::iroh::{
-    Endpoint, EndpointAddr, RelayMode, RelayUrl, SecretKey, TransportAddr,
+    Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl, SecretKey, TransportAddr,
 };
 use habilis_network_iroh_webrtc_transport::{
     BrowserHubTransport, WEBRTC_TRANSPORT_ID, WebRtcHandle, custom_addr,
@@ -54,6 +57,21 @@ pub(crate) fn online_builder(key: SecretKey, relays: Vec<RelayUrl>) -> Builder {
         .address_lookup(PkarrResolver::n0_dns())
 }
 
+/// The QUIC settings of the data connection. A provider tab can die with no
+/// event at all (a crash, a lost network): then only silence tells. The
+/// default idle timeout is 30 s; a keep-alive every 2 s lets a 10 s timeout
+/// fire only on a dead path.
+fn data_transport_config() -> QuicTransportConfig {
+    QuicTransportConfig::builder()
+        .keep_alive_interval(Duration::from_secs(2))
+        .max_idle_timeout(Some(
+            Duration::from_secs(10)
+                .try_into()
+                .expect("10 s is a valid idle timeout"),
+        ))
+        .build()
+}
+
 /// A JS error with the step that failed: "dial the provider: timed out".
 pub(crate) fn err(step: &str, error: &impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&format!("{step}: {error}"))
@@ -64,10 +82,12 @@ pub(crate) fn err(step: &str, error: &impl std::fmt::Display) -> JsValue {
 #[derive(Debug)]
 pub struct Tunnel {
     connection: Connection,
+    /// The provider, if the connection runs over a WebRTC session to it.
+    webrtc_peer: Option<EndpointId>,
     /// Held to keep them bound: a dropped endpoint closes its connections.
     _signal: Endpoint,
     _data: Option<Endpoint>,
-    _hub: Arc<BrowserHubTransport>,
+    hub: Arc<BrowserHubTransport>,
 }
 
 #[wasm_bindgen]
@@ -97,42 +117,47 @@ impl Tunnel {
         let hub = BrowserHubTransport::new(local);
         let handle = WebRtcHandle::new(Arc::clone(&hub));
 
-        let (connection, data) = match negotiate::negotiate(&signal, &ticket, local, &hub).await {
-            Ok(remote) => {
-                let data = Endpoint::builder(presets::Minimal)
-                    .secret_key(key)
-                    .relay_mode(RelayMode::Disabled)
-                    .add_custom_transport(handle.transport())
-                    .path_selector(handle.path_selector())
-                    .bind()
-                    .await
-                    .map_err(|error| err("bind the data endpoint", &error))?;
-                let target =
-                    EndpointAddr::from_parts(remote, [TransportAddr::Custom(custom_addr(remote))]);
-                let connection = data
-                    .connect(target, HTTP_ALPN)
-                    .await
-                    .map_err(|error| err("dial the provider over WebRTC", &error))?;
-                (connection, Some(data))
-            }
-            Err(error) => {
-                web_sys::console::warn_1(&JsValue::from_str(&format!(
-                    "agent-tunnel: no WebRTC session ({}), using the relay",
-                    error.as_string().unwrap_or_default()
-                )));
-                let connection = signal
-                    .connect(negotiate::provider_addr(&ticket), HTTP_ALPN)
-                    .await
-                    .map_err(|error| err("dial the provider over the relay", &error))?;
-                (connection, None)
-            }
-        };
+        let (connection, data, webrtc_peer) =
+            match negotiate::negotiate(&signal, &ticket, local, &hub).await {
+                Ok(remote) => {
+                    let data = Endpoint::builder(presets::Minimal)
+                        .secret_key(key)
+                        .relay_mode(RelayMode::Disabled)
+                        .transport_config(data_transport_config())
+                        .add_custom_transport(handle.transport())
+                        .path_selector(handle.path_selector())
+                        .bind()
+                        .await
+                        .map_err(|error| err("bind the data endpoint", &error))?;
+                    let target = EndpointAddr::from_parts(
+                        remote,
+                        [TransportAddr::Custom(custom_addr(remote))],
+                    );
+                    let connection = data
+                        .connect(target, HTTP_ALPN)
+                        .await
+                        .map_err(|error| err("dial the provider over WebRTC", &error))?;
+                    (connection, Some(data), Some(remote))
+                }
+                Err(error) => {
+                    web_sys::console::warn_1(&JsValue::from_str(&format!(
+                        "agent-tunnel: no WebRTC session ({}), using the relay",
+                        error.as_string().unwrap_or_default()
+                    )));
+                    let connection = signal
+                        .connect(negotiate::provider_addr(&ticket), HTTP_ALPN)
+                        .await
+                        .map_err(|error| err("dial the provider over the relay", &error))?;
+                    (connection, None, None)
+                }
+            };
 
         Ok(Self {
             connection,
+            webrtc_peer,
             _signal: signal,
             _data: data,
-            _hub: hub,
+            hub,
         })
     }
 
@@ -178,10 +203,25 @@ impl Tunnel {
     }
 
     /// Has the connection closed?
+    ///
+    /// The data connection has no path but its WebRTC session, and iroh keeps
+    /// a connection with no path until its idle timeout. So a session that
+    /// the hub removed (its channel closed, or its peer connection failed)
+    /// closes the connection here, and the fetches in flight fail at once.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn closed(&self) -> bool {
-        self.connection.close_reason().is_some()
+        if self.connection.close_reason().is_some() {
+            return true;
+        }
+        let session_lost = self
+            .webrtc_peer
+            .is_some_and(|peer| self.hub.peer_connection(&peer).is_none());
+        if session_lost {
+            self.connection
+                .close(0u32.into(), b"the WebRTC session closed");
+        }
+        session_lost
     }
 
     /// The transport that carries the traffic now: `webrtc`, `relay`, `ip`,

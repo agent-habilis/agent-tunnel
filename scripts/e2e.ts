@@ -139,11 +139,14 @@ await until('the home renders again', () =>
 const sampleChecks = await checkSampleSite(page, (url) => chrome.newPage(url))
 
 step('stop the provider')
+const stopped = Date.now()
 provider.kill('SIGINT')
 const down = await until('the bar says disconnected', async () => {
   const bar = await readBar()
   return bar?.state === 'disconnected' && bar
 })
+const downSeconds = (Date.now() - stopped) / 1000
+step(`disconnected ${downSeconds.toFixed(1)} s after the provider stopped`)
 
 const checks: [string, boolean][] = [
   ['the bar says connected', bar.state === 'connected'],
@@ -156,7 +159,7 @@ const checks: [string, boolean][] = [
   ['a second tab gets the site too', secondSite === 'agent-tunnel fixture'],
   ['each tab gets its requests over its own tunnel', ownTunnels],
   ['the first tab stays connected', firstStillUp],
-  ['the bar says disconnected when the provider stops', down.state === 'disconnected'],
+  ['the bar says disconnected within 5 s of a provider stop', down.state === 'disconnected' && downSeconds <= 5],
   ...sampleChecks,
 ]
 await page.close()
