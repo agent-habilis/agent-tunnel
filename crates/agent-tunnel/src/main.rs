@@ -2,16 +2,22 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
+use agent_tunnel::proxy::{Target, Upstream};
 use agent_tunnel::site::Site;
+use agent_tunnel::watch::Watcher;
 use agent_tunnel_proto::relay_ladder;
 use anyhow::{Context as _, Result};
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use habilis_network_iroh_webrtc_transport::IceConfig;
 use habilis_network_iroh_webrtc_transport::iroh_base::RelayUrl;
 
 #[derive(Debug, Parser)]
-#[command(version, about = "Share a folder with browsers, peer to peer")]
+#[command(
+    version,
+    about = "Share a folder or a local port with browsers, peer to peer"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -19,21 +25,39 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Serve a folder of static files, and print the link to open it.
-    Serve {
+    /// Share a folder of static files, and print the link to open it. An
+    /// edit on disk reloads the open pages.
+    Folder {
         /// The folder to share.
         dir: PathBuf,
-        /// The relay to meet browsers on. Default: the relay ladder.
+        /// Do not reload the open pages when a file changes.
         #[arg(long)]
-        relay: Option<RelayUrl>,
-        /// The web app that opens the link. For a local web server:
-        /// `--web-url http://localhost:3000`.
-        #[arg(long, default_value = "https://agent-tunnel.net")]
-        web_url: String,
-        /// Gather host ICE candidates only. For a machine with no internet.
-        #[arg(long)]
-        host_ice: bool,
+        no_watch: bool,
+        #[command(flatten)]
+        share: ShareArgs,
     },
+    /// Share a local HTTP server, and print the link to open it.
+    Port {
+        /// `[host:]port`, as in `docker run -p`: `3000`, `127.0.0.1:3000`,
+        /// `box.lan:8080`, `[::1]:3000`. The host defaults to `localhost`.
+        target: Target,
+        #[command(flatten)]
+        share: ShareArgs,
+    },
+}
+
+#[derive(Debug, Args)]
+struct ShareArgs {
+    /// The relay to meet browsers on. Default: the relay ladder.
+    #[arg(long)]
+    relay: Option<RelayUrl>,
+    /// The web app that opens the link. For a local web server:
+    /// `--web-url http://localhost:3000`.
+    #[arg(long, default_value = "https://agent-tunnel.net")]
+    web_url: String,
+    /// Gather host ICE candidates only. For a machine with no internet.
+    #[arg(long)]
+    host_ice: bool,
 }
 
 const CENSUS_INTERVAL: Duration = Duration::from_secs(1);
@@ -46,25 +70,47 @@ async fn main() -> Result<()> {
         .init();
 
     match Cli::parse().command {
-        Command::Serve {
+        Command::Folder {
             dir,
-            relay,
-            web_url,
-            host_ice,
-        } => serve(dir, relay, &web_url, host_ice).await,
+            no_watch,
+            share,
+        } => {
+            let site = Site::open(&dir).with_context(|| format!("open {}", dir.display()))?;
+            let watcher = if no_watch {
+                None
+            } else {
+                Some(Watcher::start(site.root())?)
+            };
+            let changes = watcher.as_ref().map(Watcher::changes);
+            share_origin(Origin::Folder(site), changes, share).await
+        }
+        Command::Port { target, share } => {
+            let address = (target.host.as_str(), target.port);
+            if tokio::net::TcpStream::connect(address).await.is_err() {
+                println!("! nothing answers on {target} yet");
+            }
+            share_origin(Origin::Port(Upstream::new(target)), None, share).await
+        }
     }
 }
 
-async fn serve(dir: PathBuf, relay: Option<RelayUrl>, web_url: &str, host_ice: bool) -> Result<()> {
-    let site = Site::open(&dir).with_context(|| format!("open {}", dir.display()))?;
-    println!("sharing {}", site.root().display());
+async fn share_origin(
+    origin: Origin,
+    changes: Option<tokio::sync::broadcast::Sender<agent_tunnel_proto::Change>>,
+    share: ShareArgs,
+) -> Result<()> {
+    println!("sharing {origin}");
+    let mut edits = changes
+        .as_ref()
+        .map(tokio::sync::broadcast::Sender::subscribe);
 
     let provider = Provider::spawn(ProviderOpts {
-        site,
+        origin,
+        changes,
         reach: Reach::Internet {
-            relays: relay.map_or_else(relay_ladder, |url| vec![url]),
+            relays: share.relay.map_or_else(relay_ladder, |url| vec![url]),
         },
-        ice: if host_ice {
+        ice: if share.host_ice {
             IceConfig::host_only()
         } else {
             IceConfig::default()
@@ -75,14 +121,24 @@ async fn serve(dir: PathBuf, relay: Option<RelayUrl>, web_url: &str, host_ice: b
     let ticket = provider.ticket().encode();
     println!();
     println!("  hash  {ticket}");
-    println!("  open  {}/app/{ticket}/", web_url.trim_end_matches('/'));
+    println!(
+        "  open  {}/app/{ticket}/",
+        share.web_url.trim_end_matches('/')
+    );
     println!();
+    if edits.is_some() {
+        println!("an edit on disk reloads the open pages");
+    }
     println!("ctrl-c to stop");
 
     let mut last = None;
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => break,
+            Some(Ok(change)) = async { Some(edits.as_mut()?.recv().await) } => {
+                let paths = if change.paths.is_empty() { "the folder".to_owned() } else { change.paths.join(" ") };
+                println!("~ changed {paths}");
+            }
             () = tokio::time::sleep(CENSUS_INTERVAL) => {
                 let sessions = provider.session_count();
                 if last != Some(sessions) {

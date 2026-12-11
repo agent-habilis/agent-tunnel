@@ -9,12 +9,17 @@
 //!   then finishes its half.
 //!
 //! The end of a stream delimits the body, so a body needs no length.
+//!
+//! A folder provider also opens 1 unidirectional stream per connection, and
+//! pushes a framed [`Change`] on it when files change on disk.
 
+mod change;
 mod head;
 mod proto_error;
 mod relays;
 mod ticket;
 
+pub use change::Change;
 pub use head::{
     HEAD_PREFIX_LEN, Headers, MAX_HEAD_LEN, RequestHead, ResponseHead, decode_head, encode_head,
     head_len, read_head,

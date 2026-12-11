@@ -18,6 +18,7 @@
 //! If the JSEP round fails, the HTTP connection goes over the relay instead,
 //! and [`Tunnel::transport`] says `relay`.
 
+mod events;
 mod negotiate;
 mod provider;
 mod response;
@@ -40,6 +41,7 @@ use habilis_network_iroh_webrtc_transport::{
 };
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 
+pub use events::TunnelEvents;
 pub use provider::Provider;
 pub use response::TunnelResponse;
 
@@ -207,6 +209,21 @@ impl Tunnel {
             .await
             .map_err(|error| err("read the response", &error))?;
         Ok(TunnelResponse::new(head, recv))
+    }
+
+    /// The changes that the provider pushes, for a watched folder. Resolves
+    /// at the first change, and fails when the connection closes first: a
+    /// provider with nothing to watch never opens the stream.
+    ///
+    /// # Errors
+    /// The connection closes before the stream opens.
+    pub async fn events(&self) -> Result<TunnelEvents, JsValue> {
+        let recv = self
+            .connection
+            .accept_uni()
+            .await
+            .map_err(|error| err("accept the change stream", &error))?;
+        Ok(TunnelEvents::new(recv))
     }
 
     /// Has the connection closed?

@@ -1,8 +1,8 @@
-//! The provider: 1 endpoint that serves a [`Site`] to many browsers.
+//! The provider: 1 endpoint that serves an [`Origin`] to many browsers.
 
 use std::time::Duration;
 
-use agent_tunnel_proto::{HTTP_ALPN, SIGNAL_ALPN, Ticket};
+use agent_tunnel_proto::{Change, HTTP_ALPN, SIGNAL_ALPN, Ticket};
 use anyhow::{Context as _, Result};
 use habilis_network_iroh_webrtc_transport::iroh::address_lookup::{
     DnsAddressLookup, PkarrPublisher, PkarrResolver,
@@ -11,11 +11,12 @@ use habilis_network_iroh_webrtc_transport::iroh::endpoint::presets;
 use habilis_network_iroh_webrtc_transport::iroh::protocol::Router;
 use habilis_network_iroh_webrtc_transport::iroh::{Endpoint, RelayMode, RelayUrl, SecretKey};
 use habilis_network_iroh_webrtc_transport::{IceConfig, WebRtcHandle, WebRtcTransport};
+use tokio::sync::broadcast;
 use tokio::time;
 
 use crate::http::HttpAcceptor;
+use crate::origin::Origin;
 use crate::signal::SignalAcceptor;
-use crate::site::Site;
 
 /// How long to wait for a relay before the ticket goes out without one.
 const ONLINE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -32,7 +33,9 @@ pub enum Reach {
 
 #[derive(Debug)]
 pub struct ProviderOpts {
-    pub site: Site,
+    pub origin: Origin,
+    /// Changes on disk to push to each viewer: see [`crate::watch`].
+    pub changes: Option<broadcast::Sender<Change>>,
     pub reach: Reach,
     pub ice: IceConfig,
 }
@@ -87,7 +90,10 @@ impl Provider {
                 SIGNAL_ALPN,
                 SignalAcceptor::new(handle.clone(), id, opts.ice),
             )
-            .accept(HTTP_ALPN, HttpAcceptor::new(opts.site, handle.clone()))
+            .accept(
+                HTTP_ALPN,
+                HttpAcceptor::new(opts.origin, handle.clone(), opts.changes),
+            )
             .spawn();
 
         Ok(Self {

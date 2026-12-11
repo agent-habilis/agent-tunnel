@@ -78,3 +78,31 @@ export function shellLinkFor(frameUrl: URL): string | null {
   const site = siteRequest(frameUrl)
   return site && shellPath(site.hash, site.path + frameUrl.hash)
 }
+
+/**
+ * A root-absolute URL in the shared site, `/api/x`, would leave the frame
+ * prefix and reach the web app. These map it back below the frame.
+ */
+
+/** The location of a site response, with a root-absolute one moved below the frame. */
+export function siteLocation(location: string, { hash, frame }: Pick<SiteRequest, 'hash' | 'frame'>): string {
+  return location.startsWith('/') && !location.startsWith('//') ? sitePath(hash, frame, location) : location
+}
+
+/**
+ * The frame URL for a request that the shared site made to a root-absolute
+ * URL, or `null` if `url` is a frame URL already or `from` is not a frame.
+ * `from` is the URL of the page or worker that made the request.
+ */
+export function frameUrlFor(url: URL, from: string | null | undefined): string | null {
+  if (!from || siteRequest(url)) return null
+  let source: URL
+  try {
+    source = new URL(from)
+  } catch {
+    return null
+  }
+  if (source.origin !== url.origin) return null
+  const site = siteRequest(source)
+  return site && new URL(sitePath(site.hash, site.frame, url.pathname + url.search), url).href
+}
