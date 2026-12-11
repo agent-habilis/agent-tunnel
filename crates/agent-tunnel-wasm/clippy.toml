@@ -1,0 +1,28 @@
+# Readability-focused Clippy configuration, as in the sibling repos. See
+# [workspace.lints] in Cargo.toml for the enabled lint set.
+
+# Forbid every wildcard import, including `use super::*` in test modules.
+warn-on-all-wildcard-imports = true
+
+# Flag single-character identifiers; keep idiomatic generics and loop vars.
+min-ident-chars-threshold = 1
+allowed-idents-below-min-chars = ["_", "T", "E", "K", "V", "R", "S", "i", "j"]
+
+# Complexity ceilings (favor small, readable functions).
+cognitive-complexity-threshold = 20
+too-many-lines-threshold = 120
+
+# Domain terms that must not trip clippy::doc_markdown.
+doc-valid-idents = [
+    "..",
+    "iroh",
+    "QUIC",
+    "WebRTC",
+    "GitHub",
+    "JavaScript",
+    "TypeScript",
+    "RustSec",
+    "PascalCase",
+    "camelCase",
+    "snake_case",
+]

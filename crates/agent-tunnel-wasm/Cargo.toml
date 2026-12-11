@@ -37,10 +37,25 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 brotli-decompressor = "5"
 
 [lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
 unsafe_code = "deny"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+missing_debug_implementations = "warn"
+non_ascii_idents = "deny"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+await_holding_lock = "deny"
+# Cherry-picked restriction lints that aid readability, as in the sibling repos.
+min_ident_chars = "warn"
+shadow_unrelated = "warn"
+semicolon_inside_block = "warn"
+allow_attributes_without_reason = "warn"
+# `#[expect(...)]` over `#[allow(...)]`: a stale suppression becomes an error.
+allow_attributes = "warn"
+# A new variant must be handled, not swallowed by `_ =>`.
+wildcard_enum_match_arm = "warn"
 module_name_repetitions = "allow"
 
 [profile.release]

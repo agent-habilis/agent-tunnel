@@ -1,5 +1,10 @@
 //! A provider on loopback, and a client that dials it the way a browser does.
 
+#![expect(
+    clippy::shadow_unrelated,
+    reason = "each step reads a fresh `(head, body)` response"
+)]
+
 use std::path::Path;
 
 use agent_tunnel::origin::Origin;

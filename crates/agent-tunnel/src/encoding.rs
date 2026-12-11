@@ -86,8 +86,8 @@ pub fn negotiate(accept: Option<&str>, offer: &[Coding]) -> Option<Coding> {
             weights
                 .iter()
                 .rev()
-                .find(|(n, _)| n == wanted)
-                .map(|(_, w)| *w)
+                .find(|(coding, _)| coding == wanted)
+                .map(|(_, weight)| *weight)
         };
         found(name).or_else(|| found("*")).unwrap_or(0)
     };
@@ -144,8 +144,9 @@ fn compressible(content_type: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::Value;
+
+    use super::*;
 
     const TABLE: &str = include_str!("../../../fixtures/encoding-cases.json");
 

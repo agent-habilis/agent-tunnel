@@ -10,7 +10,7 @@ import type { FileSource } from './sources.ts'
 export type Reply = {
   status: number
   headers: [string, string][]
-  body: ReadableStream<Uint8Array> | null
+  body: ReadableStream<Uint8Array<ArrayBuffer>> | null
 }
 
 export async function answer(

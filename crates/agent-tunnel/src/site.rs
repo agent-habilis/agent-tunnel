@@ -89,14 +89,14 @@ impl Site {
         if !real.starts_with(&self.root) {
             return fixed(404, vec![], "not found");
         }
-        let Ok(metadata) = tokio::fs::metadata(&real).await else {
+        let Ok(file_metadata) = tokio::fs::metadata(&real).await else {
             return fixed(404, vec![], "not found");
         };
-        if !metadata.is_file() {
+        if !file_metadata.is_file() {
             return fixed(404, vec![], "not found");
         }
 
-        let size = metadata.len();
+        let size = file_metadata.len();
         let content_type = ("content-type".into(), mime::content_type(&real).into());
         let range = if body {
             requested_range(&request.headers, size)

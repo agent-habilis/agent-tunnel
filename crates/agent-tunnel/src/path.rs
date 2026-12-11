@@ -12,7 +12,7 @@ use tokio::time::{self, Instant};
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(3);
 const SETTLE_POLL: Duration = Duration::from_millis(100);
 
-/// The selected path after it settles, or after [`SETTLE_TIMEOUT`].
+/// The selected path after it settles, or after 3 s.
 pub async fn settled_label(connection: &Connection) -> String {
     let deadline = Instant::now() + SETTLE_TIMEOUT;
     loop {

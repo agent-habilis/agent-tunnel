@@ -22,7 +22,7 @@ jobs:
     # Each scenario has its own timeout (2 min by default); this caps a wedged run.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
 
@@ -46,19 +46,12 @@ jobs:
       - name: Install wasm-bindgen
         run: bun scripts/setup.ts
 
-      - name: Install
-        working-directory: e2e
-        run: bun install --frozen-lockfile
-      - name: Typecheck
-        working-directory: e2e
-        run: bun run check
-
-      # Builds the provider and the wasm client from this checkout first.
+      # Installs and typechecks e2e/, builds the provider and the wasm client
+      # from this checkout, then runs every scenario.
       - name: Run
-        working-directory: e2e
         env:
           CHROME: /usr/bin/google-chrome
-        run: bun run.ts all
+        run: cargo task e2e all
 
       - name: Upload failure logs
         if: failure()

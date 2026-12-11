@@ -1,0 +1,127 @@
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use xshell::Shell;
+
+mod audit;
+mod build;
+mod ci;
+mod clean;
+mod coverage;
+mod doc;
+mod e2e;
+mod fmt;
+mod install;
+mod lint;
+mod naming;
+mod release;
+mod run;
+mod test;
+mod util;
+mod web;
+mod web_wasm;
+
+/// Task result; any `Err` is printed and turns into a non-zero exit.
+pub(crate) type TaskOutcome = Result<(), Box<dyn std::error::Error>>;
+
+/// Project task runner. Run `cargo task <task>`.
+#[derive(Parser)]
+#[command(bin_name = "cargo task")]
+struct Cli {
+    #[command(subcommand)]
+    task: Task,
+}
+
+/// Variant doc comments *are* the `--help` text, so there is no separate
+/// usage block to drift. clap kebab-cases the names.
+#[derive(Subcommand)]
+enum Task {
+    /// Run the Rust tests.
+    Test,
+    /// Run the CI gate: names, fmt --check, clippy (native and wasm32), tests,
+    /// doc links, advisories, and the web app's typecheck and tests.
+    Ci,
+    /// Format source files.
+    Fmt,
+    /// Run clippy lints, native and wasm32.
+    Lint,
+    /// Check that rustdoc links resolve.
+    Doc,
+    /// Check both lockfiles against the RustSec advisories.
+    Audit,
+    /// Check file and directory names: snake_case inside a crate, kebab-case
+    /// everywhere else.
+    Naming,
+    /// Typecheck and test the web app (`web/`).
+    Web,
+    /// Build the browser client into `crates/agent-tunnel-wasm/dist/`.
+    WebWasm {
+        /// The dev profile: faster to compile, larger to load.
+        #[arg(long)]
+        debug: bool,
+    },
+    /// Run the end-to-end suite in `e2e/` (real providers, headless Chrome).
+    /// Extra args go to `e2e/run.ts` (e.g. `cargo task e2e 10-folder-reload`).
+    E2e {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Build the `agent-tunnel` binary.
+    Build {
+        /// Optimized release build (default: debug).
+        #[arg(long)]
+        release: bool,
+    },
+    /// Build the release binary.
+    Release,
+    /// Run the binary (`cargo run`). Extra args go to `agent-tunnel`
+    /// (e.g. `cargo task run folder ./site`).
+    Run {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Install the binary.
+    Install,
+    /// Run tests with coverage.
+    Coverage,
+    /// Remove build artifacts.
+    Clean,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let sh = match Shell::new() {
+        Ok(sh) => sh,
+        Err(error) => {
+            util::output::error(&error.to_string());
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let outcome = match cli.task {
+        Task::Test => test::run(&sh),
+        Task::Ci => ci::run(&sh),
+        Task::Fmt => fmt::run(&sh),
+        Task::Lint => lint::run(&sh),
+        Task::Doc => doc::run(&sh),
+        Task::Audit => audit::run(&sh),
+        Task::Naming => naming::run(&sh),
+        Task::Web => web::run(&sh),
+        Task::WebWasm { debug } => web_wasm::run(&sh, debug),
+        Task::E2e { args } => e2e::run(&sh, &args),
+        Task::Build { release } => build::run(&sh, release),
+        Task::Release => release::run(&sh),
+        Task::Run { args } => run::run(&sh, &args),
+        Task::Install => install::run(&sh),
+        Task::Coverage => coverage::run(&sh),
+        Task::Clean => clean::run(&sh),
+    };
+
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            util::output::error(&error.to_string());
+            ExitCode::FAILURE
+        }
+    }
+}

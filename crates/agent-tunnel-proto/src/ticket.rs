@@ -135,7 +135,7 @@ mod tests {
             relay: Some("https://relay.example.com./".parse().unwrap()),
         }
         .encode();
-        assert!(encoded.chars().all(|c| c.is_ascii_alphanumeric()));
+        assert!(encoded.chars().all(|char| char.is_ascii_alphanumeric()));
     }
 
     #[test]
