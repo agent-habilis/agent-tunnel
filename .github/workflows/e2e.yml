@@ -1,0 +1,69 @@
+name: e2e
+
+# Real providers, the real web app, and headless Chrome on 1 runner (see e2e/README.md).
+# A wasm build, Chrome and public relays make it heavier than unit tests, so it runs as its
+# own workflow. It needs outbound network: a browser meets a provider on a public iroh relay.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    # Each scenario has its own timeout (2 min by default); this caps a wedged run.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # The toolchain, components and the wasm32 target from rust-toolchain.toml. The wasm
+      # crate is a workspace of its own, so its build is cached apart.
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache-workspaces: |
+            .
+            crates/agent-tunnel-wasm
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      # The pinned wasm-bindgen goes into .tools/; cargo install takes minutes, so cache it.
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-${{ hashFiles('scripts/tools.ts', 'scripts/setup.ts') }}
+      - name: Install wasm-bindgen
+        run: bun scripts/setup.ts
+
+      - name: Install
+        working-directory: e2e
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        working-directory: e2e
+        run: bun run check
+
+      # Builds the provider and the wasm client from this checkout first.
+      - name: Run
+        working-directory: e2e
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: bun run.ts all
+
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: e2e/logs/
+          if-no-files-found: ignore

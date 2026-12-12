@@ -151,7 +151,8 @@ The Rust code and the TS code run the same case tables in `fixtures/`
 - `crates/agent-tunnel`: the native provider: `folder` and `port`.
 - `crates/agent-tunnel-wasm`: the browser client and the browser provider.
 - `web/`: the web server, the pages, and the TS code.
-- `scripts/`: setup, the wasm build, and the e2e tests.
+- `scripts/`: setup, the wasm build, and the fixture generator.
+- `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
 - `fixtures/`: the sample site and the shared case tables.
 
 ## Run from source
@@ -196,12 +197,8 @@ docker run --rm -p 3000:3000 agent-tunnel-web
 ```sh
 cargo test --workspace
 bun test web
-bun scripts/e2e.ts           # native provider, headless Chrome viewers
-bun scripts/e2e-browser.ts   # browser provider, headless Chrome
-bun scripts/e2e-port.ts      # port provider, root-absolute URLs
-bun scripts/e2e-reload.ts    # hot reload of a folder
+cd e2e && bun install && bun run.ts all   # end to end, see e2e/README.md
 ```
 
-The e2e tests need Google Chrome. To run them against a web server that
-runs already, for example the Docker image, set `E2E_WEB_EXTERNAL=1` and
-`E2E_WEB_PORT`.
+The e2e tests need Google Chrome and the internet. CI runs them in
+`.github/workflows/e2e.yml`.

@@ -1,0 +1,167 @@
+// A headless Chrome with its own profile, driven over the DevTools protocol with Bun's own
+// WebSocket, so no test library is needed. Each scenario gets fresh browsers: no service
+// worker, cache or storage carries over.
+
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Subprocess } from "bun";
+
+import { markedEnv } from "./sandbox";
+import { stamp, until } from "./wait";
+
+const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+
+/**
+ * On a CI runner (Ubuntu 23.10 and later), AppArmor blocks the user namespaces of Chrome's
+ * sandbox, and Chrome does not start. The runner is a throwaway VM: run without the sandbox there.
+ */
+const SANDBOX_FLAGS = process.env.CI ? ["--no-sandbox"] : [];
+
+export type ChromeOptions = {
+  runId: string;
+  /** The profile goes in `<dir>/profile`, the console log in `<dir>/console.log`. */
+  dir: string;
+  verbose?: boolean;
+  record: (message: string) => void;
+};
+
+export class Chrome {
+  private constructor(
+    readonly name: string,
+    private readonly proc: Subprocess,
+    private readonly port: string,
+    private readonly opts: ChromeOptions,
+  ) {}
+
+  static async launch(name: string, opts: ChromeOptions): Promise<Chrome> {
+    if (!existsSync(CHROME)) throw new Error(`no Chrome at ${CHROME}; set CHROME`);
+    const profile = join(opts.dir, "profile");
+    mkdirSync(profile, { recursive: true });
+    const proc = Bun.spawn(
+      [
+        CHROME,
+        "--headless=new",
+        "--remote-debugging-port=0",
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        ...SANDBOX_FLAGS,
+        "about:blank",
+      ],
+      { env: markedEnv(opts.runId), stdout: "ignore", stderr: "ignore" },
+    );
+    opts.record(`spawn chrome ${name} pid ${proc.pid}`);
+    const port = await until(`${name} DevTools port`, () => {
+      const file = join(profile, "DevToolsActivePort");
+      return existsSync(file) && readFileSync(file, "utf8").split("\n")[0];
+    });
+    return new Chrome(name, proc, port, opts);
+  }
+
+  /** The first tab. */
+  async page(): Promise<Page> {
+    const targets: any[] = await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json();
+    return Page.connect(targets.find((target) => target.type === "page").webSocketDebuggerUrl, this.consoleLine);
+  }
+
+  /** A new tab on `url`. */
+  async newPage(url = "about:blank"): Promise<Page> {
+    const target: any = await (
+      await fetch(`http://127.0.0.1:${this.port}/json/new?${encodeURIComponent(url)}`, { method: "PUT" })
+    ).json();
+    return Page.connect(target.webSocketDebuggerUrl, this.consoleLine);
+  }
+
+  private readonly consoleLine = (line: string) => {
+    appendFileSync(join(this.opts.dir, "console.log"), `${stamp()} [${this.name}] ${line}\n`);
+    if (this.opts.verbose) console.log(`      [${this.name}] ${line}`);
+  };
+
+  async close() {
+    this.proc.kill();
+    await this.proc.exited;
+  }
+}
+
+/** 1 tab: `send` a command and wait for its result. Console output goes to the browser's log. */
+export class Page {
+  private nextId = 1;
+  private readonly pending = new Map<number, (message: any) => void>();
+  private onLoad: (() => void) | null = null;
+
+  private constructor(private readonly socket: WebSocket) {}
+
+  static async connect(wsUrl: string, log: (line: string) => void): Promise<Page> {
+    const socket = new WebSocket(wsUrl);
+    await new Promise((resolve, reject) => {
+      socket.onopen = resolve;
+      socket.onerror = reject;
+    });
+    const page = new Page(socket);
+    socket.onmessage = (event) => {
+      const message = JSON.parse(String(event.data));
+      if (message.method === "Page.loadEventFired") page.onLoad?.();
+      if (message.method === "Runtime.consoleAPICalled") {
+        const text = message.params.args.map((arg: any) => arg.value ?? arg.description ?? "").join(" ");
+        log(`console.${message.params.type} | ${text}`);
+      }
+      if (message.method === "Runtime.exceptionThrown") {
+        const details = message.params.exceptionDetails;
+        log(`exception | ${details.exception?.description ?? details.text}`);
+      }
+      page.pending.get(message.id)?.(message);
+      page.pending.delete(message.id);
+    };
+    await page.send("Runtime.enable");
+    await page.send("Page.enable");
+    return page;
+  }
+
+  send(method: string, params: object = {}): Promise<any> {
+    return new Promise((resolve, reject) => {
+      const id = this.nextId++;
+      this.pending.set(id, (message) => (message.error ? reject(new Error(message.error.message)) : resolve(message.result)));
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  /** Evaluate `expression` in the page, await a promise it returns, and return its value. */
+  async evaluate<T>(expression: string): Promise<T> {
+    const result = await this.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) {
+      throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    }
+    return result.result.value as T;
+  }
+
+  /** Go to `url` without waiting for its load: a shell's load says little about the frame. */
+  goto(url: string) {
+    return this.send("Page.navigate", { url });
+  }
+
+  /** Run `command` and wait for the load event of the page it starts. */
+  private async load(command: string, params: object = {}) {
+    const loaded = new Promise<void>((resolve) => (this.onLoad = resolve));
+    await this.send(command, params);
+    await loaded;
+    this.onLoad = null;
+  }
+
+  navigate(url: string) {
+    return this.load("Page.navigate", { url });
+  }
+
+  reload() {
+    return this.load("Page.reload");
+  }
+
+  /** Chrome does not play media in a background tab. */
+  front() {
+    return this.send("Page.bringToFront");
+  }
+
+  /** Close the tab, not only this connection to it. */
+  async close() {
+    await this.send("Page.close").catch(() => {});
+    this.socket.close();
+  }
+}
