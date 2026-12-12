@@ -1388,16 +1388,16 @@ dependencies = [
 
 [[package]]
 name = "habilis-network-iroh-transport-util"
-version = "0.6.1"
-source = "git+https://github.com/agent-habilis/habilis-network?tag=v0.6.1#cc41e9097a885ae60bc17017cfc6b52d2ff71b03"
+version = "0.7.1"
+source = "git+https://github.com/agent-habilis/habilis-network?tag=v0.7.1#e73dfd617645cdc0fd55059af1423ebf8ec4359b"
 dependencies = [
  "iroh",
 ]
 
 [[package]]
 name = "habilis-network-iroh-webrtc-transport"
-version = "0.6.1"
-source = "git+https://github.com/agent-habilis/habilis-network?tag=v0.6.1#cc41e9097a885ae60bc17017cfc6b52d2ff71b03"
+version = "0.7.1"
+source = "git+https://github.com/agent-habilis/habilis-network?tag=v0.7.1#e73dfd617645cdc0fd55059af1423ebf8ec4359b"
 dependencies = [
  "anyhow",
  "bytes",
