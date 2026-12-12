@@ -1,6 +1,3 @@
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-
 import type { Page } from "../lib/chrome";
 import type { Scenario } from "../lib/scenario";
 import { inFrame } from "../lib/viewer";
@@ -31,7 +28,7 @@ export default {
     await inFrame(tab, "win.marked = true");
 
     ctx.log("edit the CSS");
-    writeFileSync(join(dir, "site.css"), "h1 { color: rgb(200, 100, 50) }");
+    ctx.write(dir, "site.css", "h1 { color: rgb(200, 100, 50) }");
     const styled = await until("the new color shows", async () => {
       const frame = await readFrame(tab);
       return frame?.color === "rgb(200, 100, 50)" && frame;
@@ -40,7 +37,7 @@ export default {
     await provider.proc.waitFor(/~ changed \/site\.css/);
 
     ctx.log("edit the HTML");
-    writeFileSync(join(dir, "index.html"), page("After"));
+    ctx.write(dir, "index.html", page("After"));
     const reloaded = await until("the new heading shows", async () => {
       const frame = await readFrame(tab);
       return frame?.h1 === "After" && frame;

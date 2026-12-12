@@ -7,7 +7,7 @@ export default {
   name: "port-redirect",
   checks: "a form post that the server redirects to its own absolute URL stays in the frame",
   async run(ctx) {
-    const app = localApp(ctx);
+    const app = await localApp(ctx);
     const provider = await ctx.provider("provider", ["port", `127.0.0.1:${app.port}`]);
     const tab = await (await ctx.chrome("viewer")).page();
     await tab.goto(provider.link);

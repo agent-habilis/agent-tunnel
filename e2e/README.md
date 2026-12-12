@@ -27,6 +27,7 @@ bun run.ts list                   # every scenario, with what it checks
 | `E2E_WEB_PORT` | The web server's port. Default: a free port. |
 | `E2E_WEB_EXTERNAL=1` | Use a web server that runs already on `E2E_WEB_PORT`, for example the Docker image. |
 | `CI` | Run Chrome without its sandbox, which a CI runner's AppArmor blocks. |
+| `E2E_REMOTE` | An ssh host: run every provider there. See [Remote providers](#remote-providers). |
 
 The exit code is 0 if every scenario passed, 1 if one failed, and 2 for an error or leftovers.
 
@@ -46,6 +47,36 @@ Needs Google Chrome and the internet: a browser meets a provider on a public iro
   and `e2e/logs/`, so an earlier run that crashed can't clash with this one.
 - **End of run** (also on error, Ctrl-C and SIGTERM): SIGINT every process, SIGKILL after 5 s,
   remove the run folder, and check that 0 processes and 0 files are left.
+
+## Remote providers
+
+`E2E_REMOTE=<ssh host>` runs every provider on that host and every viewer here. A host in another
+country makes each scenario cross a real distance, NAT and network:
+
+```sh
+E2E_REMOTE=slz-pi1 bun run.ts all
+```
+
+- **Native provider:** runs on the host over ssh. A shared folder is rsynced there first, and each
+  edit (`ctx.write`) is pushed after.
+- **Port scenarios:** the local app stays here, and a reverse forward makes `port <n>` on the
+  host reach it. Only the provider's upstream hop goes over ssh.
+- **Provider tab** (the browser named `provider`): runs in the host's Chromium, driven through
+  a forward of its DevTools port. A reverse forward of the web server lets it load the app as
+  `localhost`.
+
+The traffic under test (the relay and WebRTC) never goes over ssh.
+
+The host needs the provider, built from the same checkout (`cargo build -p agent-tunnel`),
+Chromium, rsync and bash. `RUST_LOG` is passed to a remote provider.
+
+| Env | What it does |
+|---|---|
+| `E2E_REMOTE_BINARY` | The provider on the host. Default: `~/Developer/agent-habilis/agent-tunnel/target/debug/agent-tunnel`. |
+| `E2E_REMOTE_CHROME` | The Chromium on the host. Default: `chromium`. |
+
+The remote files live under `/tmp/agent-tunnel-e2e-remote/`. Each remote process has its argv[0]
+there, so the start and the end of a run stop every one of them, and delete the folder.
 
 ## Logs
 

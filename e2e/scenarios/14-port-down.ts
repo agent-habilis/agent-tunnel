@@ -17,7 +17,7 @@ export default {
     );
 
     ctx.log("start the server, then reload");
-    localApp(ctx, port);
+    await localApp(ctx, port);
     await inFrame(tab, "win.location.reload()");
     await h1Is(tab, "Port home");
   },

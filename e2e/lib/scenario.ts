@@ -7,6 +7,7 @@ import type { Server } from "bun";
 import { REPO_ROOT } from "./build";
 import { Chrome } from "./chrome";
 import { Provider } from "./provider";
+import { Forward, pushFile, pushFolder, REMOTE, REMOTE_ROOT } from "./remote";
 import { stamp } from "./wait";
 
 export type Scenario = {
@@ -35,6 +36,9 @@ export class Context {
   private readonly providers: Provider[] = [];
   private readonly browsers: Chrome[] = [];
   private readonly servers: Server<undefined>[] = [];
+  private readonly forwards: Forward[] = [];
+  /** In a remote run: each local folder that a provider shares → its copy on the host. */
+  private readonly remoteDirs = new Map<string, string>();
 
   constructor(
     readonly dir: string,
@@ -55,6 +59,7 @@ export class Context {
 
   /** `agent-tunnel <args...>`, with this run's web app. Resolves once it prints its link. */
   async provider(name: string, args: string[]): Promise<Provider> {
+    if (REMOTE && args[0] === "folder" && args[1]) args = ["folder", this.remoteFolder(args[1]), ...args.slice(2)];
     const provider = await Provider.start(name, this.opts.binary, args, this.opts.webUrl, {
       runId: this.opts.runId,
       logFile: join(this.dir, `${name}.log`),
@@ -66,9 +71,32 @@ export class Context {
     return provider;
   }
 
-  /** A headless Chrome with a fresh profile under `<dir>/<name>/`. */
+  /**
+   * A copy of a local folder on the remote host, for a provider there. Its edits go through
+   * `write`.
+   */
+  private remoteFolder(local: string): string {
+    const remote = `${REMOTE_ROOT}${this.dir}/${local.split("/").pop()}`;
+    pushFolder(local, remote);
+    this.remoteDirs.set(local, remote);
+    this.record(`pushed ${local} to ${REMOTE}:${remote}`);
+    return remote;
+  }
+
+  /** Write a file of a shared folder: here, and on the host in a remote run. */
+  write(dir: string, file: string, content: string) {
+    writeFileSync(join(dir, file), content);
+    const remote = this.remoteDirs.get(dir);
+    if (remote) pushFile(content, `${remote}/${file}`);
+  }
+
+  /**
+   * A headless Chrome with a fresh profile under `<dir>/<name>/`. In a remote run, the browser
+   * named `provider` (a provider tab) runs on the host.
+   */
   async chrome(name: string): Promise<Chrome> {
-    const chrome = await Chrome.launch(name, {
+    const launch = REMOTE && name === "provider" ? Chrome.launchRemote : Chrome.launch;
+    const chrome = await launch(name, {
       runId: this.opts.runId,
       dir: join(this.dir, name),
       verbose: this.opts.verbose,
@@ -78,10 +106,14 @@ export class Context {
     return chrome;
   }
 
-  /** Stop this local server at teardown. */
-  adopt(server: Server<undefined>) {
+  /**
+   * Stop this local server at teardown. In a remote run, the host's port of the same number
+   * reaches it, so `port <n>` works for a provider there.
+   */
+  async adopt(server: Server<undefined>) {
     this.servers.push(server);
     this.record(`local server on port ${server.port}`);
+    if (REMOTE) this.forwards.push(await Forward.open(server.port!, true, (message) => this.record(message)));
   }
 
   /** An empty folder under the scenario dir, with these files. */
@@ -111,6 +143,7 @@ export class Context {
   async teardown() {
     for (const server of this.servers) server.stop(true);
     await Promise.all([...this.providers.map((p) => p.stop()), ...this.browsers.map((b) => b.close().catch(() => {}))]);
+    await Promise.all(this.forwards.map((f) => f.close()));
   }
 
   /** After a failure: copy every log (not the Chrome profiles) to `dest`, which outlives /tmp. */

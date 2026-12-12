@@ -1,6 +1,3 @@
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-
 import type { Scenario } from "../lib/scenario";
 import { frameFetch, h1Is, inFrame } from "../lib/viewer";
 import { assert, holds } from "../lib/wait";
@@ -17,7 +14,7 @@ export default {
     await h1Is(tab, "Before");
     await inFrame(tab, "win.marked = true");
 
-    writeFileSync(join(dir, "index.html"), "<h1>After</h1>");
+    ctx.write(dir, "index.html", "<h1>After</h1>");
     await holds(
       async () => (await inFrame<boolean>(tab, `win.marked === true && doc.querySelector('h1').textContent === 'Before'`)) === true,
       "the page stays as it was",

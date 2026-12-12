@@ -18,7 +18,7 @@ export default {
   name: "port-root-absolute",
   checks: "a local server's root-absolute CSS, JS, fetch and links stay in the frame",
   async run(ctx) {
-    const app = localApp(ctx);
+    const app = await localApp(ctx);
     const provider = await ctx.provider("provider", ["port", String(app.port)]);
     const tab = await (await ctx.chrome("viewer")).page();
     await tab.goto(provider.link);

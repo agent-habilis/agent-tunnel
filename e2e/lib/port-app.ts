@@ -11,7 +11,7 @@ export const appPage = (title: string, body = "") => `<!doctype html>
 <body><h1>${title}</h1>${body}</body></html>`;
 
 /** Start the app on `port`, or on a free port. */
-export function localApp(ctx: Context, port = 0): Server<undefined> {
+export async function localApp(ctx: Context, port = 0): Promise<Server<undefined>> {
   const html = (text: string) => new Response(text, { headers: { "content-type": "text/html; charset=utf-8" } });
   const server: Server<undefined> = Bun.serve({
     hostname: "127.0.0.1",
@@ -51,6 +51,6 @@ export function localApp(ctx: Context, port = 0): Server<undefined> {
       return new Response("not found", { status: 404 });
     },
   });
-  ctx.adopt(server);
+  await ctx.adopt(server);
   return server;
 }
