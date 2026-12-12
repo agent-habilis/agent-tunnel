@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use agent_tunnel::origin::Origin;
 use agent_tunnel::path::settled_label;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
 use agent_tunnel::signal;
@@ -27,7 +28,8 @@ fn fixture() -> tempfile::TempDir {
 
 async fn provider(root: &Path) -> Result<Provider> {
     Provider::spawn(ProviderOpts {
-        site: Site::open(root)?,
+        origin: Origin::Folder(Site::open(root)?),
+        changes: None,
         reach: Reach::Local,
         ice: IceConfig::host_only(),
     })
@@ -258,7 +260,8 @@ async fn a_client_finds_the_provider_by_id_alone() -> Result<()> {
 
     let dir = fixture();
     let provider = Provider::spawn(ProviderOpts {
-        site: Site::open(dir.path())?,
+        origin: Origin::Folder(Site::open(dir.path())?),
+        changes: None,
         reach: Reach::Internet {
             relays: relay_ladder(),
         },

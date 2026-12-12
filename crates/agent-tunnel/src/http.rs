@@ -3,6 +3,7 @@
 
 use std::io::SeekFrom;
 
+use agent_tunnel_proto::Change;
 use agent_tunnel_proto::{RequestHead, encode_head, read_head};
 use anyhow::{Context as _, Result};
 use async_compression::Level;
@@ -11,28 +12,47 @@ use habilis_network_iroh_webrtc_transport::WebRtcHandle;
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{Connection, RecvStream, SendStream};
 use habilis_network_iroh_webrtc_transport::iroh::protocol::{AcceptError, ProtocolHandler};
 use tokio::io::{AsyncBufRead, AsyncReadExt as _, AsyncSeekExt as _, BufReader};
+use tokio::sync::broadcast;
 
 use crate::encoding::{self, Coding};
+use crate::origin::Origin;
 use crate::path;
+use crate::proxy::{ReplyBody, Upstream};
 use crate::site::{Answer, Site};
 
 #[derive(Debug, Clone)]
 pub struct HttpAcceptor {
-    site: Site,
+    origin: Origin,
     /// Only to release a peer's WebRTC session when its connection ends.
     handle: WebRtcHandle,
+    /// Changes on disk to push to each viewer, for a watched folder.
+    changes: Option<broadcast::Sender<Change>>,
 }
 
 impl HttpAcceptor {
     #[must_use]
-    pub fn new(site: Site, handle: WebRtcHandle) -> Self {
-        Self { site, handle }
+    pub fn new(
+        origin: Origin,
+        handle: WebRtcHandle,
+        changes: Option<broadcast::Sender<Change>>,
+    ) -> Self {
+        Self {
+            origin,
+            handle,
+            changes,
+        }
     }
 }
 
 impl ProtocolHandler for HttpAcceptor {
     async fn accept(&self, connection: Connection) -> Result<(), AcceptError> {
         let remote = connection.remote_id();
+        // Before the log line, which waits for the path to settle: an edit in
+        // that time still reaches the viewer.
+        let pusher = self
+            .changes
+            .as_ref()
+            .map(|changes| tokio::spawn(push_changes(connection.clone(), changes.subscribe())));
         println!(
             "+ {} connected over {}",
             remote.fmt_short(),
@@ -42,12 +62,19 @@ impl ProtocolHandler for HttpAcceptor {
             let Ok((send, recv)) = connection.accept_bi().await else {
                 break;
             };
-            let site = self.site.clone();
+            let origin = self.origin.clone();
             tokio::spawn(async move {
-                if let Err(error) = exchange(&site, send, recv).await {
+                let result = match &origin {
+                    Origin::Folder(site) => exchange(site, send, recv).await,
+                    Origin::Port(upstream) => proxy_exchange(upstream, send, recv).await,
+                };
+                if let Err(error) = result {
                     tracing::debug!(%error, "an exchange failed");
                 }
             });
+        }
+        if let Some(pusher) = pusher {
+            pusher.abort();
         }
         println!("- {} disconnected", remote.fmt_short());
         // Without this the session stays in the registry until its driver sees
@@ -89,6 +116,49 @@ async fn exchange(site: &Site, mut send: SendStream, mut recv: RecvStream) -> Re
     send.finish()?;
     // Wait for the peer to read the last bytes. Without it, a connection that
     // closes at once can lose the tail of the stream.
+    send.stopped().await.ok();
+    Ok(())
+}
+
+/// 1 unidirectional stream for the life of the connection, with 1 framed
+/// [`Change`] per batch of edits.
+async fn push_changes(connection: Connection, mut changes: broadcast::Receiver<Change>) {
+    let Ok(mut send) = connection.open_uni().await else {
+        return;
+    };
+    loop {
+        let change = match changes.recv().await {
+            Ok(change) => change,
+            // Some batches are lost: say that something changed.
+            Err(broadcast::error::RecvError::Lagged(_)) => Change { paths: vec![] },
+            Err(broadcast::error::RecvError::Closed) => return,
+        };
+        let Ok(frame) = encode_head(&change) else {
+            continue;
+        };
+        if send.write_all(&frame).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// The request body is the rest of the stream after the head.
+async fn proxy_exchange(
+    upstream: &Upstream,
+    mut send: SendStream,
+    mut recv: RecvStream,
+) -> Result<()> {
+    let request: RequestHead = read_head(&mut recv).await.context("read the request")?;
+    tracing::info!(method = %request.method, path = %request.path, "request");
+    let reply = upstream.answer(&request, recv).await;
+    send.write_all(&encode_head(&reply.head)?).await?;
+    if request.method != "HEAD" {
+        match reply.body {
+            ReplyBody::Fixed(body) => send_body(body.as_slice(), None, &mut send).await?,
+            ReplyBody::Stream { reader, coding } => send_body(reader, coding, &mut send).await?,
+        }
+    }
+    send.finish()?;
     send.stopped().await.ok();
     Ok(())
 }

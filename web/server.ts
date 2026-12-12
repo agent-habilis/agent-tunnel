@@ -13,7 +13,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 
 import { negotiate, type Coding } from './src/encoding.ts'
-import { shellPath, shellRoute, siteRequest } from './src/route.ts'
+import { frameUrlFor, shellPath, shellRoute, siteRequest } from './src/route.ts'
 
 const PORT = Number(process.env.PORT ?? 3000)
 const WEB = import.meta.dir
@@ -102,6 +102,14 @@ const server = Bun.serve({
   port: PORT,
   fetch(request) {
     const url = new URL(request.url)
+    // A link of the shared site to a root-absolute URL, `/about`, navigates
+    // its frame out of the frame prefix, and the worker does not see a URL
+    // out of its scope. The referrer names the frame: back below it. 307
+    // keeps the method and body of a form post.
+    if (request.headers.get('sec-fetch-dest') === 'iframe') {
+      const target = frameUrlFor(url, request.headers.get('referer'))
+      if (target) return new Response(null, { status: 307, headers: { location: target, ...NO_CACHE } })
+    }
     const app = APP[url.pathname]
     if (app) return send(request, app)
     switch (url.pathname) {

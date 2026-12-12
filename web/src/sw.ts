@@ -3,7 +3,7 @@
  * Answers every fetch under `/app/_site/<hash>/` over the tunnel that the shell
  * page holds. See `messages.ts` for the protocol.
  */
-import { isShellOf, siteRequest, type SiteRequest } from './route.ts'
+import { frameUrlFor, isShellOf, siteLocation, siteRequest, type SiteRequest } from './route.ts'
 import type { FetchRequest, OwnerQuery, ShellReply, WorkerSignal } from './messages.ts'
 
 declare const self: ServiceWorkerGlobalScope
@@ -31,12 +31,34 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin) return
   const site = siteRequest(url)
-  if (!site) return
-  // A frame URL opened as a page has no shell around it. The server sends it
-  // to the shell link of the same path.
-  if (event.request.destination === 'document') return
-  event.respondWith(viaShell(event.request, site))
+  if (site) {
+    // A frame URL opened as a page has no shell around it. The server sends
+    // it to the shell link of the same path.
+    if (event.request.destination === 'document') return
+    event.respondWith(viaShell(event.request, site))
+    return
+  }
+  // A root-absolute URL from the shared site, `/api/x`: it left the frame
+  // prefix, but its client is the frame. A navigation has no client yet:
+  // the server sends it below the frame by its referrer.
+  if (event.clientId && event.request.mode !== 'navigate') {
+    event.respondWith(fromClient(event.request, url, event.clientId))
+  }
 })
+
+/** Client id → its URL. A client keeps its URL for life: a navigation makes a new client. */
+const clientUrls = new Map<string, string>()
+
+async function fromClient(request: Request, url: URL, clientId: string): Promise<Response> {
+  let clientUrl = clientUrls.get(clientId)
+  if (clientUrl === undefined) {
+    clientUrl = (await self.clients.get(clientId))?.url
+    if (clientUrl) clientUrls.set(clientId, clientUrl)
+  }
+  const target = frameUrlFor(url, clientUrl)
+  const site = target && siteRequest(new URL(target))
+  return site ? viaShell(request, site) : fetch(request)
+}
 
 /**
  * The shell that holds the frame. The cache is only a shortcut: a worker that
@@ -91,11 +113,11 @@ async function viaShell(request: Request, { hash, frame, path }: SiteRequest): P
   }
   const channel = new MessageChannel()
   shell.postMessage(message, body ? [channel.port2, body] : [channel.port2])
-  return responseFrom(channel.port1, request.url)
+  return responseFrom(channel.port1, request.url, { hash, frame })
 }
 
 /** Build a streamed `Response` from the shell's replies on `port`. */
-function responseFrom(port: MessagePort, requestUrl: string): Promise<Response> {
+function responseFrom(port: MessagePort, requestUrl: string, site: Pick<SiteRequest, 'hash' | 'frame'>): Promise<Response> {
   return new Promise((resolve, reject) => {
     let body: ReadableStreamDefaultController<Uint8Array> | null = null
     const timer = setTimeout(() => {
@@ -119,9 +141,10 @@ function responseFrom(port: MessagePort, requestUrl: string): Promise<Response> 
           })
           const headers = new Headers(data.headers)
           // A relative `location` resolves against the request URL here: a
-          // Response that the worker builds has no URL of its own.
+          // Response that the worker builds has no URL of its own. A
+          // root-absolute one is below the site root, so below the frame.
           const location = headers.get('location')
-          if (location) headers.set('location', new URL(location, requestUrl).href)
+          if (location) headers.set('location', new URL(siteLocation(location, site), requestUrl).href)
           const nullBody = data.status === 204 || data.status === 304 || (data.status >= 300 && data.status < 400)
           resolve(new Response(nullBody ? null : stream, { status: data.status, headers }))
           break

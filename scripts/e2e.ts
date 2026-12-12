@@ -11,6 +11,7 @@ import path from 'node:path'
 
 import { follow, launchChrome, report, spawn, startWeb, step, until, type Page } from './chrome.ts'
 import { formatRate } from '../web/src/format.ts'
+import { SAMPLE_MS } from '../web/src/bar.ts'
 import { checkBarLayout } from './bar-checks.ts'
 import { checkSampleSite } from './site-checks.ts'
 import { ROOT, run } from './tools.ts'
@@ -32,7 +33,7 @@ await startWeb(WEB_PORT)
 step('start the provider')
 const provider = spawn([
   path.join(ROOT, 'target/debug/agent-tunnel'),
-  'serve',
+  'folder',
   path.join(ROOT, 'fixtures/site'),
   '--web-url',
   `http://localhost:${WEB_PORT}`,
@@ -113,7 +114,14 @@ const secondSite = await until('the second tab renders the site', async () =>
 const rateOf = (tab: Page) => tab.evaluate<string>(`document.querySelector('#bar .rate')?.textContent ?? ''`)
 async function trafficWhile(fetcher: Page): Promise<{ fetcher: boolean; other: boolean }> {
   const other = fetcher === page ? tab2 : page
-  await until('both bars are idle', async () => (await rateOf(page)) === IDLE_RATE && (await rateOf(tab2)) === IDLE_RATE)
+  // Idle across a full sample: a bar shows the bytes of a burst only at its
+  // next sample, so 1 idle read can come just after the bytes moved.
+  const bothIdle = async () => (await rateOf(page)) === IDLE_RATE && (await rateOf(tab2)) === IDLE_RATE
+  await until('both bars are idle for a full sample', async () => {
+    if (!(await bothIdle())) return false
+    await Bun.sleep(SAMPLE_MS + 200)
+    return bothIdle()
+  })
   await fetcher.evaluate(`document.querySelector('#site').contentWindow.fetch('video/test-pattern.mp4').then((r) => r.arrayBuffer())`)
   const seen = { fetcher: false, other: false }
   for (let i = 0; i < 12; i++) {

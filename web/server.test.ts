@@ -54,3 +54,26 @@ test('every file that starts the app goes out compressed as the browser accepts'
     }
   }
 }, 60_000)
+
+test('a root-absolute link of the shared site goes back below its frame', async () => {
+  const frame = `${BASE}/app/_site/7g2fmCKyZdoZAM/1f2e3d4c/blog/`
+  for (const pathname of ['/about?x=1', '/', '/app/']) {
+    const response = await fetch(BASE + pathname, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'sec-fetch-dest': 'iframe', referer: frame },
+    })
+    expect(response.status, pathname).toBe(307)
+    expect(response.headers.get('location'), pathname).toBe(`${BASE}/app/_site/7g2fmCKyZdoZAM/1f2e3d4c${pathname}`)
+  }
+})
+
+test('the web app is not moved for a frame of its own, or a page with no frame referrer', async () => {
+  const shell = await fetch(`${BASE}/app/7g2fmCKyZdoZAM/`, {
+    redirect: 'manual',
+    headers: { 'sec-fetch-dest': 'iframe', referer: `${BASE}/app/` },
+  })
+  expect(shell.status).toBe(200)
+  const home = await fetch(`${BASE}/`, { redirect: 'manual', headers: { referer: `${BASE}/app/_site/7g2fmCKyZdoZAM/1f2e3d4c/` } })
+  expect(home.headers.get('location')).toBe('/app/')
+})

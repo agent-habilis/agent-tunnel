@@ -1,6 +1,16 @@
 import { expect, test } from 'bun:test'
 
-import { isShellOf, newFrameId, shellLinkFor, shellPath, shellRoute, siteRequest, sitePath } from './route.ts'
+import {
+  frameUrlFor,
+  isShellOf,
+  newFrameId,
+  shellLinkFor,
+  shellPath,
+  shellRoute,
+  siteLocation,
+  siteRequest,
+  sitePath,
+} from './route.ts'
 
 const HASH = 'Kq3zXv9a'
 const FRAME = '1f2e3d4c'
@@ -72,4 +82,32 @@ test('the worker finds the shell of its hash, and only that one', () => {
   expect(isShellOf('http://localhost:3000/app/Abc/docs/a.html', 'Abc')).toBe(true)
   expect(isShellOf('http://localhost:3000/app/_site/Abc/', 'Abc')).toBe(false)
   expect(isShellOf('http://localhost:3000/app/Xyz/', 'Abc')).toBe(false)
+})
+
+test('a root-absolute location moves below the frame; any other stays', () => {
+  const site = { hash: HASH, frame: FRAME }
+  expect(siteLocation('/login?next=/', site)).toBe(`/app/_site/${HASH}/${FRAME}/login?next=/`)
+  expect(siteLocation('docs/?x=1', site)).toBe('docs/?x=1')
+  expect(siteLocation('//cdn.example/a.js', site)).toBe('//cdn.example/a.js')
+  expect(siteLocation('https://example.com/', site)).toBe('https://example.com/')
+})
+
+test('a root-absolute request of the shared site goes below its frame', () => {
+  const frameUrl = `http://x/app/_site/${HASH}/${FRAME}/blog/post.html`
+  expect(frameUrlFor(new URL('http://x/api/users?page=2'), frameUrl)).toBe(
+    `http://x/app/_site/${HASH}/${FRAME}/api/users?page=2`,
+  )
+  expect(frameUrlFor(new URL('http://x/'), frameUrl)).toBe(`http://x/app/_site/${HASH}/${FRAME}/`)
+  // The app's own paths too: from inside the frame, `/app/` is the site's.
+  expect(frameUrlFor(new URL('http://x/app/'), frameUrl)).toBe(`http://x/app/_site/${HASH}/${FRAME}/app/`)
+})
+
+test('a request from the web app itself, or to a frame URL, stays', () => {
+  const frameUrl = `http://x/app/_site/${HASH}/${FRAME}/`
+  expect(frameUrlFor(new URL('http://x/shell.js'), `http://x/app/${HASH}/`)).toBeNull()
+  expect(frameUrlFor(new URL('http://x/home.js'), 'http://x/app/')).toBeNull()
+  expect(frameUrlFor(new URL(`http://x/app/_site/${HASH}/${FRAME}/a.css`), frameUrl)).toBeNull()
+  expect(frameUrlFor(new URL('http://x/api'), null)).toBeNull()
+  expect(frameUrlFor(new URL('http://x/api'), '')).toBeNull()
+  expect(frameUrlFor(new URL('http://x/api'), `http://other/app/_site/${HASH}/${FRAME}/`)).toBeNull()
 })

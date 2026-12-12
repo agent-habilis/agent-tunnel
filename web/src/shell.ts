@@ -3,10 +3,11 @@
  * and shows the shared site in an iframe. The service worker sends each fetch
  * of the iframe here, because a worker has no WebRTC.
  */
-import { Tunnel } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
+import { Tunnel, type TunnelEvents } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 
 import { mountBar, pathText, SAMPLE_MS, type BarModel } from './bar.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './messages.ts'
+import { reloadPlan, swapStylesheets } from './reload.ts'
 import { newFrameId, shellLinkFor, shellRoute, sitePath, type ShellRoute } from './route.ts'
 import { loadWasm } from './wasm.ts'
 
@@ -50,6 +51,29 @@ async function start({ hash, path }: ShellRoute): Promise<void> {
   setInterval(() => sample(tunnel), SAMPLE_MS)
   frame.addEventListener('load', followFrame)
   frame.src = sitePath(hash, frameId, path + location.search + location.hash)
+  void reloadOnChange(tunnel)
+}
+
+/**
+ * Hot reload: a folder provider pushes the paths that change on disk. A
+ * provider with nothing to watch never opens the stream, and `events()`
+ * fails when the tunnel closes.
+ */
+async function reloadOnChange(tunnel: Tunnel): Promise<void> {
+  let events: TunnelEvents
+  try {
+    events = await tunnel.events()
+  } catch {
+    return
+  }
+  for (let stamp = 1; ; stamp++) {
+    const change = await events.next()
+    if (!change) return
+    const { paths } = JSON.parse(change) as { paths: string[] }
+    const doc = frame.contentDocument
+    if (reloadPlan(paths) === 'styles' && doc) swapStylesheets(doc, stamp)
+    else frame.contentWindow?.location.reload()
+  }
 }
 
 /**

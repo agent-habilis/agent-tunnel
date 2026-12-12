@@ -1,9 +1,10 @@
 # agent-tunnel
 
-Share a folder of static files as a website, peer to peer. The provider is
-a terminal or a browser tab. A viewer opens a link in a browser, with no
-install. The files go from the provider to the viewer over WebRTC. The web
-server sends only the app: it never sees a byte of a shared folder.
+Share a folder of static files, or a local HTTP server, as a website, peer
+to peer. The provider is a terminal or a browser tab. A viewer opens a link
+in a browser, with no install. The bytes go from the provider to the viewer
+over WebRTC. The web server sends only the app: it never sees a byte of a
+shared site.
 
 Production: **https://agent-tunnel.net**
 
@@ -20,6 +21,38 @@ Keep the provider tab open: it is the server of the folder.
 - **Share a live folder** reads each file at request time, so an edit on
   disk shows at the next reload. It needs the File System Access API
   (Chrome or Edge).
+
+## Share from a terminal
+
+```sh
+agent-tunnel folder ./site     # a folder of static files
+agent-tunnel port 3000         # a local HTTP server
+```
+
+Each command prints the link, and runs until ctrl-c.
+
+- **`folder <dir>`** serves the folder with the HTTP rules below. An edit on
+  disk reloads the open pages: a CSS edit swaps the styles in place, any
+  other edit reloads the page. `--no-watch` turns this off.
+- **`port [host:]port`** sends each request to a local server, as
+  `docker run -p` names a port: `3000`, `127.0.0.1:3000`, `box.lan:8080`,
+  `[::1]:3000`. The host defaults to `localhost`.
+
+Both take `--relay`, `--web-url` and `--host-ice`; see `--help`.
+
+### What a shared server can do
+
+The shared site runs in a frame, and a service worker answers its requests
+over the tunnel. So:
+
+- Root-absolute URLs work: `/api/users`, `<a href="/about">`, and a
+  redirect to `http://localhost:3000/next`.
+- No cookies. A service worker cannot set or send them, so a cookie login
+  does not work. A token in a header does.
+- No WebSockets, so the hot reload of a dev server (Vite, Next) does not
+  connect. The page itself loads.
+- The server gets no `Referer`. An `Origin`, if one comes, is its own.
+- A request body is held in full before it goes out, up to 256 MiB.
 
 ## Architecture
 
@@ -48,7 +81,8 @@ flowchart TD
 - **wasm client** (`crates/agent-tunnel-wasm`): a habilis-network endpoint
   in the browser. It makes the WebRTC session, opens 1 QUIC stream per request,
   and decodes a compressed body.
-- **Provider**: answers the requests from the folder.
+- **Provider**: answers the requests from the folder, or from the local
+  server.
   - Native: `crates/agent-tunnel`, a Rust binary.
   - Browser: the home page (`web/src/home.ts`), with the wasm `Provider`
     and the TS rules in `web/src/site.ts`.
@@ -81,14 +115,32 @@ bidirectional QUIC stream:
 
 A frame is a 4-byte little-endian length, then JSON.
 
+A folder provider also opens 1 unidirectional stream on each connection.
+It writes 1 framed `Change`, `{"paths": ["/css/site.css"]}`, for each batch
+of edits on disk. No paths means "something changed".
+
+### Root-absolute URLs
+
+The frame lives at `/app/_site/<hash>/<frame>/`, so `/api/x` in the shared
+site would reach the web app. 2 places map it back below the frame:
+
+- **Service worker**: a request whose client is a frame goes over that
+  frame's tunnel, whatever its URL.
+- **Web server**: a navigation of a frame (`sec-fetch-dest: iframe`) to a URL
+  outside the frame prefix gets a 307 back below the frame its `Referer`
+  names. The worker does not see a navigation outside its scope.
+
 ### HTTP rules
 
-Both providers apply the same rules:
+Both folder providers apply the same rules:
 
 - A single byte range gets a 206, so audio and video can seek.
 - A folder with no `index.html` gets an Apache-style file listing.
 - A text body of 1 KiB or more goes out compressed: brotli or gzip from the
   native provider, gzip from a browser provider.
+
+A port provider passes the server's answer through. It compresses a text
+body by the same rule when the server did not, except an event stream.
 
 The Rust code and the TS code run the same case tables in `fixtures/`
 (`listing-cases.json`, `encoding-cases.json`).
@@ -96,7 +148,7 @@ The Rust code and the TS code run the same case tables in `fixtures/`
 ## Repo layout
 
 - `crates/agent-tunnel-proto`: the wire protocol, the ticket, the relays.
-- `crates/agent-tunnel`: the native provider.
+- `crates/agent-tunnel`: the native provider: `folder` and `port`.
 - `crates/agent-tunnel-wasm`: the browser client and the browser provider.
 - `web/`: the web server, the pages, and the TS code.
 - `scripts/`: setup, the wasm build, and the e2e tests.
@@ -122,7 +174,7 @@ bun web/server.ts           # http://localhost:3000/app/
 Share a folder from a terminal:
 
 ```sh
-cargo run --release -p agent-tunnel -- serve fixtures/site
+cargo run --release -p agent-tunnel -- folder fixtures/site
 ```
 
 The command prints the link. The link opens the production site,
@@ -146,6 +198,8 @@ cargo test --workspace
 bun test web
 bun scripts/e2e.ts           # native provider, headless Chrome viewers
 bun scripts/e2e-browser.ts   # browser provider, headless Chrome
+bun scripts/e2e-port.ts      # port provider, root-absolute URLs
+bun scripts/e2e-reload.ts    # hot reload of a folder
 ```
 
 The e2e tests need Google Chrome. To run them against a web server that
