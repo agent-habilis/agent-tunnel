@@ -16,7 +16,7 @@ const RELAY_LADDER: &[&str] = &[
     "https://aps1-1.relay.n0.iroh.link/",
 ];
 
-/// [`RELAY_LADDER`], parsed.
+/// The relay ladder (the public relays, nearest first), parsed.
 ///
 /// # Panics
 /// Never: each URL is a constant, and a test parses them all.

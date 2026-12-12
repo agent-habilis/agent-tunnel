@@ -29,6 +29,7 @@ use std::time::Duration;
 use agent_tunnel_proto::{
     HTTP_ALPN, Headers, RequestHead, ResponseHead, Ticket, encode_head, read_head, relay_ladder,
 };
+pub use events::TunnelEvents;
 use habilis_network_iroh_webrtc_transport::iroh::address_lookup::{PkarrPublisher, PkarrResolver};
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
     Builder, Connection, Path, QuicTransportConfig, presets,
@@ -39,11 +40,9 @@ use habilis_network_iroh_webrtc_transport::iroh::{
 use habilis_network_iroh_webrtc_transport::{
     BrowserHubTransport, WEBRTC_TRANSPORT_ID, WebRtcHandle, custom_addr,
 };
-use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
-
-pub use events::TunnelEvents;
 pub use provider::Provider;
 pub use response::TunnelResponse;
+use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 
 /// An endpoint builder with every lookup that a browser has: pkarr publish
 /// and resolve over HTTPS. UDP, mDNS, DHT and DNS do not exist in a browser.
@@ -152,7 +151,9 @@ impl Tunnel {
                     let connection = signal
                         .connect(negotiate::provider_addr(&ticket), HTTP_ALPN)
                         .await
-                        .map_err(|error| err("dial the provider over the relay", &error))?;
+                        .map_err(|relay_error| {
+                            err("dial the provider over the relay", &relay_error)
+                        })?;
                     (connection, None, None)
                 }
             };
@@ -193,8 +194,8 @@ impl Tunnel {
             .open_bi()
             .await
             .map_err(|error| err("open a stream", &error))?;
-        let head = encode_head(&request).map_err(|error| err("encode the request", &error))?;
-        send.write_all(&head)
+        let encoded = encode_head(&request).map_err(|error| err("encode the request", &error))?;
+        send.write_all(&encoded)
             .await
             .map_err(|error| err("send the request", &error))?;
         if let Some(body) = body {

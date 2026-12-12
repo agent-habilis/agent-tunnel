@@ -32,7 +32,12 @@ pub fn render_listing(path: &str, entries: &[ListEntry]) -> String {
         .iter()
         .filter(|entry| !entry.name.starts_with('.'))
         .collect();
-    shown.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.cmp(&b.name)));
+    shown.sort_by(|left, right| {
+        right
+            .dir
+            .cmp(&left.dir)
+            .then_with(|| left.name.cmp(&right.name))
+    });
 
     let title = format!("Index of {}", escape(path));
     let mut html = format!(
@@ -102,9 +107,9 @@ fn format_modified(ms: i64) -> String {
 /// The proleptic Gregorian date of a day count since 1970-01-01, by Howard
 /// Hinnant's `civil_from_days`.
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let doe = shifted.rem_euclid(146_097);
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
@@ -131,8 +136,9 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::Value;
+
+    use super::*;
 
     const TABLE: &str = include_str!("../../../fixtures/listing-cases.json");
 

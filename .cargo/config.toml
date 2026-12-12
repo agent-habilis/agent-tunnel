@@ -1,3 +1,9 @@
+# `cargo task <task>`: the quality gate and the dev tasks, runnable without
+# transcribing `.github/workflows/ci.yml`. Cargo reads this file from the
+# invocation's directory up, so the alias reaches every crate.
+[alias]
+task = "run --package tasks --"
+
 # getrandom 0.3+ needs this cfg to pick its wasm backend; a cargo feature
 # alone is not enough. Cargo reads this file from the directory that it runs
 # in, so it also covers crates/agent-tunnel-wasm.

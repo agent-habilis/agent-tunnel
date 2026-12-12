@@ -1,0 +1,59 @@
+name: CI
+
+# The quality gate: `cargo task ci` (tasks/src/ci.rs), the same command a
+# developer runs before pushing. The browser suite runs in e2e.yml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # A ruleset on `main` can require this name. Rename both together.
+    name: Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Reads rust-toolchain.toml (the nightly, clippy, rustfmt and the wasm32
+      # target): do not duplicate the version here. The wasm client is a
+      # workspace of its own, so its build is cached apart.
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache-workspaces: |
+            .
+            crates/agent-tunnel-wasm
+
+      # Prebuilt binaries: `cargo install` would compile each for minutes.
+      # cargo-deny is pinned, so a new release does not change the gate
+      # without a commit.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2,cargo-sweep
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      # The web typecheck needs the wasm glue, which `cargo task ci` builds
+      # with the pinned wasm-bindgen in .tools/. cargo install takes minutes,
+      # so cache it.
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-${{ hashFiles('scripts/tools.ts', 'scripts/setup.ts') }}
+
+      - name: Gate
+        run: cargo task ci

@@ -96,6 +96,18 @@ pub enum ReplyBody {
     },
 }
 
+impl fmt::Debug for ReplyBody {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fixed(bytes) => formatter.debug_tuple("Fixed").field(&bytes.len()).finish(),
+            Self::Stream { coding, .. } => formatter
+                .debug_struct("Stream")
+                .field("coding", coding)
+                .finish_non_exhaustive(),
+        }
+    }
+}
+
 impl fmt::Debug for Reply {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter

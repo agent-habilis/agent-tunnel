@@ -151,7 +151,7 @@ impl TunnelResponse {
                 return Ok((!rest.is_empty()).then(|| js_sys::Uint8Array::from(rest.as_slice())));
             };
             *self.recv.borrow_mut() = Some(recv);
-            #[allow(clippy::cast_precision_loss, reason = "a body is far below 2^53 bytes")]
+            #[expect(clippy::cast_precision_loss, reason = "a body is far below 2^53 bytes")]
             self.wire_bytes
                 .set(self.wire_bytes.get() + chunk.len() as f64);
             let Some(decoder) = slot.as_mut() else {

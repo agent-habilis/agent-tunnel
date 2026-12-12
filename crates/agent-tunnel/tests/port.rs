@@ -1,6 +1,11 @@
 //! A provider of a local port: each tunnel exchange reaches a local HTTP
 //! server.
 
+#![expect(
+    clippy::shadow_unrelated,
+    reason = "each step reads a fresh `(head, body)` response"
+)]
+
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
 use agent_tunnel::proxy::{Target, Upstream};

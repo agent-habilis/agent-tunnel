@@ -33,17 +33,20 @@ async function bundle(entry: string): Promise<string> {
 }
 
 /** 1 app file in each coding, compressed once. */
-type Asset = { headers: Record<string, string>; identity: Uint8Array } & Record<Coding, Uint8Array>
+type Bytes = Uint8Array<ArrayBuffer>
+type Asset = { headers: Record<string, string>; identity: Bytes } & Record<Coding, Bytes>
 
-function asset(body: string | Uint8Array, headers: Record<string, string>): Asset {
+function asset(body: string | Bytes, headers: Record<string, string>): Asset {
   const identity = typeof body === 'string' ? new TextEncoder().encode(body) : body
   return {
     headers,
     identity,
-    br: zlib.brotliCompressSync(identity, {
-      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY },
-    }),
-    gzip: Bun.gzipSync(identity, { level: 9 }),
+    br: new Uint8Array(
+      zlib.brotliCompressSync(identity, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY },
+      }),
+    ),
+    gzip: new Uint8Array(Bun.gzipSync(identity, { level: 9 })),
   }
 }
 

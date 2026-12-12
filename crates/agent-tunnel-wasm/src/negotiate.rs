@@ -57,7 +57,9 @@ pub(crate) async fn negotiate(
                 "the provider refused: {reason}"
             )));
         }
-        _ => return Err(JsValue::from_str("the provider sent no answer")),
+        SignalEnvelope::Offer { .. } | _ => {
+            return Err(JsValue::from_str("the provider sent no answer"));
+        }
     }
 
     let session = pending.complete(hub, &answer).await?;
