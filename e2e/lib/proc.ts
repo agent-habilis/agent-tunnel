@@ -17,6 +17,11 @@ export type ProcOptions = {
   record: (message: string) => void;
   env?: Record<string, string>;
   cwd?: string;
+  /**
+   * How to signal the child, in place of a local signal. A remote child (lib/remote.ts) sits
+   * behind a local ssh, which a local signal would only cut off.
+   */
+  signal?: (signal: "INT" | "KILL") => void;
 };
 
 export class Proc {
@@ -84,13 +89,20 @@ export class Proc {
     return this.text.length;
   }
 
+  private send(signal: "INT" | "KILL") {
+    if (this.opts.signal) this.opts.signal(signal);
+    else this.proc.kill(`SIG${signal}`);
+  }
+
   /** SIGINT, then SIGKILL after `graceMs`. Resolves when the child is gone. */
   async stop(graceMs = 5_000) {
     if (!this.running) return;
-    this.proc.kill("SIGINT");
+    this.send("INT");
     const exited = await Promise.race([this.proc.exited.then(() => true), Bun.sleep(graceMs).then(() => false)]);
     if (!exited) {
       this.opts.record(`${this.name} ignored SIGINT for ${graceMs}ms: SIGKILL`);
+      this.send("KILL");
+      // A remote child is gone; its ssh may still wait on the connection.
       this.proc.kill("SIGKILL");
       await this.proc.exited;
     }

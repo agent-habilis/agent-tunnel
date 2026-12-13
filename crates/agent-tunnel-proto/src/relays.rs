@@ -1,7 +1,7 @@
 use habilis_network_iroh_webrtc_transport::iroh_base::RelayUrl;
 
 /// The relays that providers and viewers use: the relay ladder of
-/// habilis-network v0.6.1 (`RENDEZVOUS_RELAY_LADDER`), in its order.
+/// habilis-network v0.7.1 (`RENDEZVOUS_RELAY_LADDER`), in its order.
 ///
 /// Copied, not imported: that crate is the whole mesh engine, and this list is
 /// all that agent-tunnel needs of it. No URL has a trailing-dot host: Safari

@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { build, requireBuilt } from "./lib/build";
 import { cleanup, leftovers, newRunId, preClean, runDir } from "./lib/sandbox";
 import { Context, type Scenario } from "./lib/scenario";
+import { cleanupRemote, Forward, REMOTE, REMOTE_BINARY, shellLine, ssh } from "./lib/remote";
 import { startWeb, type Web } from "./lib/web";
 import { stamp } from "./lib/wait";
 
@@ -85,6 +86,13 @@ async function main(): Promise<number> {
   const runId = newRunId();
   const dir = runDir(runId);
   console.log(`run ${runId} · ${dir} · ${scenarios.length} scenario(s)`);
+  if (REMOTE) {
+    // Fail at once, not in the first scenario, when the host or its provider is missing.
+    const version = ssh(shellLine([REMOTE_BINARY, "--version"])).trim();
+    console.log(`remote · providers on ${REMOTE} (${version}), viewers here`);
+    const stale = cleanupRemote();
+    if (stale) console.log(`remote · stopped a previous run's processes:\n${stale}`);
+  }
 
   let stopping = false;
   const onSignal = async (signal: string) => {
@@ -108,6 +116,13 @@ async function main(): Promise<number> {
       verbose: args.verbose,
       record: (message) => appendFileSync(webLog, `${stamp()} ${message}\n`),
     });
+    // A provider tab on the host loads the web app as `localhost`, as a viewer here does.
+    const webForward = REMOTE ? await Forward.open(Number(new URL(web.url).port), true, () => {}) : null;
+    const stopWeb = web.stop;
+    web.stop = async () => {
+      await webForward?.close();
+      await stopWeb();
+    };
     for (const scenario of scenarios) {
       const started = Date.now();
       console.log(`▶ ${scenario.name} — ${scenario.checks}`);
@@ -141,11 +156,13 @@ async function main(): Promise<number> {
     await web?.stop();
     await cleanup(runId, args.keep);
   }
+  const remoteLeft = REMOTE ? cleanupRemote() : "";
 
   const left = leftovers(runId, args.keep);
   const passed = results.filter((r) => r.ok).length;
   console.log(`\n${passed}/${results.length} passed`);
   for (const r of results.filter((r) => !r.ok)) console.log(`  ✗ ${r.name}`);
+  if (remoteLeft) left.push(`on ${REMOTE}: ${remoteLeft.replaceAll("\n", "; ")}`);
   if (left.length) console.log(`leftovers: ${left.join("; ")}`);
   else console.log("cleanup · no leftovers");
   if (existsSync(join(logsRoot, runId))) console.log(`failure logs: ${join(logsRoot, runId)}`);

@@ -1,5 +1,5 @@
 [toolchain]
-# Same nightly as habilis-network v0.6.1, so the git dependency builds with
+# Same nightly as habilis-network v0.7.1, so the git dependency builds with
 # the toolchain it was tested on.
 channel = "nightly-2026-06-05"
 components = ["clippy", "rustfmt"]

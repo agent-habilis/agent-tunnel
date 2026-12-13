@@ -6,8 +6,9 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Subprocess } from "bun";
 
+import { Forward, REMOTE, REMOTE_CHROME, REMOTE_ROOT, remoteArgv, remoteKill } from "./remote";
 import { markedEnv } from "./sandbox";
-import { stamp, until } from "./wait";
+import { freePort, stamp, until } from "./wait";
 
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
@@ -28,10 +29,52 @@ export type ChromeOptions = {
 export class Chrome {
   private constructor(
     readonly name: string,
-    private readonly proc: Subprocess,
+    /** Stops the browser, and resolves once it is gone. */
+    private readonly stop: () => Promise<void>,
     private readonly port: string,
     private readonly opts: ChromeOptions,
   ) {}
+
+  /**
+   * A headless Chromium on the remote host (lib/remote.ts), driven from here through a forward
+   * of its DevTools port. The port is the same number on both ends, so the WebSocket URLs that
+   * DevTools hands out work here as they are.
+   */
+  static async launchRemote(name: string, opts: ChromeOptions): Promise<Chrome> {
+    mkdirSync(opts.dir, { recursive: true });
+    const port = freePort();
+    const profile = `${REMOTE_ROOT}${opts.dir}/profile`;
+    let pid: string | undefined;
+    const proc = Bun.spawn(
+      remoteArgv(`chrome-${name}`, [
+        REMOTE_CHROME,
+        "--headless=new",
+        `--remote-debugging-port=${port}`,
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "about:blank",
+      ]),
+      { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+    );
+    void (async () => {
+      const decoder = new TextDecoder();
+      for await (const chunk of proc.stdout) pid ??= /PID (\d+)/.exec(decoder.decode(chunk))?.[1];
+    })();
+    opts.record(`spawn chrome ${name} on ${REMOTE}, DevTools port ${port}`);
+    const forward = await Forward.open(port, false, opts.record);
+    await until(`${name} DevTools on ${REMOTE}`, () => {
+      if (proc.exitCode !== null) throw new Error(`chrome ${name} on ${REMOTE} exited`);
+      return fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.ok, () => false);
+    }, 60_000);
+    opts.record(`chrome ${name} runs on ${REMOTE} as pid ${pid}`);
+    const stop = async () => {
+      if (pid) remoteKill(pid, "KILL");
+      await forward.close();
+      proc.kill();
+      await proc.exited;
+    };
+    return new Chrome(name, stop, String(port), opts);
+  }
 
   static async launch(name: string, opts: ChromeOptions): Promise<Chrome> {
     if (!existsSync(CHROME)) throw new Error(`no Chrome at ${CHROME}; set CHROME`);
@@ -54,7 +97,11 @@ export class Chrome {
       const file = join(profile, "DevToolsActivePort");
       return existsSync(file) && readFileSync(file, "utf8").split("\n")[0];
     });
-    return new Chrome(name, proc, port, opts);
+    const stop = async () => {
+      proc.kill();
+      await proc.exited;
+    };
+    return new Chrome(name, stop, port, opts);
   }
 
   /** The first tab. */
@@ -76,9 +123,8 @@ export class Chrome {
     if (this.opts.verbose) console.log(`      [${this.name}] ${line}`);
   };
 
-  async close() {
-    this.proc.kill();
-    await this.proc.exited;
+  close() {
+    return this.stop();
   }
 }
 
