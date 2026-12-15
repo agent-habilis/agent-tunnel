@@ -5,7 +5,7 @@ import { barSays, onWebRtc, sampleRenders } from "../lib/viewer";
 
 export default {
   name: "browser-provider-gone",
-  checks: "a viewer sees Stop sharing within 5 s, and a crashed provider tab within 15 s",
+  checks: "a viewer sees Stop sharing within 5 s, and a crashed provider tab within 20 s (10 s idle timeout of the data connection, seen in 11 to 13 s)",
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
 
@@ -29,7 +29,7 @@ export default {
     const crashed = await share();
     started = Date.now();
     void crashed.provider.send("Page.crash").catch(() => {});
-    await barSays(crashed.viewer, "disconnected", 15_000);
+    await barSays(crashed.viewer, "disconnected", 20_000);
     ctx.log(`a crashed provider tab: seen in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   },
 } satisfies Scenario;
