@@ -9,8 +9,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agent_tunnel_proto::{
-    HTTP_ALPN, Headers, RequestHead, ResponseHead, SIGNAL_ALPN, Ticket, encode_head, read_head,
-    relay_ladder,
+    CUT_BODY, HTTP_ALPN, Headers, RequestHead, ResponseHead, SIGNAL_ALPN, Ticket, encode_head,
+    read_head, relay_ladder,
 };
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
     Connection, Incoming, RecvStream, SendStream,
@@ -206,8 +206,18 @@ async fn serve_http(connection: &Connection, handler: &Function, bytes_sent: &Rc
         let handler = handler.clone();
         let bytes_sent = Rc::clone(bytes_sent);
         spawn_local(async move {
-            if let Err(error) = exchange(&handler, send, recv, &bytes_sent).await {
-                web_sys::console::debug_1(&error);
+            let mut send = send;
+            match exchange(&handler, &mut send, recv, &bytes_sent).await {
+                // Let the viewer read the tail before the stream drops.
+                Ok(()) if send.finish().is_ok() => {
+                    send.stopped().await.ok();
+                }
+                Ok(()) => {}
+                // A drop finishes the stream, and a cut body then looks complete.
+                Err(error) => {
+                    send.reset(CUT_BODY.into()).ok();
+                    web_sys::console::debug_1(&error);
+                }
             }
         });
     }
@@ -215,7 +225,7 @@ async fn serve_http(connection: &Connection, handler: &Function, bytes_sent: &Rc
 
 async fn exchange(
     handler: &Function,
-    mut send: SendStream,
+    send: &mut SendStream,
     mut recv: RecvStream,
     bytes_sent: &Cell<f64>,
 ) -> Result<(), JsValue> {
@@ -245,12 +255,8 @@ async fn exchange(
 
     let body = Reflect::get(&reply, &JsValue::from_str("body"))?;
     if !body.is_null() && !body.is_undefined() {
-        pump(&body, &mut send, bytes_sent).await?;
+        pump(&body, send, bytes_sent).await?;
     }
-    send.finish()
-        .map_err(|error| err("finish the response", &error))?;
-    // Let the viewer read the tail before the stream drops.
-    send.stopped().await.ok();
     Ok(())
 }
 

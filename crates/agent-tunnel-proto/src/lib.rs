@@ -33,3 +33,8 @@ pub const SIGNAL_ALPN: &[u8] = b"agent-tunnel/signal/1";
 
 /// The HTTP exchanges, one per bidirectional stream.
 pub const HTTP_ALPN: &[u8] = b"agent-tunnel/http/1";
+
+/// The QUIC error code that resets a response stream when its body stops early.
+/// The stream must not just drop: the drop finishes it, and the body then looks
+/// complete.
+pub const CUT_BODY: u32 = 1;

@@ -165,11 +165,11 @@ impl Upstream {
             .take(MAX_REQUEST_BODY + 1)
             .read_to_end(&mut bytes)
             .await;
-        if read.is_err() || bytes.len() as u64 > MAX_REQUEST_BODY {
-            return fixed(
-                413,
-                "agent-tunnel: the request body is too large or cut off.\n",
-            );
+        if read.is_err() {
+            return fixed(400, "agent-tunnel: the request body is cut off.\n");
+        }
+        if bytes.len() as u64 > MAX_REQUEST_BODY {
+            return fixed(413, "agent-tunnel: the request body is too large.\n");
         }
         match self.forward(request, bytes).await {
             Ok(reply) => reply,
@@ -205,8 +205,14 @@ impl Upstream {
         let headers = self.response_headers(response.headers());
         let mut head = ResponseHead { status, headers };
 
-        let stream =
-            BodyDataStream::new(response.into_body()).map(|chunk| chunk.map_err(io::Error::other));
+        // The line is here, at the source: a viewer that stops a body must not log it.
+        let target = self.target.clone();
+        let stream = BodyDataStream::new(response.into_body()).map(move |chunk| {
+            chunk.map_err(|error| {
+                println!("! {target} cut its answer: {error}");
+                io::Error::other(error)
+            })
+        });
         let reader = StreamReader::new(stream);
 
         // A coded body passes through: the viewer decodes br and gzip. An

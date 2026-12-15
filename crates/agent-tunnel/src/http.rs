@@ -3,9 +3,8 @@
 
 use std::io::SeekFrom;
 
-use agent_tunnel_proto::Change;
-use agent_tunnel_proto::{RequestHead, encode_head, read_head};
-use anyhow::{Context as _, Result};
+use agent_tunnel_proto::{CUT_BODY, Change, RequestHead, encode_head, read_head};
+use anyhow::{Context as _, Result, ensure};
 use async_compression::Level;
 use async_compression::tokio::bufread::{BrotliEncoder, GzipEncoder};
 use habilis_network_iroh_webrtc_transport::WebRtcHandle;
@@ -63,11 +62,13 @@ impl ProtocolHandler for HttpAcceptor {
                 break;
             };
             let origin = self.origin.clone();
+            let mut send = send;
             tokio::spawn(async move {
                 let result = match &origin {
-                    Origin::Folder(site) => exchange(site, send, recv).await,
-                    Origin::Port(upstream) => proxy_exchange(upstream, send, recv).await,
+                    Origin::Folder(site) => exchange(site, &mut send, recv).await,
+                    Origin::Port(upstream) => proxy_exchange(upstream, &mut send, recv).await,
                 };
+                let result = end(send, result).await;
                 if let Err(error) = result {
                     tracing::debug!(%error, "an exchange failed");
                 }
@@ -86,14 +87,27 @@ impl ProtocolHandler for HttpAcceptor {
     }
 }
 
-async fn exchange(site: &Site, mut send: SendStream, mut recv: RecvStream) -> Result<()> {
+/// Finish the stream of a whole response. Reset the stream of a cut one.
+async fn end(mut send: SendStream, outcome: Result<()>) -> Result<()> {
+    if let Err(error) = outcome {
+        send.reset(CUT_BODY.into()).ok();
+        return Err(error);
+    }
+    send.finish()?;
+    // Wait for the peer to read the last bytes. Without it, a connection that
+    // closes at once can lose the tail of the stream.
+    send.stopped().await.ok();
+    Ok(())
+}
+
+async fn exchange(site: &Site, send: &mut SendStream, mut recv: RecvStream) -> Result<()> {
     let request: RequestHead = read_head(&mut recv).await.context("read the request")?;
     tracing::info!(method = %request.method, path = %request.path, "request");
     match site.answer(&request).await {
         Answer::Fixed { mut head, body } => {
             let coding = encoding::apply(&request, &mut head);
             send.write_all(&encode_head(&head)?).await?;
-            send_body(body.as_slice(), coding, &mut send).await?;
+            send_body(body.as_slice(), coding, send).await?;
         }
         Answer::File {
             mut head,
@@ -108,15 +122,17 @@ async fn exchange(site: &Site, mut send: SendStream, mut recv: RecvStream) -> Re
                     .await
                     .with_context(|| format!("open {}", path.display()))?;
                 file.seek(SeekFrom::Start(bytes.start)).await?;
-                let part = BufReader::new(file.take(bytes.end - bytes.start));
-                send_body(part, coding, &mut send).await?;
+                let mut part = BufReader::new(file.take(bytes.end - bytes.start));
+                send_body(&mut part, coding, send).await?;
+                let missing = part.get_ref().limit();
+                ensure!(
+                    missing == 0,
+                    "{} ends {missing} bytes early",
+                    path.display()
+                );
             }
         }
     }
-    send.finish()?;
-    // Wait for the peer to read the last bytes. Without it, a connection that
-    // closes at once can lose the tail of the stream.
-    send.stopped().await.ok();
     Ok(())
 }
 
@@ -145,7 +161,7 @@ async fn push_changes(connection: Connection, mut changes: broadcast::Receiver<C
 /// The request body is the rest of the stream after the head.
 async fn proxy_exchange(
     upstream: &Upstream,
-    mut send: SendStream,
+    send: &mut SendStream,
     mut recv: RecvStream,
 ) -> Result<()> {
     let request: RequestHead = read_head(&mut recv).await.context("read the request")?;
@@ -154,12 +170,10 @@ async fn proxy_exchange(
     send.write_all(&encode_head(&reply.head)?).await?;
     if request.method != "HEAD" {
         match reply.body {
-            ReplyBody::Fixed(body) => send_body(body.as_slice(), None, &mut send).await?,
-            ReplyBody::Stream { reader, coding } => send_body(reader, coding, &mut send).await?,
+            ReplyBody::Fixed(body) => send_body(body.as_slice(), None, send).await?,
+            ReplyBody::Stream { reader, coding } => send_body(reader, coding, send).await?,
         }
     }
-    send.finish()?;
-    send.stopped().await.ok();
     Ok(())
 }
 
