@@ -64,7 +64,7 @@ export function remoteArgv(name: string, args: string[]): string[] {
 }
 
 /** Send `signal` to a remote pid. Best-effort: the process may be gone. */
-export function remoteKill(pid: string, signal: "INT" | "KILL") {
+export function remoteKill(pid: string, signal: "INT" | "TERM" | "HUP" | "KILL") {
   try {
     ssh(`kill -${signal} ${pid} 2>/dev/null || true`);
   } catch {

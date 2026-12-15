@@ -21,8 +21,10 @@ export type ProcOptions = {
    * How to signal the child, in place of a local signal. A remote child (lib/remote.ts) sits
    * behind a local ssh, which a local signal would only cut off.
    */
-  signal?: (signal: "INT" | "KILL") => void;
+  signal?: (signal: Signal) => void;
 };
+
+type Signal = "INT" | "TERM" | "HUP" | "KILL";
 
 export class Proc {
   private readonly proc: Subprocess<"ignore", "pipe", "pipe">;
@@ -89,7 +91,11 @@ export class Proc {
     return this.text.length;
   }
 
-  private send(signal: "INT" | "KILL") {
+  get exitCode(): number | null {
+    return this.proc.exitCode;
+  }
+
+  send(signal: Signal) {
     if (this.opts.signal) this.opts.signal(signal);
     else this.proc.kill(`SIG${signal}`);
   }

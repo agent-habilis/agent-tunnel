@@ -2,6 +2,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use agent_tunnel::leave::Stops;
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
 use agent_tunnel::proxy::{Target, Upstream};
@@ -118,6 +119,8 @@ async fn share_origin(
     })
     .await?;
 
+    // From here a viewer can be connected. Before it, the default action of a signal is right.
+    let mut stops = Stops::listen().context("listen for signals")?;
     let ticket = provider.ticket().encode();
     println!();
     println!("  hash  {ticket}");
@@ -134,7 +137,7 @@ async fn share_origin(
     let mut last = None;
     loop {
         tokio::select! {
-            _ = tokio::signal::ctrl_c() => break,
+            _ = stops.next() => break,
             Some(Ok(change)) = async { Some(edits.as_mut()?.recv().await) } => {
                 let paths = if change.paths.is_empty() { "the folder".to_owned() } else { change.paths.join(" ") };
                 println!("~ changed {paths}");
@@ -148,5 +151,5 @@ async fn share_origin(
             }
         }
     }
-    provider.shutdown().await
+    stops.leave(provider.shutdown()).await
 }
