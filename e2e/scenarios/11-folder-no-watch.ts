@@ -1,5 +1,5 @@
 import type { Scenario } from "../lib/scenario";
-import { frameFetch, h1Is, inFrame } from "../lib/viewer";
+import { frameFetch, h1Is, inFrame, onWebRtc } from "../lib/viewer";
 import { assert, holds } from "../lib/wait";
 
 export default {
@@ -12,6 +12,7 @@ export default {
     const tab = await (await ctx.chrome("viewer")).page();
     await tab.goto(provider.link);
     await h1Is(tab, "Before");
+    await onWebRtc(tab);
     await inFrame(tab, "win.marked = true");
 
     ctx.write(dir, "index.html", "<h1>After</h1>");

@@ -1,7 +1,7 @@
 import { SAMPLE_MS } from "../../web/src/bar.ts";
 import type { Page } from "../lib/chrome";
 import { viewSample } from "../lib/setup";
-import { IDLE_RATE, barSays, sampleRenders } from "../lib/viewer";
+import { IDLE_RATE, barSays, onWebRtc, sampleRenders } from "../lib/viewer";
 import type { Scenario } from "../lib/scenario";
 import { assert } from "../lib/wait";
 
@@ -14,6 +14,7 @@ export default {
     const { chrome, page: first, provider } = await viewSample(ctx);
     const second = await chrome.newPage(provider.link);
     await sampleRenders(second);
+    await onWebRtc(second);
     ctx.log("the second tab renders the site");
 
     /** Fetch a large file in `fetcher`: which bars show traffic? */

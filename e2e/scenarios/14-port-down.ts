@@ -1,5 +1,5 @@
 import type { Scenario } from "../lib/scenario";
-import { h1Is, inFrame } from "../lib/viewer";
+import { h1Is, inFrame, onWebRtc } from "../lib/viewer";
 import { assert, freePort, until } from "../lib/wait";
 import { localApp } from "../lib/port-app";
 
@@ -15,6 +15,7 @@ export default {
     await until("the frame shows the 502 page", () =>
       inFrame<boolean>(tab, `(doc.body?.innerText ?? '').includes('nothing answers on localhost:${port}')`),
     );
+    await onWebRtc(tab);
 
     ctx.log("start the server, then reload");
     await localApp(ctx, port);

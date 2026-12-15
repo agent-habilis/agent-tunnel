@@ -1,7 +1,7 @@
 import type { Page } from "../lib/chrome";
 import type { Scenario } from "../lib/scenario";
 import { shareFromHome } from "../lib/setup";
-import { barSays, sampleRenders } from "../lib/viewer";
+import { barSays, onWebRtc, sampleRenders } from "../lib/viewer";
 
 export default {
   name: "browser-provider-gone",
@@ -14,7 +14,7 @@ export default {
       const link = await shareFromHome(ctx, provider, "#share-sample");
       const viewer = await viewerChrome.newPage(link);
       await sampleRenders(viewer);
-      await barSays(viewer, "connected");
+      await onWebRtc(viewer);
       return { provider, viewer };
     }
 

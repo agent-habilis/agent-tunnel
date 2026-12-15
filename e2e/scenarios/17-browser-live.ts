@@ -1,6 +1,6 @@
 import type { Scenario } from "../lib/scenario";
 import { shareFromHome } from "../lib/setup";
-import { frameFetch, h1Is } from "../lib/viewer";
+import { frameFetch, h1Is, onWebRtc } from "../lib/viewer";
 import { assert, assertEqual } from "../lib/wait";
 
 const BIG_BYTES = 5_000_000;
@@ -39,6 +39,7 @@ export default {
     const viewer = await viewerChrome.page();
     await viewer.goto(link);
     await h1Is(viewer, "version 1");
+    await onWebRtc(viewer);
 
     await provider.evaluate(`window.writeLive('index.html', '<h1>version 2</h1>')`);
     const after = await frameFetch(viewer, "./", { cache: "no-store" });

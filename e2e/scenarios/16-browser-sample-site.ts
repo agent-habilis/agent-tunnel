@@ -1,7 +1,7 @@
 import { checkAudio, checkGallery, checkListing, checkVideo } from "../lib/sample";
 import type { Scenario } from "../lib/scenario";
 import { shareFromHome } from "../lib/setup";
-import { sampleRenders } from "../lib/viewer";
+import { onWebRtc, sampleRenders } from "../lib/viewer";
 
 export default {
   name: "browser-sample-site",
@@ -17,6 +17,7 @@ export default {
       await viewer.front();
       await viewer.goto(link);
       await sampleRenders(viewer);
+      await onWebRtc(viewer);
     };
     await home();
     await checkAudio(viewer, log);

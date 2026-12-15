@@ -3,7 +3,7 @@
 import type { Chrome, Page } from "./chrome";
 import type { Provider } from "./provider";
 import { type Context, SAMPLE_SITE } from "./scenario";
-import { sampleRenders } from "./viewer";
+import { onWebRtc, sampleRenders } from "./viewer";
 import { until } from "./wait";
 
 export type Viewing = { provider: Provider; chrome: Chrome; page: Page };
@@ -15,6 +15,7 @@ export async function viewSample(ctx: Context, args: string[] = []): Promise<Vie
   const started = Date.now();
   await page.goto(provider.link);
   await sampleRenders(page);
+  await onWebRtc(page);
   ctx.log(`the sample renders in ${Date.now() - started} ms`);
   return { provider, chrome, page };
 }

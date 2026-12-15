@@ -3,7 +3,7 @@
 
 import { formatRate } from "../../web/src/format.ts";
 import type { Page } from "./chrome";
-import { until } from "./wait";
+import { assert, until } from "./wait";
 
 /** The bar's rate text when no bytes move. */
 export const IDLE_RATE = formatRate(0);
@@ -24,6 +24,15 @@ export function barSays(page: Page, state: string, timeoutMs?: number): Promise<
     const bar = await readBar(page);
     return bar?.state === state && bar;
   }, timeoutMs);
+}
+
+/**
+ * Wait until the viewer is connected, and assert that it is on WebRTC. A tunnel that stays on the
+ * relay renders the same pages, so a render proves nothing about WebRTC.
+ */
+export async function onWebRtc(page: Page): Promise<void> {
+  const bar = await barSays(page, "connected");
+  assert(bar.detail.startsWith("WebRTC direct"), `the viewer is on WebRTC (got ${bar.detail})`);
 }
 
 /** Evaluate `expression` with `doc` and `win` bound to the frame's document and window. */

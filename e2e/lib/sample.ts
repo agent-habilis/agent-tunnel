@@ -4,7 +4,7 @@
 // Each takes a viewer that shows the sample site's home, and leaves it on some other page.
 
 import type { Page } from "./chrome";
-import { click, h1Is, inFrame, shellPath } from "./viewer";
+import { click, h1Is, inFrame, onWebRtc, shellPath } from "./viewer";
 import { assert, assertEqual, until } from "./wait";
 
 type Log = (message: string) => void;
@@ -98,6 +98,7 @@ export async function checkGallery(page: Page, open: (url: string) => Promise<Pa
   const shared = await open(`${origin}${root}gallery/mandelbrot.html`);
   await shared.front();
   await h1Is(shared, "Mandelbrot");
+  await onWebRtc(shared);
   assertEqual(await shellPath(shared), `${root}gallery/mandelbrot.html`, "a deep link opens on its page");
   await shared.close();
   await page.front();

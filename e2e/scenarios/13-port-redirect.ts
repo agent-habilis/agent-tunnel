@@ -1,5 +1,5 @@
 import type { Scenario } from "../lib/scenario";
-import { framePath, h1Is, inFrame } from "../lib/viewer";
+import { framePath, h1Is, inFrame, onWebRtc } from "../lib/viewer";
 import { assert } from "../lib/wait";
 import { localApp } from "../lib/port-app";
 
@@ -12,6 +12,7 @@ export default {
     const tab = await (await ctx.chrome("viewer")).page();
     await tab.goto(provider.link);
     await h1Is(tab, "Port home");
+    await onWebRtc(tab);
     await inFrame(tab, "doc.querySelector('#login').submit()");
     await h1Is(tab, "Welcome ada");
     const path = await framePath(tab);
