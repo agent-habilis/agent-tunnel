@@ -1,6 +1,7 @@
 name: e2e
 
-# Real providers, the real web app, and headless Chrome on 1 runner (see e2e/README.md).
+# Real providers, the real web app, and a browser on 1 runner (see e2e/README.md): headless
+# Chrome on Linux, and Safari on macOS.
 # A wasm build, Chrome and public relays make it heavier than unit tests, so it runs as its
 # own workflow. It needs outbound network: a browser meets a provider on a public iroh relay.
 
@@ -58,5 +59,55 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: e2e-logs
+          path: e2e/logs/
+          if-no-files-found: ignore
+
+  # Safari has no headless mode: it opens its automation windows on the screen of the runner.
+  # The scenarios that stub a Chrome-only API are skipped (`chromeOnly`), and Chrome is the viewer
+  # of the scenarios in which a Safari tab is the provider.
+  e2e-safari:
+    runs-on: macos-15
+    # A macOS runner can wait long in the queue, and a wedged run must stop.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache-workspaces: |
+            .
+            crates/agent-tunnel-wasm
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-${{ hashFiles('scripts/tools.ts', 'scripts/setup.ts') }}
+
+      # Apple clang cannot compile C to wasm; scripts/tools.ts looks for Homebrew LLVM.
+      - name: Install LLVM
+        run: brew install llvm
+      - name: Install wasm-bindgen
+        run: bun scripts/setup.ts
+
+      # Remote Automation lets safaridriver start a session. The runner is a throwaway VM.
+      - name: Allow Safari automation
+        run: sudo safaridriver --enable
+
+      - name: Run
+        env:
+          E2E_BROWSER: safari
+        run: cargo task e2e all
+
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-safari-logs
           path: e2e/logs/
           if-no-files-found: ignore
