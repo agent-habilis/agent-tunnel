@@ -8,7 +8,7 @@ export default {
   checks: "the sample site from a browser provider: audio, video, gallery, deep links, listing",
   timeoutMs: 180_000,
   async run(ctx) {
-    const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
+    const [providerChrome, viewerChrome] = await Promise.all([ctx.browser("provider"), ctx.chrome("viewer")]);
     const link = await shareFromHome(ctx, await providerChrome.page(), "#share-sample");
     const viewer = await viewerChrome.page();
     const log = (m: string) => ctx.log(m);

@@ -20,7 +20,9 @@
 import { appendFileSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import { browserKind } from "./lib/browser";
 import { build, requireBuilt } from "./lib/build";
+import { knownFailures } from "./lib/known";
 import { cleanup, leftovers, newRunId, preClean, runDir } from "./lib/sandbox";
 import { Context, type Scenario } from "./lib/scenario";
 import { cleanupRemote, Forward, REMOTE, REMOTE_BINARY, shellLine, ssh } from "./lib/remote";
@@ -74,10 +76,13 @@ async function main(): Promise<number> {
   const args = parseArgs(Bun.argv.slice(2));
   const all = await loadScenarios();
   if (args.names[0] === "list") {
-    for (const s of all) console.log(`${s.name.padEnd(26)} ${s.checks}`);
+    for (const s of all) console.log(`${s.name.padEnd(26)} ${s.checks}${s.chromeOnly ? " [Chrome only]" : ""}`);
     return 0;
   }
-  const scenarios = select(all, args.names);
+  const kind = browserKind();
+  const picked = select(all, args.names);
+  const scenarios = picked.filter((s) => kind === "chrome" || !s.chromeOnly);
+  for (const s of picked.filter((s) => !scenarios.includes(s))) console.log(`skip ${s.name} · Chrome only: ${s.chromeOnly}`);
 
   const binary = args.build ? await build() : requireBuilt();
   preClean();
@@ -85,7 +90,7 @@ async function main(): Promise<number> {
   if (existsSync(logsRoot)) rmSync(logsRoot, { recursive: true, force: true });
   const runId = newRunId();
   const dir = runDir(runId);
-  console.log(`run ${runId} · ${dir} · ${scenarios.length} scenario(s)`);
+  console.log(`run ${runId} · ${dir} · ${scenarios.length} scenario(s) · ${kind}`);
   if (REMOTE) {
     // Fail at once, not in the first scenario, when the host or its provider is missing.
     const version = ssh(shellLine([REMOTE_BINARY, "--version"])).trim();
@@ -160,8 +165,9 @@ async function main(): Promise<number> {
 
   const left = leftovers(runId, args.keep);
   const passed = results.filter((r) => r.ok).length;
-  console.log(`\n${passed}/${results.length} passed`);
+  console.log(`\n${passed}/${results.length} passed${picked.length > scenarios.length ? `, ${picked.length - scenarios.length} skipped` : ""}`);
   for (const r of results.filter((r) => !r.ok)) console.log(`  ✗ ${r.name}`);
+  for (const line of knownFailures) console.log(line);
   if (remoteLeft) left.push(`on ${REMOTE}: ${remoteLeft.replaceAll("\n", "; ")}`);
   if (left.length) console.log(`leftovers: ${left.join("; ")}`);
   else console.log("cleanup · no leftovers");

@@ -1,16 +1,16 @@
 // The usual starts of a scenario.
 
-import type { Chrome, Page } from "./chrome";
+import type { Browser, Page } from "./browser";
 import type { Provider } from "./provider";
 import { type Context, SAMPLE_SITE } from "./scenario";
 import { onWebRtc, sampleRenders } from "./viewer";
 import { until } from "./wait";
 
-export type Viewing = { provider: Provider; chrome: Chrome; page: Page };
+export type Viewing = { provider: Provider; chrome: Browser; page: Page };
 
 /** A native provider of `fixtures/site`, and a Chrome that shows it. */
 export async function viewSample(ctx: Context, args: string[] = []): Promise<Viewing> {
-  const [provider, chrome] = await Promise.all([ctx.provider("provider", ["folder", SAMPLE_SITE, ...args]), ctx.chrome("viewer")]);
+  const [provider, chrome] = await Promise.all([ctx.provider("provider", ["folder", SAMPLE_SITE, ...args]), ctx.browser("viewer")]);
   const page = await chrome.page();
   const started = Date.now();
   await page.goto(provider.link);
@@ -28,7 +28,7 @@ export async function shareFromHome(ctx: Context, page: Page, button: string, se
   await page.navigate(ctx.homeUrl);
   if (setup) await page.evaluate(setup);
   const started = Date.now();
-  await page.send("Runtime.evaluate", { expression: `document.querySelector('${button}').click()`, userGesture: true });
+  await page.click(button);
   const link = await until("the home page shows a link", () => page.evaluate<string>(`document.querySelector('#link')?.value ?? ''`));
   ctx.log(`the tab shares in ${Date.now() - started} ms: ${link}`);
   return link;

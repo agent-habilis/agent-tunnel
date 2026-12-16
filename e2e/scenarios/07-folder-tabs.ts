@@ -1,5 +1,5 @@
 import { SAMPLE_MS } from "../../web/src/bar.ts";
-import type { Page } from "../lib/chrome";
+import type { Page } from "../lib/browser";
 import { viewSample } from "../lib/setup";
 import { IDLE_RATE, barSays, onWebRtc, sampleRenders } from "../lib/viewer";
 import type { Scenario } from "../lib/scenario";

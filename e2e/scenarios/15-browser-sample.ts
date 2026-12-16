@@ -8,7 +8,7 @@ export default {
   name: "browser-sample",
   checks: "a tab shares the sample site; a second Chrome renders it over WebRTC; the provider bar counts it",
   async run(ctx) {
-    const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
+    const [providerChrome, viewerChrome] = await Promise.all([ctx.browser("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
     const link = await shareFromHome(ctx, provider, "#share-sample");
 

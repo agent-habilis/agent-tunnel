@@ -29,6 +29,7 @@ const SETUP = `(async () => {
 export default {
   name: "browser-live",
   checks: "a live folder from a tab: edits show on the next request; 5 MB arrive; 404; live listing",
+  chromeOnly: "it stubs showDirectoryPicker, which only Chrome has",
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();

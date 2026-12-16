@@ -1,4 +1,4 @@
-import type { Page } from "../lib/chrome";
+import type { Page } from "../lib/browser";
 import type { Scenario } from "../lib/scenario";
 import { shareFromHome } from "../lib/setup";
 import { h1Is, inFrame, onWebRtc } from "../lib/viewer";
@@ -60,6 +60,7 @@ const SETUP = `(async () => {
 export default {
   name: "cut-body",
   checks: "a body that stops early fails in the viewer, from a port provider and from a tab",
+  chromeOnly: "it stubs showDirectoryPicker, which only Chrome has",
   async run(ctx) {
     const viewerChrome = await ctx.chrome("viewer");
     const viewer = await viewerChrome.page();

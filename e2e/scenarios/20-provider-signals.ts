@@ -7,7 +7,7 @@ export default {
   name: "provider-signals",
   checks: "kill and a closed terminal (SIGHUP) end the provider as Ctrl-C does: the viewer sees it within 2 s",
   async run(ctx) {
-    const chrome = await ctx.chrome("viewer");
+    const chrome = await ctx.browser("viewer");
     for (const signal of ["TERM", "HUP"] as const) {
       const provider = await ctx.provider(`provider-${signal}`, ["folder", SAMPLE_SITE]);
       const tab = await chrome.newPage(provider.link);

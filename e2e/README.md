@@ -26,6 +26,8 @@ bun run.ts list                   # every scenario, with what it checks
 | `CHROME` | The Chrome binary. Default: the macOS app path. |
 | `E2E_WEB_PORT` | The web server's port. Default: a free port. |
 | `E2E_WEB_EXTERNAL=1` | Use a web server that runs already on `E2E_WEB_PORT`, for example the Docker image. |
+| `E2E_BROWSER` | The browser under test: `chrome` (default), `safari`, or `safari-tp`. See [Safari](#safari). |
+| `SAFARIDRIVER` | The `safaridriver` binary, if not the one of the system or of Safari Technology Preview. |
 | `CI` | Run Chrome without its sandbox, which a CI runner's AppArmor blocks. |
 | `E2E_REMOTE` | An ssh host: run every provider there. See [Remote providers](#remote-providers). |
 
@@ -47,6 +49,26 @@ Needs Google Chrome and the internet: a browser meets a provider on a public iro
   and `e2e/logs/`, so an earlier run that crashed can't clash with this one.
 - **End of run** (also on error, Ctrl-C and SIGTERM): SIGINT every process, SIGKILL after 5 s,
   remove the run folder, and check that 0 processes and 0 files are left.
+
+## Safari
+
+`E2E_BROWSER=safari bun run.ts all` runs the suite with Safari as the viewer, and as the provider
+tab where a scenario uses 1. `safari-tp` is Safari Technology Preview, which has its own
+`safaridriver`.
+
+- Safari has no headless mode and no DevTools protocol. It is driven over WebDriver
+  (`lib/safari.ts`), and its automation windows open on the screen: the screen must be on and
+  unlocked.
+- Remote Automation must be on: `sudo safaridriver --enable` once, for each Safari app. The
+  suite changes no setting, and a refused session fails with this hint.
+- A scenario with `chromeOnly` is skipped and listed as `skip`. It needs a Chrome-only API
+  (`showDirectoryPicker`, a raw DevTools command).
+- A Safari tab cannot crash: `browser-provider-gone` closes the window instead. The 10 s idle
+  timeout of the data connection is proved by the Chrome run only.
+- A step that Safari fails on main too is skipped, and the run prints a `SKIPPED STEP` line for
+  it (`lib/known.ts`), so a skip is never silent.
+- In `browser-sample` and `browser-sample-site` the provider tab is Safari, and the viewer is
+  Chrome (`CHROME`, a Chrome app on this machine).
 
 ## Remote providers
 

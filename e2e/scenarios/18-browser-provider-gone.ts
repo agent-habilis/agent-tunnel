@@ -1,13 +1,13 @@
-import type { Page } from "../lib/chrome";
+import type { Page } from "../lib/browser";
 import type { Scenario } from "../lib/scenario";
 import { shareFromHome } from "../lib/setup";
 import { barSays, onWebRtc, sampleRenders } from "../lib/viewer";
 
 export default {
   name: "browser-provider-gone",
-  checks: "a viewer sees Stop sharing within 5 s, and a crashed provider tab within 20 s (10 s idle timeout of the data connection, seen in 11 to 13 s)",
+  checks: "a viewer sees Stop sharing within 5 s, and a crashed provider tab within 20 s (Chrome: 10 s idle timeout of the data connection, seen in 11 to 13 s; Safari closes the window instead, so this part proves a closed tab only)",
   async run(ctx) {
-    const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
+    const [providerChrome, viewerChrome] = await Promise.all([ctx.browser("provider"), ctx.chrome("viewer")]);
 
     async function share(): Promise<{ provider: Page; viewer: Page }> {
       const provider = await providerChrome.newPage();
@@ -24,11 +24,10 @@ export default {
     await barSays(stopped.viewer, "disconnected", 5_000);
     ctx.log(`Stop sharing: seen in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 
-    // A crash sends nothing: the viewer must notice the silence. A crashed tab never answers the
-    // command, so do not wait for a reply.
+    // A crash sends nothing: the viewer must notice the silence.
     const crashed = await share();
     started = Date.now();
-    void crashed.provider.send("Page.crash").catch(() => {});
+    await crashed.provider.crash();
     await barSays(crashed.viewer, "disconnected", 20_000);
     ctx.log(`a crashed provider tab: seen in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   },

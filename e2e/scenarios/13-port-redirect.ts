@@ -9,7 +9,7 @@ export default {
   async run(ctx) {
     const app = await localApp(ctx);
     const provider = await ctx.provider("provider", ["port", `127.0.0.1:${app.port}`]);
-    const tab = await (await ctx.chrome("viewer")).page();
+    const tab = await (await ctx.browser("viewer")).page();
     await tab.goto(provider.link);
     await h1Is(tab, "Port home");
     await onWebRtc(tab);

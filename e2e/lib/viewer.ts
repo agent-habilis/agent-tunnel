@@ -2,7 +2,7 @@
 // in the `#site` frame.
 
 import { formatRate } from "../../web/src/format.ts";
-import type { Page } from "./chrome";
+import type { Page } from "./browser";
 import { assert, until } from "./wait";
 
 /** The bar's rate text when no bytes move. */

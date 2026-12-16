@@ -1,4 +1,4 @@
-import type { Page } from "../lib/chrome";
+import type { Page } from "../lib/browser";
 import type { Scenario } from "../lib/scenario";
 import { inFrame, onWebRtc } from "../lib/viewer";
 import { assert, until } from "../lib/wait";
@@ -21,7 +21,7 @@ export default {
   async run(ctx) {
     const dir = ctx.folder("site", { "index.html": page("Before"), "site.css": "h1 { color: rgb(10, 20, 30) }" });
     const provider = await ctx.provider("provider", ["folder", dir]);
-    const tab = await (await ctx.chrome("viewer")).page();
+    const tab = await (await ctx.browser("viewer")).page();
     await tab.goto(provider.link);
     await until("the page renders", async () => (await readFrame(tab))?.color === "rgb(10, 20, 30)");
     await onWebRtc(tab);
