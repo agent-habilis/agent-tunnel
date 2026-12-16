@@ -132,3 +132,34 @@ export class AnswerStore<T extends { cancel(): void }> {
     entry.answer.cancel()
   }
 }
+
+export type ClientHints = { brands: { brand: string; version: string }[]; mobile: boolean; platform: string }
+export type BrowserFacts = { origin: string; referer: string; userAgent: string; hints: ClientHints | null }
+
+const ACCEPT_CHROME = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7'
+const ACCEPT_WEBKIT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+
+/**
+ * The headers that a browser sends for a form post of the page: the ones that the service
+ * worker saw before the shell sent the form. An app reads them, `origin` for a CSRF check
+ * for one. The provider maps `origin` and drops `referer`, as for any other request.
+ * A browser that has client hints sends its own Accept, so `hints` also picks the Accept.
+ */
+export function formHeaders(contentType: string, { origin, referer, userAgent, hints }: BrowserFacts): [string, string][] {
+  const headers: [string, string][] = [
+    ['content-type', contentType],
+    ['accept', hints ? ACCEPT_CHROME : ACCEPT_WEBKIT],
+    ['origin', origin],
+    ['referer', referer],
+    ['user-agent', userAgent],
+    ['upgrade-insecure-requests', '1'],
+  ]
+  if (hints) {
+    headers.push(
+      ['sec-ch-ua', hints.brands.map(({ brand, version }) => `"${brand}";v="${version}"`).join(', ')],
+      ['sec-ch-ua-mobile', hints.mobile ? '?1' : '?0'],
+      ['sec-ch-ua-platform', `"${hints.platform}"`],
+    )
+  }
+  return headers
+}

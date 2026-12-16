@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { AnswerStore, formBody, interceptPlan, nextStep, splitAnswerId, withAnswerId, type FormLike } from './forms.ts'
+import { AnswerStore, formBody, formHeaders, interceptPlan, nextStep, splitAnswerId, withAnswerId, type FormLike } from './forms.ts'
 
 const BASE = 'http://localhost:3000/app/_site/Hash123/abcd1234/'
 const form = (over: Partial<FormLike> = {}): FormLike => ({
@@ -158,4 +158,39 @@ test('an answer that was taken is not cancelled by its timer', async () => {
   expect(store.take('frameA', id)).toBe(a)
   await Bun.sleep(80)
   expect(a.state.cancelled).toBe(0)
+})
+
+const chrome = {
+  origin: 'http://localhost:3000',
+  referer: 'http://localhost:3000/app/_site/Hash123/abcd1234/',
+  userAgent: 'Mozilla/5.0 Chrome/159',
+  hints: {
+    brands: [
+      { brand: 'Google Chrome', version: '159' },
+      { brand: 'Not/A)Brand', version: '8' },
+    ],
+    mobile: false,
+    platform: 'macOS',
+  },
+}
+
+test('the form headers are those of a browser form post, with the Chrome client hints', () => {
+  const headers = new Map(formHeaders('application/x-www-form-urlencoded', chrome))
+  expect(headers.get('content-type')).toBe('application/x-www-form-urlencoded')
+  expect(headers.get('origin')).toBe('http://localhost:3000')
+  expect(headers.get('referer')).toBe('http://localhost:3000/app/_site/Hash123/abcd1234/')
+  expect(headers.get('user-agent')).toBe('Mozilla/5.0 Chrome/159')
+  expect(headers.get('upgrade-insecure-requests')).toBe('1')
+  expect(headers.get('accept')).toContain('text/html')
+  expect(headers.get('sec-ch-ua')).toBe('"Google Chrome";v="159", "Not/A)Brand";v="8"')
+  expect(headers.get('sec-ch-ua-mobile')).toBe('?0')
+  expect(headers.get('sec-ch-ua-platform')).toBe('"macOS"')
+})
+
+test('a browser without client hints sends none, and a mobile one says ?1', () => {
+  const none = new Map(formHeaders('text/plain', { ...chrome, hints: null }))
+  expect([...none.keys()].some((name) => name.startsWith('sec-ch-'))).toBe(false)
+  expect(none.get('accept')).toBe('text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8')
+  const mobile = new Map(formHeaders('text/plain', { ...chrome, hints: { ...chrome.hints, mobile: true } }))
+  expect(mobile.get('sec-ch-ua-mobile')).toBe('?1')
 })

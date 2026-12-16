@@ -10,8 +10,10 @@ import {
   ANSWER_TTL_MS,
   AnswerStore,
   formBody,
+  formHeaders,
   GONE_STATUS,
   GONE_TEXT,
+  type ClientHints,
   interceptPlan,
   MAX_REDIRECTS,
   nextStep,
@@ -235,10 +237,15 @@ function watchForms(tunnel: Tunnel, hash: string): void {
 
 async function sendForm(tunnel: Tunnel, hash: string, view: Window, plan: { url: URL; enctype: string }, entries: FormData): Promise<void> {
   const { contentType, bytes } = await formBody(entries, plan.enctype)
-  const headers = JSON.stringify([
-    ['content-type', contentType],
-    ['accept', 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'],
-  ])
+  const data = (navigator as { userAgentData?: ClientHints }).userAgentData
+  const headers = JSON.stringify(
+    formHeaders(contentType, {
+      origin: location.origin,
+      referer: view.location.href,
+      userAgent: navigator.userAgent,
+      hints: data ? { brands: data.brands, mobile: data.mobile, platform: data.platform } : null,
+    }),
+  )
   let method = 'POST'
   let path = siteRequest(plan.url)?.path ?? '/'
   try {
