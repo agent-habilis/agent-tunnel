@@ -84,6 +84,9 @@ export class Chrome implements Browser {
         "--remote-debugging-port=0",
         `--user-data-dir=${profile}`,
         "--no-first-run",
+        // A Safari tab cannot resolve the mDNS names that Chrome gives its host candidates in
+        // place of IPs, so the 2 browsers could not connect on a machine with no multicast.
+        "--disable-features=WebRtcHideLocalIpsWithMdns",
         ...SANDBOX_FLAGS,
         "about:blank",
       ],
