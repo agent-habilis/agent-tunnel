@@ -29,7 +29,19 @@ export async function shareFromHome(ctx: Context, page: Page, button: string, se
   if (setup) await page.evaluate(setup);
   const started = Date.now();
   await page.click(button);
-  const link = await until("the home page shows a link", () => page.evaluate<string>(`document.querySelector('#link')?.value ?? ''`));
+  const link = await until("the home page shows a link", () => page.evaluate<string>(`document.querySelector('#link')?.value ?? ''`)).catch(async (error: Error) => {
+    const seen = await page
+      .evaluate<string>(`JSON.stringify({
+        href: location.href,
+        status: document.querySelector('#status')?.textContent,
+        buttonDisabled: document.querySelector(${JSON.stringify(button)})?.disabled,
+        resources: performance.getEntriesByType('resource').filter((entry) => entry.name.includes('/sample/')).length,
+        pending: performance.getEntriesByType('resource').filter((entry) => entry.responseEnd === 0).map((entry) => entry.name).slice(0, 5),
+        online: navigator.onLine,
+      })`)
+      .catch((failure: Error) => `nothing (${failure.message})`);
+    throw new Error(`${error.message}; the tab shows ${seen}`);
+  });
   ctx.log(`the tab shares in ${Date.now() - started} ms: ${link}`);
   return link;
 }

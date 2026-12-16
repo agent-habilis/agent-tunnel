@@ -20,7 +20,6 @@ const DRIVERS = {
 } as const;
 
 /** The key that WebDriver gives an element reference. */
-const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 
 /** Hook the console of the page, once, and hand over what it has seen. Chrome sends these as events. */
 const WRAP = (expression: string) => `
@@ -32,6 +31,19 @@ const WRAP = (expression: string) => `
       console[type] = (...args) => {
         lines.push('console.' + type + ' | ' + args.map((arg) => { try { return typeof arg === 'string' ? arg : JSON.stringify(arg); } catch { return String(arg); } }).join(' '));
         original(...args);
+      };
+    }
+    // Safari has no DevTools: log what the page's own peer connections gather, to see why one does not connect.
+    const Original = window.RTCPeerConnection;
+    if (Original) {
+      window.RTCPeerConnection = class extends Original {
+        constructor(...args) {
+          super(...args);
+          const note = (text) => lines.push('console.log | [e2e ice] ' + text);
+          this.addEventListener('icecandidate', (event) => note('local ' + (event.candidate ? event.candidate.candidate : 'gathering ends')));
+          this.addEventListener('iceconnectionstatechange', () => note('ice ' + this.iceConnectionState));
+          this.addEventListener('connectionstatechange', () => note('connection ' + this.connectionState));
+        }
       };
     }
     window.addEventListener('error', (event) => lines.push('exception | ' + event.message));
@@ -183,11 +195,12 @@ class SafariPage implements Page {
     return this.run(() => this.browser.call("POST", "/execute/sync", { script: "window.focus()", args: [] }));
   }
 
+  /**
+   * A click from the page script. The WebDriver element click of Safari can send no input event at all
+   * to a window that does not have focus, and reports success.
+   */
   async click(selector: string) {
-    await this.run(async () => {
-      const element = await this.browser.call("POST", "/element", { using: "css selector", value: selector });
-      await this.browser.call("POST", `/element/${element[ELEMENT]}/click`, {});
-    });
+    await this.run(() => this.browser.call("POST", "/execute/sync", { script: "document.querySelector(arguments[0]).click()", args: [selector] }));
   }
 
   private original: { width: number; height: number } | null = null;

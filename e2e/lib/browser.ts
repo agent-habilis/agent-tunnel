@@ -34,7 +34,7 @@ export interface Page {
   front(): Promise<unknown>;
   /** Close the tab, not only this connection to it. */
   close(): Promise<void>;
-  /** Click the first element that matches `selector`, as a user does (a gesture). */
+  /** Click the first element that matches `selector`. Chrome gives the click a user gesture; Safari cannot. */
   click(selector: string): Promise<void>;
   /** A viewport `width` px wide, or the real one for `null`. */
   viewport(width: number | null): Promise<void>;
