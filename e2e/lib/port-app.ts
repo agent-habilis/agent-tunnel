@@ -36,6 +36,24 @@ export async function localApp(ctx: Context, port = 0): Promise<Server<undefined
           // An absolute redirect to itself, as many frameworks send.
           return Response.redirect(`http://localhost:${server.port}/welcome?user=${form.get("user")}`, 303);
         }
+        case "/survey": {
+          if (request.method === "GET") {
+            return html(
+              appPage(
+                "Survey form",
+                `<form id="survey" method="post" action="/survey" enctype="multipart/form-data">
+                   <input name="user" value="ada"><input name="note" value="café & co">
+                   <input type="file" name="upload"><button id="send" name="go" value="yes">Send</button>
+                 </form>`,
+              ),
+            );
+          }
+          const form = await request.formData();
+          const upload = form.get("upload");
+          const file = upload instanceof File ? `${upload.name}:${await upload.text()}` : "none";
+          // A 200 answer, not a redirect: the page that the post itself returns.
+          return html(appPage(`Got ${form.get("user")} | ${form.get("note")} | go=${form.get("go")} | ${file}`));
+        }
         case "/style.css":
           return new Response("h1 { color: rgb(1, 2, 3) }", { headers: { "content-type": "text/css" } });
         case "/app.js":

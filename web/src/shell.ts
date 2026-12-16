@@ -3,12 +3,24 @@
  * and shows the shared site in an iframe. The service worker sends each fetch
  * of the iframe here, because a worker has no WebRTC.
  */
-import { Tunnel, type TunnelEvents } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
+import { Tunnel, type TunnelEvents, type TunnelResponse } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 
 import { mountBar, pathText, SAMPLE_MS, type BarModel } from './bar.ts'
+import {
+  ANSWER_TTL_MS,
+  AnswerStore,
+  formBody,
+  GONE_STATUS,
+  GONE_TEXT,
+  interceptPlan,
+  MAX_REDIRECTS,
+  nextStep,
+  splitAnswerId,
+  withAnswerId,
+} from './forms.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './messages.ts'
 import { reloadPlan, swapStylesheets } from './reload.ts'
-import { newFrameId, shellLinkFor, shellRoute, sitePath, type ShellRoute } from './route.ts'
+import { newFrameId, shellLinkFor, shellRoute, siteLocation, sitePath, siteRequest, type ShellRoute } from './route.ts'
 import { loadWasm } from './wasm.ts'
 
 const route = shellRoute(location.pathname)
@@ -49,7 +61,10 @@ async function start({ hash, path }: ShellRoute): Promise<void> {
   model.state = 'connected'
   sample(tunnel)
   setInterval(() => sample(tunnel), SAMPLE_MS)
-  frame.addEventListener('load', followFrame)
+  frame.addEventListener('load', () => {
+    watchForms(tunnel, hash)
+    followFrame()
+  })
   frame.src = sitePath(hash, frameId, path + location.search + location.hash)
   void reloadOnChange(tunnel)
 }
@@ -137,12 +152,12 @@ async function answer(tunnel: Tunnel, request: FetchRequest, port: MessagePort):
   const reply = (message: ShellReply, transfer: Transferable[] = []) => port.postMessage(message, transfer)
   let cancelled = false
   try {
-    const response = await tunnel.fetch(
-      request.method,
-      request.path,
-      JSON.stringify(request.headers),
-      request.body ? new Uint8Array(request.body) : null,
-    )
+    const { path, id } = splitAnswerId(request.path)
+    // The page that a form post answered: kept for the frame that sent the form, and for it only.
+    const response =
+      id === null
+        ? await tunnel.fetch(request.method, path, JSON.stringify(request.headers), request.body ? new Uint8Array(request.body) : null)
+        : (answers.take(frameId, id) ?? textAnswer(GONE_STATUS, GONE_TEXT))
     port.onmessage = ({ data }: MessageEvent<WorkerSignal>) => {
       if (data.type === 'cancel') {
         cancelled = true
@@ -162,5 +177,95 @@ async function answer(tunnel: Tunnel, request: FetchRequest, port: MessagePort):
     if (!cancelled) reply({ type: 'end' })
   } catch (error) {
     reply({ type: 'error', message: String(error) })
+  }
+}
+
+/** What the shell shows for a request: a tunnel response, or a short text of its own. */
+type Answer = Pick<TunnelResponse, 'status' | 'headersJson' | 'wireBytes' | 'read' | 'free' | 'cancel'>
+
+/** The answers of the forms that this shell sent, until their frame asks for them. */
+const answers = new AnswerStore<Answer>(ANSWER_TTL_MS)
+
+function textAnswer(status: number, text: string): Answer {
+  let bytes: Uint8Array | undefined = new TextEncoder().encode(text)
+  return {
+    status,
+    headersJson: JSON.stringify([['content-type', 'text/plain; charset=utf-8']]),
+    wireBytes: 0,
+    read: async () => {
+      const next = bytes
+      bytes = undefined
+      return next
+    },
+    free: () => {},
+    cancel: () => {},
+  }
+}
+
+/**
+ * A browser gives the service worker no body for a form that a page posts. So the shell catches
+ * the submit in the frame, sends the form over the tunnel with its own body, and shows the
+ * answer. A form that the rules in `forms.ts` do not take goes the browser's own way.
+ * `form.submit()` fires no `submit` event, so it is wrapped too.
+ */
+function watchForms(tunnel: Tunnel, hash: string): void {
+  const view = frame.contentWindow as (Window & typeof globalThis) | null
+  const doc = frame.contentDocument
+  if (!view || !doc) return
+  // The answer id asked for this page once. The clean path is the page's address.
+  const { path, id } = splitAnswerId(view.location.pathname + view.location.search)
+  if (id !== null) view.history.replaceState(null, '', path + view.location.hash)
+
+  const base = new URL(sitePath(hash, frameId, '/'), location.href).href
+  const post = (form: HTMLFormElement, submitter: HTMLElement | null): boolean => {
+    const plan = interceptPlan(form, submitter as HTMLButtonElement | null, base)
+    if (!plan) return false
+    void sendForm(tunnel, hash, view, plan, submitter ? new FormData(form, submitter) : new FormData(form))
+    return true
+  }
+  doc.addEventListener('submit', (event) => {
+    if (event.defaultPrevented) return
+    if (post(event.target as HTMLFormElement, (event as SubmitEvent).submitter)) event.preventDefault()
+  })
+  const submit = view.HTMLFormElement.prototype.submit
+  view.HTMLFormElement.prototype.submit = function (this: HTMLFormElement) {
+    if (!post(this, null)) submit.call(this)
+  }
+}
+
+async function sendForm(tunnel: Tunnel, hash: string, view: Window, plan: { url: URL; enctype: string }, entries: FormData): Promise<void> {
+  const { contentType, bytes } = await formBody(entries, plan.enctype)
+  const headers = JSON.stringify([
+    ['content-type', contentType],
+    ['accept', 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'],
+  ])
+  let method = 'POST'
+  let path = siteRequest(plan.url)?.path ?? '/'
+  try {
+    for (let hops = 0; hops <= MAX_REDIRECTS; hops++) {
+      const response = await tunnel.fetch(method, path, method === 'POST' ? headers : '[]', method === 'POST' ? bytes : null)
+      const location = (JSON.parse(response.headersJson) as [string, string][]).find(([name]) => name.toLowerCase() === 'location')?.[1] ?? null
+      const step = nextStep(response.status, location)
+      if (step === 'show' || !location) {
+        const id = answers.put(frameId, response)
+        view.location.assign(sitePath(hash, frameId, withAnswerId(path, id)))
+        return
+      }
+      response.cancel()
+      response.free()
+      // A relative location resolves against the page that was asked, as in the service worker.
+      const asked = new URL(sitePath(hash, frameId, path), globalThis.location.href)
+      const target = new URL(siteLocation(location, { hash, frame: frameId }), asked)
+      const next = target.origin === asked.origin ? siteRequest(target) : null
+      if (step === 'get' || !next) {
+        view.location.assign(target.href)
+        return
+      }
+      path = next.path
+    }
+    throw new Error(`more than ${MAX_REDIRECTS} redirects`)
+  } catch (error) {
+    const id = answers.put(frameId, textAnswer(502, `agent-tunnel: the form could not be sent: ${String(error)}\n`))
+    view.location.assign(sitePath(hash, frameId, withAnswerId(path, id)))
   }
 }
