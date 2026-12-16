@@ -263,3 +263,42 @@ async fn a_reset_upload_does_not_reach_the_local_server() -> Result<()> {
     connection.close(0u32.into(), b"done");
     provider.shutdown().await
 }
+
+#[tokio::test]
+async fn an_upload_shorter_than_its_content_length_is_not_forwarded() -> Result<()> {
+    let (port, hits) = server_that_sends(response("content-length: 0\r\n", b"")).await?;
+    let provider = port_provider(port).await?;
+    let (_client, connection) = connect(&provider).await?;
+
+    // The provider accepts no stream before its path settles: a GET shows that it accepts now.
+    exchange(&connection, get("/", vec![])).await?;
+    let warm_up_hits = hits.load(Ordering::SeqCst);
+
+    // The head says 8 bytes, and the stream ends with 0: a browser that lost the body, as Safari
+    // does for a form that it posts. The local server would wait for the 8 bytes.
+    let request = RequestHead {
+        method: "POST".into(),
+        path: "/login".into(),
+        headers: vec![
+            (
+                "content-type".into(),
+                "application/x-www-form-urlencoded".into(),
+            ),
+            ("content-length".into(), "8".into()),
+        ],
+    };
+    let (mut send, mut recv) = connection.open_bi().await?;
+    send.write_all(&encode_head(&request)?).await?;
+    send.finish()?;
+
+    let head: ResponseHead = read_head(&mut recv).await?;
+    assert_eq!(head.status, 400);
+    assert_eq!(
+        hits.load(Ordering::SeqCst) - warm_up_hits,
+        0,
+        "the request reached the local server"
+    );
+
+    connection.close(0u32.into(), b"done");
+    provider.shutdown().await
+}

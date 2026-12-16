@@ -171,6 +171,17 @@ impl Upstream {
         if bytes.len() as u64 > MAX_REQUEST_BODY {
             return fixed(413, "agent-tunnel: the request body is too large.\n");
         }
+        // A viewer that lost the body, as Safari does for a posted form, still sends its length.
+        // The local server would wait for the missing bytes.
+        if header(&request.headers, "content-length")
+            .and_then(|length| length.trim().parse::<u64>().ok())
+            .is_some_and(|length| length != bytes.len() as u64)
+        {
+            return fixed(
+                400,
+                "agent-tunnel: the request body does not match its content-length.\n",
+            );
+        }
         match self.forward(request, bytes).await {
             Ok(reply) => reply,
             Err(error) => {
