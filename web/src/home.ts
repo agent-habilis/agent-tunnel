@@ -30,6 +30,8 @@ snapshot.addEventListener('click', () =>
   void share(pickFolderFiles().then((files) => snapshotSource(pickedEntries(files))), 'a folder snapshot'),
 )
 sample.addEventListener('click', () => void share(sampleSource(), 'the sample site'))
+// Off in the markup until here: a click before this script ran would do nothing.
+for (const button of [live, snapshot, sample]) button.disabled = false
 
 async function share(picked: Promise<FileSource>, what: string): Promise<void> {
   let source: FileSource

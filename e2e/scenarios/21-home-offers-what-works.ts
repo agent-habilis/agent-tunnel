@@ -23,7 +23,8 @@ export default {
           snapshot: shown('#share-snapshot'),
           sample: shown('#share-sample'),
         }
-        return document.querySelector('#share-sample') !== null && offers
+        // The page offers nothing before its script ran.
+        return document.querySelector('#share-sample')?.disabled === false && offers
       })()`),
     );
     ctx.log(`${browser.kind}: ${JSON.stringify(offers)}`);
