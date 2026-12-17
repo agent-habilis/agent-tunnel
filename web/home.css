@@ -1,73 +1,63 @@
-body {
-  background: #0f1115;
-  color: #e6e8ee;
-  font: 15px/1.5 system-ui, -apple-system, sans-serif;
+/* The home page at `/app/`, in the layout of agent-gossip.com: the shared
+   shell (nav, sidebar, footer, page width) from its styles/shell.css, then the
+   page styles from its landing.css. The look is primitive (web/primitive/). */
+
+/* Shell. */
+body { max-width: calc(160ch + var(--pageMargin) * 2); margin-inline: auto; }
+
+.site-nav { margin-bottom: var(--pageMargin); }
+.site-nav a { text-decoration: none; }
+.nav-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--lineHeight); }
+.brand { color: var(--foreground-color); }
+.brand:hover, .brand[aria-current] { color: var(--accent-color); }
+
+/* The sidebar stays in view while the content scrolls. */
+.sidebar { position: sticky; top: var(--lineHeight); align-self: start; }
+.sidebar ul { list-style: none; padding: 0; }
+:is(.sidebar, .site-footer) a { text-decoration: none; color: var(--foreground-color); }
+:is(.sidebar, .site-footer) a:hover { color: var(--accent-color); }
+.site-footer h6 { margin-bottom: var(--baseline); }
+.site-footer { margin-top: calc(var(--lineHeight) * 2); }
+
+/* Page. */
+main section { margin-bottom: calc(var(--lineHeight) * 3); scroll-margin-top: var(--lineHeight); }
+/* Each card spans its title and body rows of the grid, so titles and bodies
+   line up across a row of cards. */
+.features { row-gap: calc(var(--lineHeight) * 2); }
+.features > [data-span] {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+/* No text smaller than normal in the content. */
+main :is(small, figcaption, h6, code, pre, kbd) { font-size: 1rem; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--baseline); }
+.hero-brand { display: block; margin-bottom: var(--lineHeight); }
+.mark { font-size: 8rem; line-height: calc(var(--lineHeight) * 6); text-align: right; }
+.install pre { padding: var(--baseline) var(--lineHeight); border-radius: var(--radius); background: var(--field-background); }
+.install pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The share controls. */
+.hint { color: var(--muted-color); }
+#status:empty { display: none; }
+#status { color: var(--accent-color); }
+.link-row { display: flex; flex-wrap: wrap; gap: var(--baseline); margin-bottom: var(--lineHeight); }
+#link { flex: 1; width: auto; min-width: 12ch; font-family: var(--monoFont); }
+
+/* While it shares, the status bar runs across the top of the page, as on the
+   shell page. `display: flex` in bar.css would show it hidden. */
+#bar[hidden] { display: none; }
+#bar { position: fixed; inset: 0 0 auto; z-index: 1; }
+body:has(#bar:not([hidden])) { padding-top: calc(var(--pageMargin) + var(--bar-height)); }
+
+@media only screen and (max-width: 768px) {
+  .site-nav { row-gap: calc(var(--lineHeight) * 3); margin-bottom: calc(var(--lineHeight) * 3); }
+  /* The page is short and the sections are one scroll apart, so the anchor list only costs a screen. */
+  .sidebar { display: none; }
+  .mark { display: block; order: -1; font-size: 5rem; line-height: calc(var(--lineHeight) * 2); text-align: left; margin-bottom: var(--lineHeight); }
+  .p-grid > * { min-width: 0; }
 }
 
-main {
-  width: min(640px, 100% - 32px);
-  margin: 12vh auto 0;
-}
-
-h1 {
-  margin: 0 0 8px;
-  font: 600 28px/1.2 var(--mono);
-}
-
-.lead {
-  margin: 0 0 28px;
-  color: var(--bar-fg);
-}
-
-.hint {
-  color: #8b93a1;
-  font-size: 13px;
-}
-
-.actions,
-.link-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-button,
-#open {
-  padding: 8px 14px;
-  border: 1px solid var(--ok);
-  border-radius: 6px;
-  background: var(--ok);
-  color: #0f1115;
-  font: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-button.secondary,
-#open {
-  background: transparent;
-  color: #e6e8ee;
-  border-color: #3a3f4b;
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-#link {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid #3a3f4b;
-  border-radius: 6px;
-  background: var(--bar-bg);
-  color: #e6e8ee;
-  font: 13px var(--mono);
-}
-
-#status {
-  min-height: 1.5em;
-  color: var(--wait);
-}
+/* `display: inline-block` in primitive would show a hidden button. */
+.p-button[hidden] { display: none; }
