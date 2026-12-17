@@ -134,7 +134,7 @@ export async function checkListing(page: Page, log: Log) {
  * in a fixed order: the rate, then the path detail. The dot and the state word always stay. The
  * bar never shows the hash.
  *
- * Each width is on one side of a breakpoint in `web/shell.css`, and the bar holds its longest
+ * Each width is on one side of a breakpoint in `web/bar.css`, and the bar holds its longest
  * texts, so the check fails if a breakpoint is too low.
  */
 export async function checkBarLayout(page: Page, label: string, log: Log) {
