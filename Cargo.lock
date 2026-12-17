@@ -59,6 +59,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "iroh-relay",
  "notify-debouncer-mini",
  "percent-encoding",
  "serde_json",

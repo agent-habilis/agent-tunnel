@@ -18,6 +18,10 @@ publish = false
 # `iroh` directly would resolve a second copy, and the transport's trait impls
 # would not match it.
 habilis-network-iroh-webrtc-transport = { git = "https://github.com/agent-habilis/habilis-network", rev = "ab3c80402759d980b31e5cb3304c5457591f737d" }
+# Only for `ClientIdentity`, which `iroh` does not re-export. The rev MUST move
+# with the iroh pin of habilis-network (`cargo tree -d` must show one
+# iroh-relay), or the identity would be a type of a second copy.
+iroh-relay = { git = "https://github.com/agent-habilis/iroh", rev = "5420e97ef330df0de61fcfae4c2a8a1bb1199099", default-features = false }
 agent-tunnel-proto = { path = "crates/agent-tunnel-proto" }
 
 anyhow = "1"

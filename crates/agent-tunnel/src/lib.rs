@@ -1,6 +1,7 @@
 //! agent-tunnel: share a folder of static files, or a local HTTP server,
 //! with browsers, peer to peer.
 
+pub mod client_identity;
 pub mod encoding;
 pub mod http;
 pub mod listing;

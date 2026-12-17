@@ -14,6 +14,7 @@ use habilis_network_iroh_webrtc_transport::{IceConfig, WebRtcHandle, WebRtcTrans
 use tokio::sync::broadcast;
 use tokio::time;
 
+use crate::client_identity::{process_identity, relay_map};
 use crate::http::HttpAcceptor;
 use crate::origin::Origin;
 use crate::signal::SignalAcceptor;
@@ -65,7 +66,10 @@ impl Provider {
         let builder = match opts.reach {
             Reach::Local => builder.relay_mode(RelayMode::Disabled),
             Reach::Internet { relays } => builder
-                .relay_mode(RelayMode::custom(relays))
+                .relay_mode(RelayMode::Custom(relay_map(
+                    relays,
+                    process_identity().as_ref(),
+                )))
                 .address_lookup(PkarrPublisher::n0_dns())
                 .address_lookup(PkarrResolver::n0_dns())
                 .address_lookup(DnsAddressLookup::n0_dns()),
