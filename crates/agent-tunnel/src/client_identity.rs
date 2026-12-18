@@ -13,8 +13,8 @@ use habilis_network_iroh_webrtc_transport::iroh::{
 /// The domain of the relays that get the identity.
 const OUR_RELAY_DOMAIN: &str = "agent-habilis.com";
 
-/// The identity of this build, or `None` when `DO_NOT_TRACK` is set to a truthy
-/// value (`1`, `true`, `yes`, in any case) or the version is not a plain
+/// The identity of this build, or `None` when `DO_NOT_TRACK` is set to anything
+/// but an empty value, `0` or `false`, or the version is not a plain
 /// `major.minor.patch` (a prerelease such as `0.2.0-rc.1`). Nothing is sent
 /// then, and nothing fails.
 #[must_use]
@@ -36,10 +36,14 @@ pub fn process_identity() -> Option<ClientIdentity> {
     identity
 }
 
-/// Whether the host of `url` is `agent-habilis.com` or a subdomain of it. A
-/// trailing dot and the case of the host do not matter.
+/// Whether `url` is an `https` URL whose host is `agent-habilis.com` or a
+/// subdomain of it. A trailing dot and the case of the host do not matter. A
+/// plain `http` relay never gets the identity.
 #[must_use]
 pub fn is_our_relay(url: &RelayUrl) -> bool {
+    if url.scheme() != "https" {
+        return false;
+    }
     let Some(host) = url.host_str() else {
         return false;
     };
@@ -65,10 +69,12 @@ pub fn relay_map(urls: Vec<RelayUrl>, identity: Option<&ClientIdentity>) -> Rela
         .collect()
 }
 
+/// The rule of agent-gossip, so `DO_NOT_TRACK` means the same in every app: a
+/// value counts when it is non-empty after trimming and is not `0` or `false`
+/// (in any case), so `DO_NOT_TRACK=""` and `DO_NOT_TRACK=false` still send.
 fn is_truthy(value: &str) -> bool {
-    ["1", "true", "yes"]
-        .iter()
-        .any(|truthy| value.eq_ignore_ascii_case(truthy))
+    let value = value.trim();
+    !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
 }
 
 #[cfg(test)]
@@ -94,13 +100,15 @@ mod tests {
 
     #[test]
     fn do_not_track_sends_nothing() {
-        for value in ["1", "true", "yes", "TRUE", "Yes"] {
+        for value in [
+            "1", "true", "yes", "TRUE", "Yes", "on", "y", "2", " 1", " yes ",
+        ] {
             assert!(
                 client_identity("0.2.0", Some(value)).is_none(),
                 "DO_NOT_TRACK={value} must stop the identity"
             );
         }
-        for value in ["0", "false", ""] {
+        for value in ["0", "false", "FALSE", "False", "", "  "] {
             assert!(
                 client_identity("0.2.0", Some(value)).is_some(),
                 "DO_NOT_TRACK={value:?} must not stop the identity"
@@ -121,6 +129,8 @@ mod tests {
         for other in [
             "https://evil-agent-habilis.com/",
             "https://agent-habilis.com.evil.net/",
+            "http://nyc-relay1.agent-habilis.com/",
+            "http://agent-habilis.com:3340/",
             "https://nyc-relay2.habilis.network/",
             "https://use1-1.relay.n0.iroh.link/",
             "http://127.0.0.1:3340/",
