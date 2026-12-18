@@ -61,7 +61,8 @@ enum Task {
         debug: bool,
     },
     /// Run the end-to-end suite in `e2e/` (real providers, headless Chrome).
-    /// Extra args go to `e2e/run.ts` (e.g. `cargo task e2e 10-folder-reload`).
+    /// Extra args go to `e2e/run.ts` (e.g. `cargo task e2e folder-reload`).
+    /// `--remote <ssh host>` runs the providers on another machine.
     E2e {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
