@@ -1,14 +1,100 @@
-# agent-tunnel
+# `agent-tunnel` 🚇
 
-Share a folder of static files, or a local HTTP server, as a website, peer
-to peer. The provider is a terminal or a browser tab. A viewer opens a link
-in a browser, with no install. The bytes go from the provider to the viewer
-over WebRTC. The web server sends only the app: it never sees a byte of a
-shared site.
+Share a folder of static files, or a local HTTP server, as a website,
+[peer-to-peer](https://en.wikipedia.org/wiki/Peer-to-peer) over
+[WebRTC](https://webrtc.org). A viewer opens a link in a browser, with no
+install.
 
-Production: **https://agent-tunnel.net**
+<br>
 
-## Try it
+## Features
+
+#### 🕸️ Peer to peer
+
+The bytes go from the provider to the viewer. The web server sends only
+the app: it never sees a byte of a shared site.
+
+#### 🔐 Encrypted
+
+Every tunnel runs over [QUIC](https://datatracker.ietf.org/doc/html/rfc9000)
+with [TLS 1.3](https://datatracker.ietf.org/doc/html/rfc8446), inside a
+WebRTC data channel.
+
+#### 🌐 No install to view
+
+A viewer needs only a browser. The link opens the shared site, and the
+address bar follows its pages.
+
+#### 🗂️ Folder or port
+
+Share a folder of static files, or put a local HTTP server, a dev server or
+an API, behind a link.
+
+#### 🖥️ Terminal or tab
+
+The provider is the `agent-tunnel` binary, or a browser tab with no install.
+
+#### 🔄 Live reload
+
+An edit on disk reloads the open pages. A CSS edit swaps the styles in
+place.
+
+#### 🎞️ Media
+
+Byte ranges get a 206, so audio and video seek. A folder with no
+`index.html` gets a file listing.
+
+#### 🌍 Multi-machine
+
+Same host, the local network, or across the public internet. When no
+WebRTC session is possible, the relay carries the tunnel.
+
+<br>
+
+## Installation
+
+```sh
+# From source
+cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel
+```
+
+To share from a browser tab, there is nothing to install: open
+https://agent-tunnel.net/app/.
+
+<br>
+
+## Usage
+
+<br>
+
+### `agent-tunnel folder`
+
+```sh
+agent-tunnel folder ./site
+```
+
+`folder <dir>` serves the folder, prints the link, and runs until ctrl-c.
+Open the link in any browser, on any machine. An edit on disk reloads the
+open pages: a CSS edit swaps the styles in place, and any other edit
+reloads the page. `--no-watch` turns this off.
+
+<br>
+
+### `agent-tunnel port`
+
+```sh
+agent-tunnel port 3000
+```
+
+`port [host:]port` sends each request to a local server, and names the
+port as `docker run -p` does: `3000`, `127.0.0.1:3000`, `box.lan:8080`,
+`[::1]:3000`. The host defaults to `localhost`.
+
+Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
+
+<br>
+
+### From a browser tab
 
 1. Open https://agent-tunnel.net/app/.
 2. Click **Try the sample site**, **Share a folder**, or **Share a live
@@ -22,23 +108,7 @@ Keep the provider tab open: it is the server of the folder.
   disk shows at the next reload. It needs the File System Access API
   (Chrome or Edge).
 
-## Share from a terminal
-
-```sh
-agent-tunnel folder ./site     # a folder of static files
-agent-tunnel port 3000         # a local HTTP server
-```
-
-Each command prints the link, and runs until ctrl-c.
-
-- **`folder <dir>`** serves the folder with the HTTP rules below. An edit on
-  disk reloads the open pages: a CSS edit swaps the styles in place, any
-  other edit reloads the page. `--no-watch` turns this off.
-- **`port [host:]port`** sends each request to a local server, as
-  `docker run -p` names a port: `3000`, `127.0.0.1:3000`, `box.lan:8080`,
-  `[::1]:3000`. The host defaults to `localhost`.
-
-Both take `--relay`, `--web-url` and `--host-ice`; see `--help`.
+<br>
 
 ### What a shared server can do
 
@@ -54,6 +124,8 @@ over the tunnel. So:
 - The server gets no `Referer`. An `Origin`, if one comes, is its own.
 - A request body is held in full before it goes out, up to 256 MiB.
 
+<br>
+
 ## Architecture
 
 ```mermaid
@@ -66,6 +138,8 @@ flowchart TD
   Relay -.- Provider
   Web[Web server: app files only] -.-> Shell
 ```
+
+<br>
 
 ### The parts
 
@@ -91,6 +165,8 @@ flowchart TD
   endpoint id. If no WebRTC session is possible, the relay carries the QUIC
   connection.
 
+<br>
+
 ### The link
 
 ```
@@ -101,6 +177,8 @@ https://agent-tunnel.net/app/<hash>/<path>
   as an option, 1 relay URL.
 - `<path>` is the page in the shared site. The address bar follows the
   page, so a reload or a copied link opens the same page.
+
+<br>
 
 ### The wire protocol
 
@@ -119,6 +197,8 @@ A folder provider also opens 1 unidirectional stream on each connection.
 It writes 1 framed `Change`, `{"paths": ["/css/site.css"]}`, for each batch
 of edits on disk. No paths means "something changed".
 
+<br>
+
 ### Root-absolute URLs
 
 The frame lives at `/app/_site/<hash>/<frame>/`, so `/api/x` in the shared
@@ -129,6 +209,8 @@ site would reach the web app. 2 places map it back below the frame:
 - **Web server**: a navigation of a frame (`sec-fetch-dest: iframe`) to a URL
   outside the frame prefix gets a 307 back below the frame its `Referer`
   names. The worker does not see a navigation outside its scope.
+
+<br>
 
 ### HTTP rules
 
@@ -145,76 +227,12 @@ body by the same rule when the server did not, except an event stream.
 The Rust code and the TS code run the same case tables in `fixtures/`
 (`listing-cases.json`, `encoding-cases.json`).
 
-## Repo layout
+<br>
 
-- `crates/agent-tunnel-proto`: the wire protocol, the ticket, the relays.
-- `crates/agent-tunnel`: the native provider: `folder` and `port`.
-- `crates/agent-tunnel-wasm`: the browser client and the browser provider.
-- `web/`: the web server, the pages, and the TS code.
-- `scripts/`: setup, the wasm build, and the fixture generator.
-- `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
-- `tasks/`: the `cargo task` runner: the CI gate and the dev tasks.
-- `fixtures/`: the sample site and the shared case tables.
+## Links
 
-## Run from source
-
-Prerequisites:
-
-- [rustup](https://rustup.rs). The pinned nightly in `rust-toolchain.toml`
-  installs at the first build.
-- [Bun](https://bun.sh).
-- On macOS: `brew install llvm`. Apple clang cannot compile C to wasm.
-
-Build the app and start the web server:
-
-```sh
-cargo task web-wasm         # the pinned wasm-bindgen into .tools/, then the build
-bun web/server.ts           # http://localhost:3000/app/
-```
-
-Share a folder from a terminal:
-
-```sh
-cargo task run folder fixtures/site
-```
-
-The command prints the link. The link opens the production site,
-https://agent-tunnel.net. To open the link on the local web server, add
-`--web-url http://localhost:3000`.
-
-## Docker
-
-The image serves the web app on port 3000. Production runs this image
-behind a Cloudflare tunnel.
-
-```sh
-docker build -t agent-tunnel-web .
-docker run --rm -p 3000:3000 agent-tunnel-web
-```
-
-## Tests
-
-`cargo task` runs every layer. `cargo task --help` lists the tasks.
-
-```sh
-cargo task ci       # the gate: what CI runs
-cargo task e2e      # end to end, see e2e/README.md
-```
-
-The gate, in order:
-
-| Step | Task | What it checks |
-| --- | --- | --- |
-| Names | `cargo task naming` | snake_case inside a crate, kebab-case elsewhere |
-| Format | `cargo task fmt` | rustfmt, both workspaces |
-| Lints | `cargo task lint` | clippy with `-D warnings`, native and wasm32 |
-| Tests | `cargo task test` | the Rust unit and integration tests |
-| Docs | `cargo task doc` | rustdoc with `-D warnings`: no broken link |
-| Advisories | `cargo task audit` | RustSec, both lockfiles (`deny.toml`) |
-| Web | `cargo task web` | `tsc` and `bun test` for `web/` |
-
-`cargo task coverage` reports test coverage with cargo-llvm-cov.
-
-CI runs the gate in `.github/workflows/ci.yml`, and the e2e suite in
-`.github/workflows/e2e.yml`. The e2e tests need Google Chrome and the
-internet.
+- [Web app](https://agent-tunnel.net/app/)
+- [Contributing](contributing.md)
+- [agent-habilis](https://agent-habilis.com)
+- [habilis-network](https://github.com/agent-habilis/habilis-network)
+- [iroh](https://www.iroh.computer/)
