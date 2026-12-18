@@ -27,6 +27,9 @@ wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 console_error_panic_hook = "0.1"
 web-sys = { version = "0.3", features = ["console"] }
+# The changes of a live folder go to each viewer: a broadcast, as in the
+# native provider, and a select that ends with the connection.
+tokio = { version = "1", default-features = false, features = ["sync", "macros"] }
 
 # Each getrandom generation in the graph is switched to its wasm backend a
 # different way. A transitive dependency cannot turn its own backend on.

@@ -138,7 +138,7 @@ function fakeHandle(tree: Record<string, unknown>): DirectoryHandle {
       for (const [name, child] of Object.entries(tree)) {
         yield child instanceof File
           ? [name, { kind: 'file' as const, getFile: async () => child }]
-          : [name, { kind: 'directory' as const }]
+          : [name, { kind: 'directory' as const, ...fakeHandle(child as Record<string, unknown>) }]
       }
     },
   }
