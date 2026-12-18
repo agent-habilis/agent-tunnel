@@ -1029,7 +1029,7 @@ dependencies = [
 [[package]]
 name = "habilis-network-iroh-transport-util"
 version = "0.8.4"
-source = "git+https://github.com/agent-habilis/habilis-network?rev=909058d1700c0d2255aa222ab4dccb2d34808921#909058d1700c0d2255aa222ab4dccb2d34808921"
+source = "git+https://github.com/agent-habilis/habilis-network?rev=a9fca8947ad4be32bdf5dc8b701395218c01539e#a9fca8947ad4be32bdf5dc8b701395218c01539e"
 dependencies = [
  "iroh",
 ]
@@ -1037,7 +1037,7 @@ dependencies = [
 [[package]]
 name = "habilis-network-iroh-webrtc-transport"
 version = "0.8.4"
-source = "git+https://github.com/agent-habilis/habilis-network?rev=909058d1700c0d2255aa222ab4dccb2d34808921#909058d1700c0d2255aa222ab4dccb2d34808921"
+source = "git+https://github.com/agent-habilis/habilis-network?rev=a9fca8947ad4be32bdf5dc8b701395218c01539e#a9fca8947ad4be32bdf5dc8b701395218c01539e"
 dependencies = [
  "anyhow",
  "futures",
