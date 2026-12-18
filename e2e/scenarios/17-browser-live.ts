@@ -28,19 +28,24 @@ const SETUP = `(async () => {
 
 export default {
   name: "browser-live",
-  checks: "a live folder from a tab: edits show on the next request; 5 MB arrive; 404; live listing",
+  checks: "a live folder from a tab: an edit reloads the open page; 5 MB arrive; 404; live listing",
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
     const link = await shareFromHome(ctx, provider, "#share-live", SETUP);
     const mode = await provider.evaluate<string>(`document.querySelector('#mode').textContent`);
     assert(mode.startsWith("Live"), `the home page labels the share live (got ${mode})`);
+    assert(mode.includes("reloads"), `the home page says that an edit reloads the pages (got ${mode})`);
 
     const viewer = await viewerChrome.page();
     await viewer.goto(link);
     await h1Is(viewer, "version 1");
 
     await provider.evaluate(`window.writeLive('index.html', '<h1>version 2</h1>')`);
+    // Nothing here reloads the viewer: the provider tab sees the edit and pushes it.
+    const edited = Date.now();
+    await h1Is(viewer, "version 2");
+    ctx.log(`the open page reloads ${Date.now() - edited} ms after the edit`);
     const after = await frameFetch(viewer, "./", { cache: "no-store" });
     assertEqual(after.text, "<h1>version 2</h1>", "an edit on the provider shows on the next request");
 
