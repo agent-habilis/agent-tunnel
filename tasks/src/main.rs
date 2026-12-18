@@ -8,6 +8,7 @@ mod build;
 mod ci;
 mod clean;
 mod coverage;
+mod dev;
 mod doc;
 mod e2e;
 mod fmt;
@@ -60,6 +61,19 @@ enum Task {
         #[arg(long)]
         debug: bool,
     },
+    /// Serve the web app and share a folder with the provider built here.
+    /// Extra args go to `agent-tunnel` (default: `folder fixtures/site`).
+    Dev {
+        /// Also serve the web app on this machine's tailnet name, over HTTPS,
+        /// for a look from another machine of the tailnet.
+        #[arg(long)]
+        tailnet: bool,
+        /// The local port of the web app, and its HTTPS port on the tailnet.
+        #[arg(long, default_value_t = 3000)]
+        port: u16,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Run the end-to-end suite in `e2e/` (real providers, headless Chrome).
     /// Extra args go to `e2e/run.ts` (e.g. `cargo task e2e 10-folder-reload`).
     E2e {
@@ -108,6 +122,11 @@ fn main() -> ExitCode {
         Task::Naming => naming::run(&sh),
         Task::Web => web::run(&sh),
         Task::WebWasm { debug } => web_wasm::run(&sh, debug),
+        Task::Dev {
+            tailnet,
+            port,
+            args,
+        } => dev::run(&sh, tailnet, port, &args),
         Task::E2e { args } => e2e::run(&sh, &args),
         Task::Build { release } => build::run(&sh, release),
         Task::Release => release::run(&sh),

@@ -39,6 +39,24 @@ The command prints the link. The link opens the production site,
 https://agent-tunnel.net. To open the link on the local web server, add
 `--web-url http://localhost:3000`.
 
+### The whole workflow, from another machine
+
+`cargo task dev` builds the wasm and the provider, serves the web app, and
+shares `fixtures/site` with a link on that web app. Ctrl-C stops all of it.
+
+```sh
+cargo task dev                       # http://localhost:3000
+cargo task dev --tailnet             # https://<this machine>.<tailnet>.ts.net:3000
+cargo task dev --tailnet folder ~/x  # args after the options go to agent-tunnel
+```
+
+`--tailnet` puts the web app on this machine's tailnet name with
+`tailscale serve`, over HTTPS and for the tailnet only, so another machine of
+the tailnet opens the printed link. HTTPS, because a browser runs the service
+worker of the viewer page on HTTPS or `localhost` only. The tailnet needs HTTPS
+certificates on (the DNS page of the Tailscale admin console). The browsers
+still meet on the public relay, so both machines need the internet.
+
 Install the binary from the checkout into `~/.cargo/bin`:
 
 ```sh
