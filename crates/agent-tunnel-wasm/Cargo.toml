@@ -15,7 +15,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-habilis-network-iroh-webrtc-transport = { git = "https://github.com/agent-habilis/habilis-network", rev = "ab3c80402759d980b31e5cb3304c5457591f737d", features = ["web"] }
+habilis-network-iroh-webrtc-transport = { git = "https://github.com/agent-habilis/habilis-network", rev = "909058d1700c0d2255aa222ab4dccb2d34808921", features = ["web"] }
 agent-tunnel-proto = { path = "../agent-tunnel-proto" }
 
 anyhow = "1"
