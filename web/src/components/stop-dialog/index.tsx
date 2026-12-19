@@ -17,13 +17,17 @@ export function confirmStop(): Promise<boolean> {
   })
 }
 
-/** Fade out, then close and answer. A background tab runs no animation, so a timeout closes it too. */
+/**
+ * Fade out, then close and answer: the teardown of a stop starts only once
+ * the dialog and its backdrop are gone. Every closing animation is awaited,
+ * the backdrop's too (`getAnimations` with `subtree` has the `::backdrop`).
+ * A background tab runs no animation, so a timeout answers anyway.
+ */
 function finish(stop: boolean): void {
   const open = dialog
   const resolve = answer
   if (!open || !resolve) return
   answer = null
-  open.dataset.closing = 'true'
   let closed = false
   const close = () => {
     if (closed) return
@@ -33,8 +37,13 @@ function finish(stop: boolean): void {
     resolve(stop)
   }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return close()
-  open.addEventListener('animationend', close, { once: true })
-  setTimeout(close, 250)
+  open.dataset.closing = 'true'
+  // The next frame: the closing styles apply, and their animations exist.
+  requestAnimationFrame(() => {
+    const closing = open.getAnimations({ subtree: true }).map((animation) => animation.finished)
+    void Promise.allSettled(closing).then(close)
+  })
+  setTimeout(close, 600)
 }
 
 /** A click on the backdrop lands on the dialog itself, outside its box. */
