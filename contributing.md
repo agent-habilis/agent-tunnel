@@ -7,7 +7,11 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
 - `crates/agent-tunnel-proto`: the wire protocol, the ticket, the relays.
 - `crates/agent-tunnel`: the native provider: `folder` and `port`.
 - `crates/agent-tunnel-wasm`: the browser client and the browser provider.
-- `web/`: the web server, the pages, and the TS code.
+- `web/`: the web server, the pages, and the TS code. In `web/src/`: the
+  entry points (`home.tsx`, `shell.ts`, `sw.ts`), `pages/` (a screen each),
+  `components/` (the parts they share), `utils/` (the libraries), on
+  [visage-dom](https://github.com/agent-habilis/visage), vendored in
+  `web/vendor/visage-dom/`.
 - `scripts/`: setup, the wasm build, and the fixture generator.
 - `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
 - `tasks/`: the `cargo task` runner: the CI gate and the dev tasks.

@@ -12,8 +12,8 @@
 import path from 'node:path'
 import zlib from 'node:zlib'
 
-import { negotiate, type Coding } from './src/encoding.ts'
-import { frameUrlFor, SHARE_PATH, shellPath, shellRoute, siteRequest } from './src/route.ts'
+import { negotiate, type Coding } from './src/utils/encoding.ts'
+import { frameUrlFor, SHARE_PATH, shellPath, shellRoute, siteRequest } from './src/utils/route.ts'
 
 const PORT = Number(process.env.PORT ?? 3000)
 const WEB = import.meta.dir
@@ -74,7 +74,7 @@ async function wasm(): Promise<{ path: string; asset: Asset }> {
 
 const [shellJs, homeJs, swJs, binary] = await Promise.all([
   bundle('shell.ts'),
-  bundle('home.ts'),
+  bundle('home.tsx'),
   bundle('sw.ts'),
   wasm(),
 ])

@@ -158,8 +158,9 @@ flowchart TD
 - **Provider**: answers the requests from the folder, or from the local
   server.
   - Native: `crates/agent-tunnel`, a Rust binary.
-  - Browser: the home page (`web/src/home.ts`), with the wasm `Provider`
-    and the TS rules in `web/src/site.ts`.
+  - Browser: the sharer dashboard (`web/src/pages/share`), started from the
+    home page (`web/src/pages/home`), with the wasm `Provider` and the TS
+    rules in `web/src/utils/site.ts`.
 - **Relay and pkarr**: the habilis-network relay carries the WebRTC
   signalling (the JSEP offer and answer). pkarr finds a provider from its
   endpoint id. If no WebRTC session is possible, the relay carries the QUIC

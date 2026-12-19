@@ -1,4 +1,4 @@
-import init from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
+import init from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 
 /** Load the wasm from the content-hashed path that the server put in the page. */
 export function loadWasm(): Promise<unknown> {

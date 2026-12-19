@@ -1,7 +1,7 @@
 // Reading a viewer: the shell page at `/app/<hash>/`, with its status bar and the shared site
 // in the `#site` frame.
 
-import { formatRate } from "../../web/src/format.ts";
+import { formatRate } from "../../web/src/utils/format.ts";
 import type { Page } from "./chrome";
 import { until } from "./wait";
 

@@ -5,7 +5,7 @@ import { formatSize, renderListing, type ListEntry } from './listing.ts'
 
 type Case = { name: string; path: string; entries: ListEntry[]; html: string[] }
 const table: { cases: Case[]; sizes: [number, string][] } = await Bun.file(
-  path.join(import.meta.dir, '../../fixtures/listing-cases.json'),
+  path.join(import.meta.dir, '../../../fixtures/listing-cases.json'),
 ).json()
 
 for (const listing of table.cases) {

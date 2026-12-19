@@ -5,12 +5,13 @@
  */
 import { Tunnel, type TunnelEvents } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 
-import { mountBar, pathText, pingText, SAMPLE_MS, type BarModel } from './bar.ts'
-import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './messages.ts'
-import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './reconnect.ts'
-import { reloadPlan, swapStylesheets } from './reload.ts'
-import { newFrameId, shellLinkFor, shellRoute, sitePath, type ShellRoute } from './route.ts'
-import { loadWasm } from './wasm.ts'
+import { mountStatus } from './components/status/index.tsx'
+import { pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar.ts'
+import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './utils/messages.ts'
+import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect.ts'
+import { reloadPlan, swapStylesheets } from './utils/reload.ts'
+import { newFrameId, shellLinkFor, shellRoute, sitePath, type ShellRoute } from './utils/route.ts'
+import { loadWasm } from './utils/wasm.ts'
 
 const route = shellRoute(location.pathname)
 const frameId = tabFrameId()
@@ -20,7 +21,7 @@ const frameId = tabFrameId()
 navigator.serviceWorker.addEventListener('message', (event) => {
   if (isOwnerQuery(event.data)) event.ports[0]?.postMessage(event.data.frame === frameId)
 })
-const bar = mountBar(document.querySelector('#bar')!)
+const bar = mountStatus(document.querySelector('#status-root')!)
 const frame = document.querySelector<HTMLIFrameElement>('#site')!
 
 const model: BarModel = {

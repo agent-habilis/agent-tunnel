@@ -1,5 +1,5 @@
 /* The connection status, on the shell page and on the home page while it shares: a
-   glass circle in the bottom-left corner that opens into a panel (src/bar.ts). */
+   glass circle in the bottom-left corner that opens into a panel (src/components/status). */
 :root {
   /* The status: glass as in visage (system.css, "glass"), on its dark
      palette, with the HIG system tints for the states. */

@@ -8,7 +8,7 @@ import { snapshotSource } from './sources.ts'
 type Negotiate = { accept: string | null; offer: Coding[]; expect: Coding | null }
 type Eligible = { method: string; status: number; type: string; length: number | null; expect: boolean }
 const table: { negotiate: Negotiate[]; eligible: Eligible[] } = await Bun.file(
-  path.join(import.meta.dir, '../../fixtures/encoding-cases.json'),
+  path.join(import.meta.dir, '../../../fixtures/encoding-cases.json'),
 ).json()
 
 test('negotiate a content coding', () => {
