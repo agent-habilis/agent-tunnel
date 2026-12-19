@@ -292,13 +292,11 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .stop-dialog:not([open]) { display: none; }
 .stop-dialog .i-badge[data-hue] { color: var(--label); }
 .stop-dialog .dialog-actions { width: 100%; }
-/* The page behind blurs as under the site bar's glass (visage --glass-blur),
-   written out: a ::backdrop does not take variables from the page everywhere. */
-.stop-dialog::backdrop {
-  background: rgb(0 0 0 / 0.35);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
-}
+/* The page behind dims, as under an iOS alert, and does not blur: the alert
+   is the one glass (glass never sits on glass), and its own blur needs the
+   page sharp to have something to show. Written out: a ::backdrop does not
+   take variables from the page everywhere. */
+.stop-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .stop-dialog[open] { animation: dialog-in 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
 .stop-dialog[open]::backdrop { animation: backdrop-in 0.3s ease-out; }
 .stop-dialog[data-closing] { animation: dialog-out 0.18s ease-in forwards; }
