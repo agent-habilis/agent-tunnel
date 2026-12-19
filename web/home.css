@@ -5,6 +5,10 @@
 html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 /* No zoom on a double tap, as an app: a tap acts at once, and pinch still zooms. */
 html { touch-action: manipulation; }
+/* No text selection, as in an app: a long press or a drag selects nothing.
+   A component that needs it turns it on, as the fields do here. */
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
 .site { --pad: 28px; }
 @media (max-width: 639px) { .site { --pad: 20px; } }
 

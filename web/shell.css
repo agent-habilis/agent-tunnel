@@ -12,6 +12,10 @@ body {
    shared site is a document of its own, and keeps its own. */
 html {
   touch-action: manipulation;
+  /* No text selection on the status, as in an app. The shared site is a
+     document of its own, and keeps its own. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* The shared site takes the whole viewport: the status floats over it. */
