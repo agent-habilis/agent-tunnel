@@ -38,19 +38,16 @@ export const HomePage = component(function* () {
     <main class="bento" id="main">
       <section class="card span-12 hero" id="overview" attrs={{ 'aria-labelledby': 'h-hero' }}>
         <div class="row row--between row--top">
-          <span class="badge" dataset={{ hue: 'green' }}>
-            <span class="dot" dataset={{ hue: 'green' }}></span>Peer to peer
-          </span>
-          <span class="i-badge i-badge--lg hero-mark" attrs={hidden}>
-            <span class="i i-tram"></span>
-          </span>
-        </div>
-        <div class="stack stack--loose">
           <h1 class="poster" id="h-hero">
             agent-
             <br />
             tunnel
           </h1>
+          <span class="i-badge i-badge--lg hero-mark" attrs={hidden}>
+            <span class="i i-tram"></span>
+          </span>
+        </div>
+        <div class="stack stack--loose">
           <p class="lead">
             Share a folder as a website, from this tab. Viewers load it peer to peer, straight from your browser. No server
             stores a byte.
