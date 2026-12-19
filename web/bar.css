@@ -17,10 +17,8 @@
   /* The colours of a change of state. */
   --status-tint: 0.45s ease;
   --status-inset: 12px;
-  /* As the site bar of visage: 12px from the edge it floats on (--space-3), on
-     the page margin at the side (--margin: 20px, 16px under 640px). */
+  /* As the site bar of visage: 12px from the edge it floats on (--space-3). */
   --status-edge-gap: 12px;
-  --status-side: 20px;
 }
 
 
@@ -35,14 +33,14 @@
   position: fixed;
   /* Over the site bar of the home page too. */
   z-index: 40;
-  /* On the left edge of the visage page, as its site bar: the page is at most
-     1240px wide and centred, with the side margin inside. */
-  left: calc(max(0px, (100vw - 1240px) / 2) + max(var(--status-side), env(safe-area-inset-left)));
+  /* In the bottom-left corner of the screen, whatever the page's width: the
+     same gap from both edges, past the safe areas. */
+  left: calc(var(--status-edge-gap) + env(safe-area-inset-left));
   bottom: calc(var(--status-edge-gap) + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column-reverse;
   width: var(--status-size);
-  max-width: calc(100vw - 2 * var(--status-side));
+  max-width: calc(100vw - 2 * var(--status-edge-gap));
   min-height: var(--status-size);
   border-radius: calc(var(--status-size) / 2);
   overflow: hidden;
@@ -269,10 +267,6 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-}
-
-@media (max-width: 639px) {
-  :root { --status-side: 16px; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
