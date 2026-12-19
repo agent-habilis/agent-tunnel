@@ -111,7 +111,6 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .hero-mark .i { width: 50%; height: 50%; }
 
 /* The share controls. */
-.hint { max-width: 60ch; }
 #reload-row[hidden], .btn[hidden] { display: none; }
 .link-row .field { min-width: min(100%, 24rem); }
 .field input { all: unset; flex: 1; min-width: 0; font: inherit; }

@@ -71,7 +71,6 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
               Open the dashboard
             </a>
           </div>
-          <p class="quiet hint">Keep this tab open: it is the server.</p>
         </div>
       )
     return (
