@@ -32,7 +32,7 @@ export function barSays(page: Page, state: string, timeoutMs?: number): Promise<
  */
 export async function onWebRtc(page: Page): Promise<void> {
   const bar = await barSays(page, "connected");
-  assert(bar.detail.startsWith("WebRTC direct"), `the viewer is on WebRTC (got ${bar.detail})`);
+  assert(bar.detail === "WebRTC", `the viewer is on WebRTC (got ${bar.detail})`);
 }
 
 /** Evaluate `expression` with `doc` and `win` bound to the frame's document and window. */
