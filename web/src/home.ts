@@ -199,7 +199,6 @@ function showServing(provider: Provider, isLive: boolean, watching: boolean, wha
     bucket += bytes
     view.update({
       state: 'connected',
-      label: 'sharing',
       detail: viewersText(provider.viewers),
       detailName: 'Viewers',
       bytesPerSecond: rate,

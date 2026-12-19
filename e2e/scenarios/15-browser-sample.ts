@@ -25,7 +25,7 @@ export default {
       return text.includes("1 viewer") && text;
     });
     ctx.log(`provider bar: ${providerBar}`);
-    assert(providerBar.startsWith("sharing"), "the provider bar says sharing");
+    assert(providerBar.startsWith("connected"), "the provider bar says connected");
     await checkBarLayout(provider, "provider", (m) => ctx.log(m));
   },
 } satisfies Scenario;
