@@ -186,6 +186,9 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 
 /* The agent-habilis logo in the footer (components/habilis-logo). */
 .habilis-logo { display: block; flex: none; }
+/* As tall as the 2 lines beside it (2 line heights and the stack's 2px gap,
+   at their font size), and square: it follows their size, Dynamic Type too. */
+.habilis-link .habilis-logo { font-size: var(--size-body); width: calc(2lh + 2px); height: calc(2lh + 2px); }
 /* The logo and its name link to agent-habilis.com: the text keeps its colours, and the name takes the accent on hover. */
 .habilis-link { color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
 .habilis-link:hover .strong { color: var(--accent); }
