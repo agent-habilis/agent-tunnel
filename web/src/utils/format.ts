@@ -11,7 +11,9 @@ export function formatBytes(bytes: number): string {
   let unit = 0
   for (;;) {
     const digits = value >= 10 || (unit === 0 && value >= 1) || value === 0 ? 0 : 1
-    const text = value.toFixed(digits)
+    let text = value.toFixed(digits)
+    // Rounding can make 10 of 9.96: 10 takes no decimal.
+    if (digits === 1 && Number(text) >= 10) text = value.toFixed(0)
     // Rounding can make 3 digits (99.6 → 100): that is the next unit too.
     if (Number(text) < 100 || unit === UNITS.length - 1) return `${text} ${UNITS[unit]}`
     value /= 1000
