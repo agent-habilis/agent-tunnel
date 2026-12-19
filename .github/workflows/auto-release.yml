@@ -1,0 +1,70 @@
+name: auto-release
+
+# A merge with change files in `.changeset/` cuts a release: knope bumps the
+# version, writes CHANGELOG.md, pushes that to main, and tags it. Then
+# release.yml builds the binaries (contributing.md, "Releasing").
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Never cancel: a run stopped between the push to main and the tag leaves a
+# bumped version with no tag and no change files left to start a new run.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      # main has no protection to bypass, so GITHUB_TOKEN pushes the bump.
+      # A push from GITHUB_TOKEN starts no workflow: the bump runs no CI, and
+      # this workflow does not run again on it.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      # knope fails when it has nothing to release, so skip instead of
+      # swallowing every error with `continue-on-error`. `publish` recovers a
+      # run that pushed the bump but failed before the tag: the bump deleted
+      # the change files, so only the missing tag shows that work is left.
+      # It also cuts the first release, of the version already in Cargo.toml.
+      - id: plan
+        run: |
+          tag="v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
+          if compgen -G '.changeset/*.md' > /dev/null; then
+            echo "workflow=release" >> "$GITHUB_OUTPUT"
+          elif [ -z "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+            echo "workflow=publish" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.plan.outputs.workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+      - if: steps.plan.outputs.workflow
+        uses: knope-dev/action@v2.1.2
+        with:
+          version: 0.23.0
+      # The tag comes from GITHUB_TOKEN, so it does not fire release.yml's
+      # `push: tags`: the `build` job below is the only build.
+      - if: steps.plan.outputs.workflow
+        run: knope ${{ steps.plan.outputs.workflow }} --verbose
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - id: version
+        if: steps.plan.outputs.workflow
+        run: echo "tag=v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+    secrets: inherit

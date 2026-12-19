@@ -16,6 +16,7 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
 - `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
 - `tasks/`: the `cargo task` runner: the CI gate and the dev tasks.
 - `fixtures/`: the sample site and the shared case tables.
+- `.changeset/`: the change files of the next release (see Releasing).
 
 ## Run from source
 
@@ -103,3 +104,47 @@ The gate, in order:
 CI runs the gate in `.github/workflows/ci.yml`, and the e2e suite in
 `.github/workflows/e2e.yml`. The e2e tests need Google Chrome and the
 internet.
+
+## Releasing
+
+A release is declared by a change file and cut by merging a PR. `knope`
+(`knope.toml`) does the versioning. Nothing publishes to crates.io.
+
+1. In the feature PR, add a change file with `knope document-change`, or
+   write `.changeset/<summary>.md` by hand:
+   ```md
+   ---
+   default: patch
+   ---
+
+   # Share a single file
+   ```
+   The key is `default`, not the package name: a named package makes knope
+   tag `agent-tunnel/v<version>`, which the `v*` release trigger never sees.
+   Commit messages do not count (`[changes] ignore_conventional_commits`).
+   While the version is `0.x`, knope shifts the levels down one, as Cargo's
+   semver does: `major` gives `0.2.0`, and `minor` and `patch` both give
+   `0.1.1`.
+2. Merge the feature PR. Nothing else needs a human. On each push to `main`
+   with change files, `.github/workflows/auto-release.yml` runs
+   `knope release`: it commits the version bump (the workspace `Cargo.toml`,
+   `Cargo.lock`, `CHANGELOG.md`, change files deleted) as "chore: release
+   <version>", pushes it straight to `main` with `GITHUB_TOKEN` (`main` has
+   no protection to bypass), and creates the GitHub Release and its
+   `v<version>` tag. CI does not gate the bump commit.
+3. `auto-release.yml` then calls `.github/workflows/release.yml` through
+   `workflow_call`: the tag comes from `GITHUB_TOKEN`, which does not fire
+   `release.yml`'s `push: tags`. `release.yml` builds `agent-tunnel` for
+   Linux (x86_64, arm64) and macOS (arm64, x86_64), and uploads each archive
+   and its `.sha256` to the release.
+
+A push to `main` with no change files and no tag for the version in
+`Cargo.toml` runs `knope publish` (the `Release` step only). That cuts the
+first release, and recovers a run that pushed the bump but failed before the
+tag. A push from `GITHUB_TOKEN` starts no workflow, so to retry by hand,
+start `auto-release.yml` with **Run workflow**.
+
+If a second merge lands during a run, the push to `main` fails and the next
+push to `main` releases the change files that are still there.
+
+Pushing a `v*` tag by hand still runs `release.yml` directly, as a fallback.
