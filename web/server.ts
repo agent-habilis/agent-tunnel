@@ -12,8 +12,8 @@
 import path from 'node:path'
 import zlib from 'node:zlib'
 
-import { negotiate, type Coding } from './src/encoding.ts'
-import { frameUrlFor, SHARE_PATH, shellPath, shellRoute, siteRequest } from './src/route.ts'
+import { negotiate, type Coding } from './src/utils/encoding.ts'
+import { frameUrlFor, SHARE_PATH, shellPath, shellRoute, siteRequest } from './src/utils/route.ts'
 
 const PORT = Number(process.env.PORT ?? 3000)
 const WEB = import.meta.dir
@@ -73,13 +73,32 @@ async function wasm(): Promise<{ path: string; asset: Asset }> {
 }
 
 const [shellJs, homeJs, swJs, binary] = await Promise.all([
-  bundle('shell.ts'),
-  bundle('home.ts'),
+  bundle('shell.tsx'),
+  bundle('home.tsx'),
   bundle('sw.ts'),
   wasm(),
 ])
-const page = async (name: string) =>
-  (await Bun.file(path.join(WEB, name)).text()).replace('{{WASM_PATH}}', binary.path)
+/**
+ * The HTML of the components, rendered once at start (ssr.ts): the pages are
+ * painted before a script runs, and the browser renders the same over them.
+ * In a child process run from web/: Bun reads the tsconfig of the directory it
+ * starts in, and web/'s has the JSX and visage-dom of the components.
+ */
+async function rendered(): Promise<Record<string, string>> {
+  const child = Bun.spawn(['bun', path.join('src', 'render-pages.tsx')], { cwd: WEB, stdout: 'pipe', stderr: 'inherit' })
+  const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+  if (code !== 0) {
+    console.error('error: the pages did not render')
+    process.exit(1)
+  }
+  return JSON.parse(out) as Record<string, string>
+}
+const slots = await rendered()
+const page = async (name: string, view = '') =>
+  (await Bun.file(path.join(WEB, name)).text())
+    .replace('{{WASM_PATH}}', binary.path)
+    .replace('{{VIEW}}', view)
+    .replace(/\{\{([A-Z]+)\}\}/g, (slot, name: string) => slots[name] ?? slot)
 const text = (name: string) => Bun.file(path.join(WEB, name)).text()
 // `dot`: a hidden file keeps its folder in the snapshot, as a pick does.
 const sampleFiles = [...new Bun.Glob('**/*').scanSync({ cwd: SAMPLE, dot: true })].sort()
@@ -118,14 +137,18 @@ const JS = { 'content-type': 'text/javascript; charset=utf-8', ...NO_CACHE }
 const CSS = { 'content-type': 'text/css; charset=utf-8', ...NO_CACHE }
 
 const APP: Record<string, Asset> = {
-  '/app/': asset(await page('home.html'), HTML),
+  // The server sets the screen, so the first paint is the right one, with no script.
+  '/app/': asset(await page('home.html', 'landing'), HTML),
   // The sharer dashboard: the same page as home, which shows it at this address.
-  [SHARE_PATH]: asset(await page('home.html'), HTML),
+  [SHARE_PATH]: asset(await page('home.html', 'app'), HTML),
   '/home.js': asset(homeJs, JS),
   '/home.css': asset(await homeCss(), CSS),
   '/visage.css': asset(await text('visage/system.css'), CSS),
   '/bar.css': asset(await text('bar.css'), CSS),
+  '/info-tip.css': asset(await text('info-tip.css'), CSS),
   ...icons,
+  // The brand badge of the site bar, as the tab's icon, on every page.
+  '/favicon.svg': asset(await text('favicon.svg'), SVG),
   '/shell.js': asset(shellJs, JS),
   '/shell.css': asset(await text('shell.css'), CSS),
   // The worker lives at `/sw.js` and controls `/app/`.

@@ -1,14 +1,18 @@
 /* The connection status, on the shell page and on the home page while it shares: a
-   glass circle in the bottom-left corner that opens into a panel (src/bar.ts). */
+   glass circle in the bottom-left corner that opens into a panel (src/components/status). */
 :root {
   /* The status: glass as in visage (system.css, "glass"), on its dark
      palette, with the HIG system tints for the states. */
   --status-green: rgb(48 209 88);
   --status-yellow: rgb(255 214 0);
   --status-red: rgb(255 66 69);
-  --status-glass: color-mix(in srgb, rgb(28 28 30) 64%, transparent);
-  --status-blur: blur(24px) saturate(180%);
-  --status-shadow: 0 8px 32px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.3);
+  /* The glass of home.css (Liquid Glass in the dark): this page has no
+     visage, so its own copy. A grey fill, and a rim of light brighter along
+     the top and the bottom than at the sides (#bar::before). */
+  --status-glass: color-mix(in srgb, rgb(44 44 46) 72%, transparent);
+  --status-blur: blur(12px) saturate(200%);
+  --status-edge: inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04);
+  --status-rim: linear-gradient(to bottom, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.07) 30%, rgb(255 255 255 / 0.06) 70%, rgb(255 255 255 / 0.1));
   /* The site bar is 56px high, its 32px brand badge 12px from its top and
      bottom: the same badge and the same glass around it, on every side. */
   --status-size: 56px;
@@ -17,10 +21,8 @@
   /* The colours of a change of state. */
   --status-tint: 0.45s ease;
   --status-inset: 12px;
-  /* As the site bar of visage: 12px from the edge it floats on (--space-3), on
-     the page margin at the side (--margin: 20px, 16px under 640px). */
+  /* As the site bar of visage: 12px from the edge it floats on (--space-3). */
   --status-edge-gap: 12px;
-  --status-side: 20px;
 }
 
 
@@ -35,26 +37,42 @@
   position: fixed;
   /* Over the site bar of the home page too. */
   z-index: 40;
-  /* On the left edge of the visage page, as its site bar: the page is at most
-     1240px wide and centred, with the side margin inside. */
-  left: calc(max(0px, (100vw - 1240px) / 2) + max(var(--status-side), env(safe-area-inset-left)));
+  /* In the bottom-left corner of the screen, whatever the page's width: the
+     same gap from both edges, past the safe areas. */
+  left: calc(var(--status-edge-gap) + env(safe-area-inset-left));
   bottom: calc(var(--status-edge-gap) + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column-reverse;
   width: var(--status-size);
-  max-width: calc(100vw - 2 * var(--status-side));
+  max-width: calc(100vw - 2 * var(--status-edge-gap));
   min-height: var(--status-size);
   border-radius: calc(var(--status-size) / 2);
   overflow: hidden;
   background: var(--status-glass);
   -webkit-backdrop-filter: var(--status-blur);
   backdrop-filter: var(--status-blur);
-  box-shadow: var(--status-shadow);
+  /* No drop shadow, as every floating layer: the glass and its edge. */
+  box-shadow: var(--status-edge);
   color: rgb(255 255 255);
   font: 15px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   transition:
     width var(--status-motion),
     border-radius var(--status-motion);
+}
+
+/* The rim: a 1px ring of the gradient, masked to the border box less the padding box. */
+#bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--status-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
 }
 
 #bar[data-tone='ok'] { --tone: var(--status-green); }
@@ -74,20 +92,36 @@
   width: 280px;
 }
 
+/* A button, as visage's .btn on its dark palette: a pill on --fill3, as high
+   as the badge and as far from the edge, so the 2 sit concentric in the foot. */
 .status-name {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  /* On the right, as the values above: the panel's padding from the edge. */
   margin-left: auto;
-  padding-right: 18px;
+  margin-right: var(--status-inset);
+  height: calc(var(--status-size) - 2 * var(--status-inset));
+  padding: 0 10px 0 14px;
+  border-radius: 999px;
+  background: rgb(118 118 128 / 0.24);
   color: rgb(255 255 255);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
   opacity: 0;
-  transition: opacity 0.15s ease-out;
+  transition:
+    opacity 0.15s ease-out,
+    background-color 0.15s ease;
+}
+
+.status-name:hover {
+  background: rgb(120 120 128 / 0.36);
+}
+
+.status-name:focus-visible {
+  outline: 2px solid rgb(0 145 255);
+  outline-offset: 2px;
 }
 
 .status-name svg {
@@ -102,7 +136,9 @@
 
 #bar[data-open='true'] .status-name {
   opacity: 1;
-  transition: opacity 0.25s ease-in 0.1s;
+  transition:
+    opacity 0.25s ease-in 0.1s,
+    background-color 0.15s ease;
 }
 
 .status-toggle {
@@ -174,8 +210,8 @@
   to { box-shadow: 0 0 0 10px transparent; }
 }
 
-/* A change of state: the badge pops, as an iOS status does. */
-.status-toggle.status-pop {
+/* A change of state: the badge pops, as an iOS status does (keyed by state, so it remounts). */
+.status-badge.status-pop {
   animation: status-pop 0.45s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -202,7 +238,7 @@
   .status-panel,
   .status-body { transition: none !important; }
   .status-badge::after,
-  .status-toggle.status-pop,
+  .status-badge.status-pop,
   .state.status-fade { animation: none; }
 }
 
@@ -271,11 +307,7 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 639px) {
-  :root { --status-side: 16px; }
-}
-
-@media (prefers-reduced-transparency: reduce) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #bar {
     background: rgb(28 28 30);
     -webkit-backdrop-filter: none;

@@ -74,6 +74,30 @@ fn data_transport_config() -> QuicTransportConfig {
 }
 
 /// A JS error with the step that failed: "dial the provider: timed out".
+/// The transport that carries a connection's traffic now: `webrtc`, `relay`,
+/// `ip`, or `none`. For the viewer's tunnel and each of the provider's viewers.
+pub(crate) fn transport_of(connection: &Connection) -> String {
+    let paths = connection.paths();
+    let Some(selected) = paths.iter().find(Path::is_selected) else {
+        return "none".to_owned();
+    };
+    match selected.remote_addr() {
+        TransportAddr::Custom(custom) if custom.id() == WEBRTC_TRANSPORT_ID => "webrtc".into(),
+        TransportAddr::Custom(custom) => format!("custom({})", custom.id()),
+        TransportAddr::Ip(_) => "ip".into(),
+        TransportAddr::Relay(_) => "relay".into(),
+        other => format!("{other:?}"),
+    }
+}
+
+/// The QUIC round-trip time of a connection on its selected path, in ms.
+pub(crate) fn rtt_ms_of(connection: &Connection) -> Option<f64> {
+    let paths = connection.paths();
+    let selected = paths.iter().find(Path::is_selected)?;
+    let rtt = connection.rtt(selected.id())?;
+    Some(rtt.as_secs_f64() * 1000.0)
+}
+
 pub(crate) fn err(step: &str, error: &impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&format!("{step}: {error}"))
 }
@@ -89,7 +113,8 @@ pub struct Tunnel {
     /// The provider, if the connection runs over a WebRTC session to it.
     webrtc_peer: Option<EndpointId>,
     /// Held to keep them bound: a dropped endpoint closes its connections.
-    _signal: Endpoint,
+    /// The signal endpoint has the tunnel's key, so its id is this viewer's.
+    signal: Endpoint,
     _data: Option<Endpoint>,
     hub: Arc<BrowserHubTransport>,
 }
@@ -161,7 +186,7 @@ impl Tunnel {
         Ok(Self {
             connection,
             webrtc_peer,
-            _signal: signal,
+            signal,
             _data: data,
             hub,
         })
@@ -249,22 +274,20 @@ impl Tunnel {
         session_lost
     }
 
+    /// This viewer's endpoint id, hex: the provider sees the connection come
+    /// from it, and both ends name the viewer after it.
+    #[wasm_bindgen(getter, js_name = "localId")]
+    #[must_use]
+    pub fn local_id(&self) -> String {
+        self.signal.id().to_string()
+    }
+
     /// The transport that carries the traffic now: `webrtc`, `relay`, `ip`,
     /// or `none`.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn transport(&self) -> String {
-        let paths = self.connection.paths();
-        let Some(selected) = paths.iter().find(Path::is_selected) else {
-            return "none".to_owned();
-        };
-        match selected.remote_addr() {
-            TransportAddr::Custom(custom) if custom.id() == WEBRTC_TRANSPORT_ID => "webrtc".into(),
-            TransportAddr::Custom(custom) => format!("custom({})", custom.id()),
-            TransportAddr::Ip(_) => "ip".into(),
-            TransportAddr::Relay(_) => "relay".into(),
-            other => format!("{other:?}"),
-        }
+        transport_of(&self.connection)
     }
 
     /// The QUIC round-trip time on the selected path, in ms. The same
@@ -272,10 +295,7 @@ impl Tunnel {
     #[wasm_bindgen(getter, js_name = "rttMs")]
     #[must_use]
     pub fn rtt_ms(&self) -> Option<f64> {
-        let paths = self.connection.paths();
-        let selected = paths.iter().find(Path::is_selected)?;
-        let rtt = self.connection.rtt(selected.id())?;
-        Some(rtt.as_secs_f64() * 1000.0)
+        rtt_ms_of(&self.connection)
     }
 
     /// Close the connection. Idempotent.

@@ -97,16 +97,16 @@ Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
 ### From a browser tab
 
 1. Open https://agent-tunnel.net/app/.
-2. Click **Try the sample site**, **Share a folder**, or **Share a live
-   folder**.
+2. Click **Share a folder** or **Share a file**.
 3. Open the link in another browser, or on another device.
 
-Keep the provider tab open: it is the server of the folder.
+Keep the provider tab open: it is the server of what it shares.
 
-- **Share a folder** sends a snapshot of the folder at the time of the pick.
-- **Share a live folder** reads each file at request time, so an edit on
-  disk shows at the next reload. It needs the File System Access API
-  (Chrome or Edge).
+- Where the browser has the File System Access API (Chrome or Edge), the
+  share is live: each request reads the file as it is on disk then.
+  Elsewhere it is a snapshot of the files at the time of the pick.
+- A file share opens the file itself. An HTML file's links to other files
+  find nothing.
 
 <br>
 
@@ -158,8 +158,9 @@ flowchart TD
 - **Provider**: answers the requests from the folder, or from the local
   server.
   - Native: `crates/agent-tunnel`, a Rust binary.
-  - Browser: the home page (`web/src/home.ts`), with the wasm `Provider`
-    and the TS rules in `web/src/site.ts`.
+  - Browser: the sharer dashboard (`web/src/pages/share`), started from the
+    home page (`web/src/pages/home`), with the wasm `Provider` and the TS
+    rules in `web/src/utils/site.ts`.
 - **Relay and pkarr**: the habilis-network relay carries the WebRTC
   signalling (the JSEP offer and answer). pkarr finds a provider from its
   endpoint id. If no WebRTC session is possible, the relay carries the QUIC

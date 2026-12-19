@@ -1,6 +1,6 @@
 import { checkAudio, checkGallery, checkListing, checkVideo } from "../lib/sample";
 import type { Scenario } from "../lib/scenario";
-import { shareFromHome } from "../lib/setup";
+import { sampleFolder, shareFromHome } from "../lib/setup";
 import { sampleRenders } from "../lib/viewer";
 
 export default {
@@ -9,7 +9,7 @@ export default {
   timeoutMs: 180_000,
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
-    const link = await shareFromHome(ctx, await providerChrome.page(), "#share-sample");
+    const link = await shareFromHome(ctx, await providerChrome.page(), "#share-folder", sampleFolder());
     const viewer = await viewerChrome.page();
     const log = (m: string) => ctx.log(m);
     // Each check starts from the home, and Chrome plays media only in the front tab.
@@ -25,6 +25,6 @@ export default {
     await home();
     await checkGallery(viewer, (url) => viewerChrome.newPage(url), log);
     await home();
-    await checkListing(viewer, log);
+    await checkListing(viewer, viewerChrome, log);
   },
 } satisfies Scenario;

@@ -33,3 +33,9 @@ pub const SIGNAL_ALPN: &[u8] = b"agent-tunnel/signal/1";
 
 /// The HTTP exchanges, one per bidirectional stream.
 pub const HTTP_ALPN: &[u8] = b"agent-tunnel/http/1";
+
+/// A request header from a viewer: its browser and system, `Safari · iPad`,
+/// for the sharer's dashboard. A service worker cannot read `user-agent`, so
+/// the viewer's page sends this one. The provider of a local server drops
+/// it: it is the tunnel's, not the page's.
+pub const VIEWER_HEADER: &str = "agent-tunnel-viewer";
