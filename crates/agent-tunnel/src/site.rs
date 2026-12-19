@@ -316,16 +316,23 @@ fn fixed(status: u16, mut headers: Headers, text: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+
+    use anyhow::Result;
+    use tempfile::{TempDir, tempdir};
+
     use super::*;
 
-    fn site() -> (tempfile::TempDir, Site) {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("index.html"), "<h1>home</h1>").unwrap();
-        std::fs::create_dir(dir.path().join("docs")).unwrap();
-        std::fs::write(dir.path().join("docs/index.html"), "docs").unwrap();
-        std::fs::write(dir.path().join("a b.css"), "body{}").unwrap();
-        let site = Site::open(dir.path()).unwrap();
-        (dir, site)
+    fn site() -> Result<(TempDir, Site)> {
+        let dir = tempdir()?;
+        fs::write(dir.path().join("index.html"), "<h1>home</h1>")?;
+        fs::create_dir(dir.path().join("docs"))?;
+        fs::write(dir.path().join("docs/index.html"), "docs")?;
+        fs::write(dir.path().join("a b.css"), "body{}")?;
+        let site = Site::open(dir.path())?;
+        Ok((dir, site))
     }
 
     /// The status of a fixed answer (a refusal, a redirect, a listing).
@@ -352,8 +359,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_root_serves_index_html() {
-        let (_dir, site) = site();
+    async fn the_root_serves_index_html() -> Result<()> {
+        let (_dir, site) = site()?;
         let Answer::File {
             head, path, body, ..
         } = site.answer(&get("/")).await
@@ -369,69 +376,75 @@ mod tests {
         );
         assert_eq!(header(&head, "content-length"), Some("13"));
         assert_eq!(header(&head, MODE_HEADER), Some("live"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_percent_encoded_name_is_decoded() {
-        let (_dir, site) = site();
+    async fn a_percent_encoded_name_is_decoded() -> Result<()> {
+        let (_dir, site) = site()?;
         let Answer::File { path, .. } = site.answer(&get("/a%20b.css?v=1")).await else {
             panic!("expected a file");
         };
         assert!(path.ends_with("a b.css"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_directory_without_a_slash_redirects() {
-        let (_dir, site) = site();
+    async fn a_directory_without_a_slash_redirects() -> Result<()> {
+        let (_dir, site) = site()?;
         let Answer::Fixed { head, .. } = site.answer(&get("/docs?x=1")).await else {
             panic!("expected a redirect");
         };
         assert_eq!(head.status, 301);
         assert_eq!(header(&head, "location"), Some("docs/?x=1"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_directory_with_a_slash_serves_its_index() {
-        let (_dir, site) = site();
+    async fn a_directory_with_a_slash_serves_its_index() -> Result<()> {
+        let (_dir, site) = site()?;
         let Answer::File { path, .. } = site.answer(&get("/docs/")).await else {
             panic!("expected a file");
         };
         assert!(path.ends_with("docs/index.html"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_missing_file_is_404() {
-        let (_dir, site) = site();
+    async fn a_missing_file_is_404() -> Result<()> {
+        let (_dir, site) = site()?;
         let Answer::Fixed { head, .. } = site.answer(&get("/nope.js")).await else {
             panic!("expected a 404");
         };
         assert_eq!(head.status, 404);
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_parent_component_is_refused() {
-        let (_dir, site) = site();
+    async fn a_parent_component_is_refused() -> Result<()> {
+        let (_dir, site) = site()?;
         for path in ["/../etc/passwd", "/docs/../../x", "/%2e%2e/x"] {
             assert_eq!(fixed_status(&site, path).await, 400, "{path}");
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_symlink_out_of_the_root_is_404() {
-        let outside = tempfile::tempdir().unwrap();
-        std::fs::write(outside.path().join("secret.txt"), "secret").unwrap();
-        let (dir, site) = site();
-        std::os::unix::fs::symlink(outside.path().join("secret.txt"), dir.path().join("s.txt"))
-            .unwrap();
+    async fn a_symlink_out_of_the_root_is_404() -> Result<()> {
+        let outside = tempdir()?;
+        fs::write(outside.path().join("secret.txt"), "secret")?;
+        let (dir, site) = site()?;
+        symlink(outside.path().join("secret.txt"), dir.path().join("s.txt"))?;
         let Answer::Fixed { head, .. } = site.answer(&get("/s.txt")).await else {
             panic!("expected a 404");
         };
         assert_eq!(head.status, 404);
+        Ok(())
     }
 
     #[tokio::test]
-    async fn head_has_no_body() {
-        let (_dir, site) = site();
+    async fn head_has_no_body() -> Result<()> {
+        let (_dir, site) = site()?;
         let request = RequestHead {
             method: "HEAD".into(),
             ..get("/")
@@ -440,11 +453,12 @@ mod tests {
             panic!("expected a file");
         };
         assert!(!body);
+        Ok(())
     }
 
     #[tokio::test]
-    async fn post_is_405() {
-        let (_dir, site) = site();
+    async fn post_is_405() -> Result<()> {
+        let (_dir, site) = site()?;
         let request = RequestHead {
             method: "POST".into(),
             ..get("/")
@@ -453,6 +467,7 @@ mod tests {
             panic!("expected a 405");
         };
         assert_eq!(head.status, 405);
+        Ok(())
     }
 
     fn ranged(range: &str) -> RequestHead {
@@ -463,11 +478,11 @@ mod tests {
         }
     }
 
-    fn media() -> (tempfile::TempDir, Site) {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("a.mp3"), "0123456789").unwrap();
-        let site = Site::open(dir.path()).unwrap();
-        (dir, site)
+    fn media() -> Result<(TempDir, Site)> {
+        let dir = tempdir()?;
+        fs::write(dir.path().join("a.mp3"), "0123456789")?;
+        let site = Site::open(dir.path())?;
+        Ok((dir, site))
     }
 
     fn head_of(answer: Answer) -> ResponseHead {
@@ -477,15 +492,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_full_file_says_it_accepts_ranges() {
-        let (_dir, site) = media();
+    async fn a_full_file_says_it_accepts_ranges() -> Result<()> {
+        let (_dir, site) = media()?;
         let head = head_of(site.answer(&get("/a.mp3")).await);
         assert_eq!(header(&head, "accept-ranges"), Some("bytes"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_range_is_206_with_its_content_range() {
-        let (_dir, site) = media();
+    async fn a_range_is_206_with_its_content_range() -> Result<()> {
+        let (_dir, site) = media()?;
         for (range, content_range, length) in [
             ("bytes=2-5", "bytes 2-5/10", "4"),
             ("bytes=7-", "bytes 7-9/10", "3"),
@@ -502,21 +518,23 @@ mod tests {
             );
             assert_eq!(header(&head, "content-length"), Some(length), "{range}");
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_range_past_the_end_is_416() {
-        let (_dir, site) = media();
+    async fn a_range_past_the_end_is_416() -> Result<()> {
+        let (_dir, site) = media()?;
         for range in ["bytes=10-", "bytes=-0"] {
             let head = head_of(site.answer(&ranged(range)).await);
             assert_eq!(head.status, 416, "{range}");
             assert_eq!(header(&head, "content-range"), Some("bytes */10"));
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_malformed_or_multiple_range_or_if_range_gives_the_whole_file() {
-        let (_dir, site) = media();
+    async fn a_malformed_or_multiple_range_or_if_range_gives_the_whole_file() -> Result<()> {
+        let (_dir, site) = media()?;
         for range in ["bytes=5-2", "bytes=a-b", "lines=1-2", "bytes=0-1,4-5"] {
             let head = head_of(site.answer(&ranged(range)).await);
             assert_eq!(head.status, 200, "{range}");
@@ -524,29 +542,30 @@ mod tests {
         let mut request = ranged("bytes=0-1");
         request.headers.push(("If-Range".into(), "\"x\"".into()));
         assert_eq!(head_of(site.answer(&request).await).status, 200);
+        Ok(())
     }
 
-    fn files() -> (tempfile::TempDir, Site) {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("files/sub")).unwrap();
-        std::fs::write(dir.path().join("files/a b.txt"), "12345").unwrap();
-        std::fs::write(dir.path().join("files/.hidden"), "x").unwrap();
-        std::fs::create_dir(dir.path().join("empty")).unwrap();
-        let site = Site::open(dir.path()).unwrap();
-        (dir, site)
+    fn files() -> Result<(TempDir, Site)> {
+        let dir = tempdir()?;
+        fs::create_dir_all(dir.path().join("files/sub"))?;
+        fs::write(dir.path().join("files/a b.txt"), "12345")?;
+        fs::write(dir.path().join("files/.hidden"), "x")?;
+        fs::create_dir(dir.path().join("empty"))?;
+        let site = Site::open(dir.path())?;
+        Ok((dir, site))
     }
 
-    fn listing_of(answer: Answer) -> (ResponseHead, String) {
+    fn listing_of(answer: Answer) -> Result<(ResponseHead, String)> {
         let Answer::Fixed { head, body } = answer else {
             panic!("expected a listing");
         };
-        (head, String::from_utf8(body).unwrap())
+        Ok((head, String::from_utf8(body)?))
     }
 
     #[tokio::test]
-    async fn a_folder_with_no_index_lists_its_entries() {
-        let (_dir, site) = files();
-        let (head, html) = listing_of(site.answer(&get("/files/")).await);
+    async fn a_folder_with_no_index_lists_its_entries() -> Result<()> {
+        let (_dir, site) = files()?;
+        let (head, html) = listing_of(site.answer(&get("/files/")).await)?;
         assert_eq!(head.status, 200);
         assert_eq!(
             header(&head, "content-type"),
@@ -560,20 +579,22 @@ mod tests {
         assert!(html.contains("<a href=\"sub/\">sub/</a>"));
         assert!(html.contains("<a href=\"a%20b.txt\">a b.txt</a>"));
         assert!(!html.contains(".hidden"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn the_root_with_no_index_lists_too() {
-        let (_dir, site) = files();
-        let (head, html) = listing_of(site.answer(&get("/")).await);
+    async fn the_root_with_no_index_lists_too() -> Result<()> {
+        let (_dir, site) = files()?;
+        let (head, html) = listing_of(site.answer(&get("/")).await)?;
         assert_eq!(head.status, 200);
         assert!(html.contains("<h1>Index of /</h1>"));
         assert!(!html.contains("Parent Directory"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn head_of_a_listing_has_no_body() {
-        let (_dir, site) = files();
+    async fn head_of_a_listing_has_no_body() -> Result<()> {
+        let (_dir, site) = files()?;
         let mut request = get("/empty/");
         request.method = "HEAD".into();
         let Answer::Fixed { head, body } = site.answer(&request).await else {
@@ -582,22 +603,23 @@ mod tests {
         assert_eq!(head.status, 200);
         assert_eq!(body, b"");
         assert_ne!(header(&head, "content-length"), Some("0"));
+        Ok(())
     }
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn a_listing_leaves_out_a_symlink_out_of_the_root() {
-        let outside = tempfile::tempdir().unwrap();
-        std::fs::write(outside.path().join("secret.txt"), "secret").unwrap();
-        let (dir, site) = files();
-        std::os::unix::fs::symlink(
+    async fn a_listing_leaves_out_a_symlink_out_of_the_root() -> Result<()> {
+        let outside = tempdir()?;
+        fs::write(outside.path().join("secret.txt"), "secret")?;
+        let (dir, site) = files()?;
+        symlink(
             outside.path().join("secret.txt"),
             dir.path().join("files/link.txt"),
-        )
-        .unwrap();
-        let (head, html) = listing_of(site.answer(&get("/files/")).await);
+        )?;
+        let (head, html) = listing_of(site.answer(&get("/files/")).await)?;
         assert_eq!(head.status, 200);
         assert!(html.contains("a b.txt"));
         assert!(!html.contains("link.txt"));
+        Ok(())
     }
 }

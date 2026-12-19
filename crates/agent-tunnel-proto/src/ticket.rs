@@ -106,6 +106,7 @@ impl Ticket {
 
 #[cfg(test)]
 mod tests {
+    use anyhow::{Context as _, Result};
     use habilis_network_iroh_webrtc_transport::iroh_base::SecretKey;
 
     use super::*;
@@ -115,46 +116,50 @@ mod tests {
     }
 
     #[test]
-    fn a_ticket_with_a_relay_round_trips() {
+    fn a_ticket_with_a_relay_round_trips() -> Result<()> {
         let ticket = Ticket {
             id: id(),
-            relay: Some("https://relay.example.com./".parse().unwrap()),
+            relay: Some("https://relay.example.com./".parse()?),
         };
-        assert_eq!(Ticket::decode(&ticket.encode()).unwrap(), ticket);
+        assert_eq!(Ticket::decode(&ticket.encode())?, ticket);
+        Ok(())
     }
 
     #[test]
-    fn a_ticket_without_a_relay_round_trips() {
+    fn a_ticket_without_a_relay_round_trips() -> Result<()> {
         let ticket = Ticket {
             id: id(),
             relay: None,
         };
-        assert_eq!(Ticket::decode(&ticket.encode()).unwrap(), ticket);
+        assert_eq!(Ticket::decode(&ticket.encode())?, ticket);
+        Ok(())
     }
 
     #[test]
-    fn a_ticket_is_one_url_path_segment() {
+    fn a_ticket_is_one_url_path_segment() -> Result<()> {
         let encoded = Ticket {
             id: id(),
-            relay: Some("https://relay.example.com./".parse().unwrap()),
+            relay: Some("https://relay.example.com./".parse()?),
         }
         .encode();
         assert!(encoded.chars().all(|char| char.is_ascii_alphanumeric()));
+        Ok(())
     }
 
     #[test]
-    fn a_changed_character_fails_the_checksum() {
+    fn a_changed_character_fails_the_checksum() -> Result<()> {
         let mut encoded = Ticket {
             id: id(),
             relay: None,
         }
         .encode();
-        let last = encoded.pop().unwrap();
+        let last = encoded.pop().context("a ticket is never empty")?;
         encoded.push(if last == '2' { '3' } else { '2' });
         assert!(matches!(
             Ticket::decode(&encoded),
             Err(ProtoError::Ticket("is not valid Base58Check"))
         ));
+        Ok(())
     }
 
     #[test]

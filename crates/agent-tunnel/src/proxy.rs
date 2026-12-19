@@ -326,30 +326,34 @@ fn header<'a>(headers: &'a Headers, name: &str) -> Option<&'a str> {
 
 #[cfg(test)]
 mod tests {
+    use anyhow::Result;
+
     use super::*;
 
-    fn target(text: &str) -> Result<Target, String> {
-        text.parse()
+    fn target(text: &str) -> Result<Target> {
+        text.parse().map_err(anyhow::Error::msg)
     }
 
     #[test]
-    fn a_port_alone_means_localhost() {
+    fn a_port_alone_means_localhost() -> Result<()> {
         assert_eq!(
-            target("3000"),
-            Ok(Target {
+            target("3000")?,
+            Target {
                 host: "localhost".into(),
                 port: 3000
-            })
+            }
         );
+        Ok(())
     }
 
     #[test]
-    fn a_host_and_a_port_as_in_docker() {
-        assert_eq!(target("0.0.0.0:8080").unwrap().host, "0.0.0.0");
-        assert_eq!(target("box.lan:80").unwrap().host, "box.lan");
-        let v6 = target("[::1]:3000").unwrap();
+    fn a_host_and_a_port_as_in_docker() -> Result<()> {
+        assert_eq!(target("0.0.0.0:8080")?.host, "0.0.0.0");
+        assert_eq!(target("box.lan:80")?.host, "box.lan");
+        let v6 = target("[::1]:3000")?;
         assert_eq!((v6.host.as_str(), v6.port), ("::1", 3000));
         assert_eq!(v6.to_string(), "[::1]:3000");
+        Ok(())
     }
 
     #[test]
@@ -360,8 +364,8 @@ mod tests {
     }
 
     #[test]
-    fn the_viewer_header_is_the_tunnel_s_not_the_server_s() {
-        let upstream = Upstream::new(target("3000").unwrap());
+    fn the_viewer_header_is_the_tunnel_s_not_the_server_s() -> Result<()> {
+        let upstream = Upstream::new(target("3000")?);
         let headers: Headers = vec![
             ("accept".into(), "text/html".into()),
             (
@@ -375,11 +379,12 @@ mod tests {
             .map(|(name, _)| name.to_string())
             .collect();
         assert_eq!(names, ["accept"]);
+        Ok(())
     }
 
     #[test]
-    fn a_redirect_to_the_server_itself_becomes_a_path() {
-        let upstream = Upstream::new(target("3000").unwrap());
+    fn a_redirect_to_the_server_itself_becomes_a_path() -> Result<()> {
+        let upstream = Upstream::new(target("3000")?);
         for location in [
             "http://localhost:3000/login?next=/",
             "http://127.0.0.1:3000/login?next=/",
@@ -388,11 +393,12 @@ mod tests {
             assert_eq!(upstream.local_location(location), "/login?next=/");
         }
         assert_eq!(upstream.local_location("http://localhost:3000"), "/");
+        Ok(())
     }
 
     #[test]
-    fn any_other_redirect_stays() {
-        let upstream = Upstream::new(target("3000").unwrap());
+    fn any_other_redirect_stays() -> Result<()> {
+        let upstream = Upstream::new(target("3000")?);
         for location in [
             "/login",
             "login",
@@ -402,11 +408,12 @@ mod tests {
         ] {
             assert_eq!(upstream.local_location(location), location);
         }
+        Ok(())
     }
 
     #[test]
-    fn the_viewer_headers_go_out_as_from_the_server_origin() {
-        let upstream = Upstream::new(target("3000").unwrap());
+    fn the_viewer_headers_go_out_as_from_the_server_origin() -> Result<()> {
+        let upstream = Upstream::new(target("3000")?);
         let headers = upstream.request_headers(&vec![
             ("Host".into(), "agent-tunnel.net".into()),
             ("Origin".into(), "https://agent-tunnel.net".into()),
@@ -417,13 +424,14 @@ mod tests {
             ("Connection".into(), "keep-alive".into()),
             ("Accept".into(), "text/html".into()),
         ]);
-        let names: Vec<(&str, &str)> = headers
+        let names: Result<Vec<(&str, &str)>> = headers
             .iter()
-            .map(|(name, value)| (name.as_str(), value.to_str().unwrap()))
+            .map(|(name, value)| Ok((name.as_str(), value.to_str()?)))
             .collect();
         assert_eq!(
-            names,
+            names?,
             [("origin", "http://localhost:3000"), ("accept", "text/html")]
         );
+        Ok(())
     }
 }

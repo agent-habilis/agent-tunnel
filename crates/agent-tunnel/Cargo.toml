@@ -36,4 +36,5 @@ tokio-util = { version = "0.7", features = ["io"] }
 [dev-dependencies]
 brotli-decompressor = "5"
 flate2 = "1"
+serde.workspace = true
 tempfile = "3"

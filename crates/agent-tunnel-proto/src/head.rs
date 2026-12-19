@@ -95,15 +95,17 @@ pub fn decode_head<T: DeserializeOwned>(json: &[u8]) -> Result<T, ProtoError> {
 
 #[cfg(test)]
 mod tests {
+    use anyhow::Result;
+
     use super::*;
 
-    fn split(framed: &[u8]) -> ([u8; HEAD_PREFIX_LEN], &[u8]) {
+    fn split(framed: &[u8]) -> Result<([u8; HEAD_PREFIX_LEN], &[u8])> {
         let (prefix, json) = framed.split_at(HEAD_PREFIX_LEN);
-        (prefix.try_into().unwrap(), json)
+        Ok((prefix.try_into()?, json))
     }
 
     #[test]
-    fn request_head_round_trips() {
+    fn request_head_round_trips() -> Result<()> {
         let head = RequestHead {
             method: "GET".into(),
             path: "/css/site.css?v=2".into(),
@@ -112,30 +114,33 @@ mod tests {
                 ("accept".into(), "*/*".into()),
             ],
         };
-        let framed = encode_head(&head).unwrap();
-        let (prefix, json) = split(&framed);
-        assert_eq!(head_len(prefix).unwrap(), json.len());
-        assert_eq!(decode_head::<RequestHead>(json).unwrap(), head);
+        let framed = encode_head(&head)?;
+        let (prefix, json) = split(&framed)?;
+        assert_eq!(head_len(prefix)?, json.len());
+        assert_eq!(decode_head::<RequestHead>(json)?, head);
+        Ok(())
     }
 
     #[test]
-    fn response_head_round_trips() {
+    fn response_head_round_trips() -> Result<()> {
         let head = ResponseHead {
             status: 404,
             headers: vec![("content-type".into(), "text/plain".into())],
         };
-        let framed = encode_head(&head).unwrap();
-        let (_, json) = split(&framed);
-        assert_eq!(decode_head::<ResponseHead>(json).unwrap(), head);
+        let framed = encode_head(&head)?;
+        let (_, json) = split(&framed)?;
+        assert_eq!(decode_head::<ResponseHead>(json)?, head);
+        Ok(())
     }
 
     #[test]
-    fn a_prefix_over_the_limit_is_refused() {
-        let prefix = u32::try_from(MAX_HEAD_LEN + 1).unwrap().to_le_bytes();
+    fn a_prefix_over_the_limit_is_refused() -> Result<()> {
+        let prefix = u32::try_from(MAX_HEAD_LEN + 1)?.to_le_bytes();
         assert!(matches!(
             head_len(prefix),
             Err(ProtoError::HeadTooLong { len, .. }) if len == MAX_HEAD_LEN + 1
         ));
+        Ok(())
     }
 
     #[test]

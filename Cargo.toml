@@ -89,3 +89,6 @@ string_add = "warn"
 # A doc comment's first paragraph is its summary: short.
 too_long_first_doc_paragraph = "warn"
 doc_include_without_cfg = "warn"
+# A failure is handled or carried with `?`, tests included: an `unwrap()`
+# panics with no word on what was expected.
+unwrap_used = "warn"

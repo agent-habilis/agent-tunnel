@@ -61,6 +61,7 @@ dependencies = [
  "hyper-util",
  "notify-debouncer-mini",
  "percent-encoding",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
@@ -73,6 +74,7 @@ dependencies = [
 name = "agent-tunnel-proto"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "bs58",
  "habilis-network-iroh-webrtc-transport",
  "serde",

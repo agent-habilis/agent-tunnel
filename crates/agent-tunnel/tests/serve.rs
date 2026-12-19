@@ -5,6 +5,8 @@
     reason = "each step reads a fresh `(head, body)` response"
 )]
 
+use std::fs;
+use std::io::Read as _;
 use std::path::Path;
 
 use agent_tunnel::origin::Origin;
@@ -14,6 +16,8 @@ use agent_tunnel::signal;
 use agent_tunnel::site::Site;
 use agent_tunnel_proto::{HTTP_ALPN, RequestHead, ResponseHead, encode_head, read_head};
 use anyhow::Result;
+use brotli_decompressor::Decompressor;
+use flate2::read::GzDecoder;
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{Connection, presets};
 use habilis_network_iroh_webrtc_transport::iroh::{
     Endpoint, EndpointAddr, RelayMode, SecretKey, TransportAddr,
@@ -21,14 +25,15 @@ use habilis_network_iroh_webrtc_transport::iroh::{
 use habilis_network_iroh_webrtc_transport::{
     IceConfig, WebRtcHandle, WebRtcTransport, custom_addr,
 };
+use tempfile::{TempDir, tempdir};
 
-fn fixture() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("index.html"), "<h1>home</h1>").unwrap();
+fn fixture() -> Result<TempDir> {
+    let dir = tempdir()?;
+    fs::write(dir.path().join("index.html"), "<h1>home</h1>")?;
     // Larger than 1 read chunk and 1 QUIC flow-control window step.
     let big: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
-    std::fs::write(dir.path().join("big.bin"), big).unwrap();
-    dir
+    fs::write(dir.path().join("big.bin"), big)?;
+    Ok(dir)
 }
 
 async fn provider(root: &Path) -> Result<Provider> {
@@ -74,7 +79,7 @@ async fn request(
 
 #[tokio::test]
 async fn a_native_client_gets_files_over_quic() -> Result<()> {
-    let dir = fixture();
+    let dir = fixture()?;
     let provider = provider(dir.path()).await?;
 
     let client = Endpoint::builder(presets::Minimal)
@@ -91,7 +96,7 @@ async fn a_native_client_gets_files_over_quic() -> Result<()> {
 
     let (head, body) = get(&connection, "/big.bin").await?;
     assert_eq!(head.status, 200);
-    assert_eq!(body, std::fs::read(dir.path().join("big.bin"))?);
+    assert_eq!(body, fs::read(dir.path().join("big.bin"))?);
 
     let (head, _) = get(&connection, "/missing.css").await?;
     assert_eq!(head.status, 404);
@@ -102,7 +107,7 @@ async fn a_native_client_gets_files_over_quic() -> Result<()> {
     assert_eq!(head.status, 206);
     assert_eq!(
         body,
-        std::fs::read(dir.path().join("big.bin"))?[100_000..200_010]
+        fs::read(dir.path().join("big.bin"))?[100_000..200_010]
     );
 
     let (head, _) = get(&connection, "/../secret").await?;
@@ -123,37 +128,32 @@ fn accept(value: &str) -> Vec<(String, String)> {
     vec![("accept-encoding".into(), value.into())]
 }
 
-fn decode(coding: Option<&str>, body: &[u8]) -> Vec<u8> {
-    use std::io::Read as _;
+fn decode(coding: Option<&str>, body: &[u8]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     match coding {
         Some("gzip") => {
-            flate2::read::GzDecoder::new(body)
-                .read_to_end(&mut out)
-                .unwrap();
+            GzDecoder::new(body).read_to_end(&mut out)?;
         }
         Some("br") => {
-            brotli_decompressor::Decompressor::new(body, 4096)
-                .read_to_end(&mut out)
-                .unwrap();
+            Decompressor::new(body, 4096).read_to_end(&mut out)?;
         }
         None => out.extend_from_slice(body),
         Some(other) => panic!("no decoder for {other}"),
     }
-    out
+    Ok(out)
 }
 
 #[tokio::test]
 async fn text_goes_out_compressed_as_the_client_accepts() -> Result<()> {
-    let dir = fixture();
+    let dir = fixture()?;
     let script = (0..20_000)
         .map(|i| format!("let v{i} = {i};\n"))
         .collect::<Vec<_>>()
         .concat();
-    std::fs::write(dir.path().join("app.js"), &script)?;
-    std::fs::create_dir(dir.path().join("docs"))?;
+    fs::write(dir.path().join("app.js"), &script)?;
+    fs::create_dir(dir.path().join("docs"))?;
     for i in 0..40 {
-        std::fs::write(dir.path().join("docs").join(format!("note-{i}.txt")), "x")?;
+        fs::write(dir.path().join("docs").join(format!("note-{i}.txt")), "x")?;
     }
     let provider = provider(dir.path()).await?;
     let client = Endpoint::builder(presets::Minimal)
@@ -173,13 +173,13 @@ async fn text_goes_out_compressed_as_the_client_accepts() -> Result<()> {
             assert_eq!(header(&head, "content-length"), None);
             assert!(body.len() * 4 < script.len(), "{} B", body.len());
         }
-        assert_eq!(decode(coding, &body), script.as_bytes(), "{accepted}");
+        assert_eq!(decode(coding, &body)?, script.as_bytes(), "{accepted}");
     }
 
     // The listing is built in memory: the other body path.
     let (head, body) = get_with(&connection, "/docs/", accept("gzip")).await?;
     assert_eq!(header(&head, "content-encoding"), Some("gzip"));
-    let html = String::from_utf8(decode(Some("gzip"), &body))?;
+    let html = String::from_utf8(decode(Some("gzip"), &body)?)?;
     assert!(html.contains("note-39.txt"));
 
     // A range, a HEAD, and a type that is compressed already stay identity.
@@ -210,7 +210,7 @@ async fn text_goes_out_compressed_as_the_client_accepts() -> Result<()> {
 
 #[tokio::test]
 async fn a_client_on_webrtc_gets_files_in_parallel() -> Result<()> {
-    let dir = fixture();
+    let dir = fixture()?;
     let provider = provider(dir.path()).await?;
 
     // The browser's 2-endpoint setup: 1 key; a signal endpoint that reaches
@@ -263,7 +263,7 @@ async fn a_client_finds_the_provider_by_id_alone() -> Result<()> {
     use agent_tunnel_proto::relay_ladder;
     use habilis_network_iroh_webrtc_transport::iroh::address_lookup::PkarrResolver;
 
-    let dir = fixture();
+    let dir = fixture()?;
     let provider = Provider::spawn(ProviderOpts {
         origin: Origin::Folder(Site::open(dir.path())?),
         changes: None,

@@ -49,23 +49,30 @@ async fn local_server() -> Result<u16> {
             let Ok((stream, _)) = listener.accept().await else {
                 return;
             };
-            tokio::spawn(answer(stream, port));
+            tokio::spawn(serve(stream, port));
         }
     });
     Ok(port)
 }
 
+/// Answer 1 connection, and report a failure: a spawned task has no caller.
+async fn serve(stream: TcpStream, port: u16) {
+    if let Err(error) = answer(stream, port).await {
+        eprintln!("the local server failed: {error:#}");
+    }
+}
+
 /// Read 1 request: its line, its headers and a body of `content-length` bytes.
-async fn read_request(stream: &mut BufReader<TcpStream>) -> Seen {
+async fn read_request(stream: &mut BufReader<TcpStream>) -> Result<Seen> {
     let mut seen = Seen::default();
     let mut line = String::new();
-    stream.read_line(&mut line).await.unwrap();
+    stream.read_line(&mut line).await?;
     let mut parts = line.split_whitespace();
     seen.method = parts.next().unwrap_or_default().to_owned();
     seen.path = parts.next().unwrap_or_default().to_owned();
     loop {
         line.clear();
-        stream.read_line(&mut line).await.unwrap();
+        stream.read_line(&mut line).await?;
         let Some((name, value)) = line.trim_end().split_once(':') else {
             break;
         };
@@ -73,16 +80,16 @@ async fn read_request(stream: &mut BufReader<TcpStream>) -> Seen {
             .push((name.to_owned(), value.trim().to_owned()));
     }
     if let Some(length) = seen.header("content-length") {
-        seen.body = vec![0; length.parse().unwrap()];
-        stream.read_exact(&mut seen.body).await.unwrap();
+        seen.body = vec![0; length.parse()?];
+        stream.read_exact(&mut seen.body).await?;
     }
-    seen
+    Ok(seen)
 }
 
 /// Answer 1 connection of [`local_server`], which listens on `port`.
-async fn answer(stream: TcpStream, port: u16) {
+async fn answer(stream: TcpStream, port: u16) -> Result<()> {
     let mut stream = BufReader::new(stream);
-    let seen = read_request(&mut stream).await;
+    let seen = read_request(&mut stream).await?;
     let (status, extra, body) = match seen.path.as_str() {
         "/echo" => (
             "200 OK",
@@ -108,11 +115,8 @@ async fn answer(stream: TcpStream, port: u16) {
         "HTTP/1.1 {status}\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n{extra}\r\n{body}",
         body.len()
     );
-    stream
-        .get_mut()
-        .write_all(response.as_bytes())
-        .await
-        .unwrap();
+    stream.get_mut().write_all(response.as_bytes()).await?;
+    Ok(())
 }
 
 async fn provider(target: &str) -> Result<Provider> {

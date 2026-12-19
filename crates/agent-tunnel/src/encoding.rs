@@ -149,53 +149,79 @@ fn compressible(content_type: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
+    use anyhow::Result;
+    use serde::Deserialize;
 
     use super::*;
 
     const TABLE: &str = include_str!("../../../fixtures/encoding-cases.json");
 
-    fn coding(value: &Value) -> Option<Coding> {
-        match value.as_str()? {
-            "br" => Some(Coding::Br),
-            "gzip" => Some(Coding::Gzip),
-            other => panic!("no coding {other}"),
+    /// The shared cases of `fixtures/encoding-cases.json`, which the browser
+    /// provider runs too.
+    #[derive(Deserialize)]
+    struct Table {
+        negotiate: Vec<Negotiate>,
+        eligible: Vec<Eligible>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct Negotiate {
+        accept: Option<String>,
+        offer: Vec<Name>,
+        expect: Option<Name>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct Eligible {
+        method: String,
+        status: u16,
+        #[serde(rename = "type")]
+        content_type: String,
+        length: Option<u64>,
+        expect: bool,
+    }
+
+    /// A coding by its name in the table.
+    #[derive(Debug, Clone, Copy, Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    enum Name {
+        Br,
+        Gzip,
+    }
+
+    impl From<Name> for Coding {
+        fn from(name: Name) -> Self {
+            match name {
+                Name::Br => Self::Br,
+                Name::Gzip => Self::Gzip,
+            }
         }
     }
 
     #[test]
-    fn negotiate_a_content_coding() {
-        let table: Value = serde_json::from_str(TABLE).unwrap();
-        for case in table["negotiate"].as_array().unwrap() {
-            let offer: Vec<Coding> = case["offer"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|value| coding(value).unwrap())
-                .collect();
+    fn negotiate_a_content_coding() -> Result<()> {
+        let table: Table = serde_json::from_str(TABLE)?;
+        for case in table.negotiate {
+            let offer: Vec<Coding> = case.offer.iter().copied().map(Coding::from).collect();
             assert_eq!(
-                negotiate(case["accept"].as_str(), &offer),
-                coding(&case["expect"]),
-                "{case}"
+                negotiate(case.accept.as_deref(), &offer),
+                case.expect.map(Coding::from),
+                "{case:?}"
             );
         }
+        Ok(())
     }
 
     #[test]
-    fn only_a_large_200_of_a_compressible_type_is_eligible() {
-        let table: Value = serde_json::from_str(TABLE).unwrap();
-        for case in table["eligible"].as_array().unwrap() {
-            let status = u16::try_from(case["status"].as_u64().unwrap()).unwrap();
+    fn only_a_large_200_of_a_compressible_type_is_eligible() -> Result<()> {
+        let table: Table = serde_json::from_str(TABLE)?;
+        for case in table.eligible {
             assert_eq!(
-                eligible(
-                    case["method"].as_str().unwrap(),
-                    status,
-                    case["type"].as_str().unwrap(),
-                    case["length"].as_u64(),
-                ),
-                case["expect"].as_bool().unwrap(),
-                "{case}"
+                eligible(&case.method, case.status, &case.content_type, case.length),
+                case.expect,
+                "{case:?}"
             );
         }
+        Ok(())
     }
 }

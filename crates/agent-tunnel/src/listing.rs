@@ -137,54 +137,69 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
+    use anyhow::Result;
+    use serde::Deserialize;
 
     use super::*;
 
     const TABLE: &str = include_str!("../../../fixtures/listing-cases.json");
 
-    fn entry(value: &Value) -> ListEntry {
-        ListEntry {
-            name: value["name"].as_str().unwrap().into(),
-            dir: value["dir"].as_bool().unwrap(),
-            size: value["size"].as_u64().unwrap(),
-            modified: value["modified"].as_i64(),
+    /// The shared cases of `fixtures/listing-cases.json`, which the browser
+    /// provider runs too.
+    #[derive(Deserialize)]
+    struct Table {
+        cases: Vec<Case>,
+        sizes: Vec<(u64, String)>,
+    }
+
+    #[derive(Deserialize)]
+    struct Case {
+        name: String,
+        path: String,
+        entries: Vec<Entry>,
+        html: Vec<String>,
+    }
+
+    #[derive(Deserialize)]
+    struct Entry {
+        name: String,
+        dir: bool,
+        size: u64,
+        modified: Option<i64>,
+    }
+
+    impl From<Entry> for ListEntry {
+        fn from(entry: Entry) -> Self {
+            Self {
+                name: entry.name,
+                dir: entry.dir,
+                size: entry.size,
+                modified: entry.modified,
+            }
         }
     }
 
     #[test]
-    fn the_shared_listing_cases_render() {
-        let table: Value = serde_json::from_str(TABLE).unwrap();
-        for case in table["cases"].as_array().unwrap() {
-            let entries: Vec<ListEntry> = case["entries"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(entry)
-                .collect();
-            let html: Vec<&str> = case["html"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|line| line.as_str().unwrap())
-                .collect();
+    fn the_shared_listing_cases_render() -> Result<()> {
+        let table: Table = serde_json::from_str(TABLE)?;
+        for case in table.cases {
+            let entries: Vec<ListEntry> = case.entries.into_iter().map(ListEntry::from).collect();
             assert_eq!(
-                render_listing(case["path"].as_str().unwrap(), &entries),
-                html.join("\n"),
+                render_listing(&case.path, &entries),
+                case.html.join("\n"),
                 "{}",
-                case["name"]
+                case.name
             );
         }
+        Ok(())
     }
 
     #[test]
-    fn the_shared_sizes_format() {
-        let table: Value = serde_json::from_str(TABLE).unwrap();
-        for size in table["sizes"].as_array().unwrap() {
-            assert_eq!(
-                format_size(size[0].as_u64().unwrap()),
-                size[1].as_str().unwrap()
-            );
+    fn the_shared_sizes_format() -> Result<()> {
+        let table: Table = serde_json::from_str(TABLE)?;
+        for (size, text) in table.sizes {
+            assert_eq!(format_size(size), text);
         }
+        Ok(())
     }
 }
