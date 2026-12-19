@@ -48,9 +48,6 @@ export function labelOf(model: Pick<BarModel, 'state' | 'trying' | 'label'>): st
 const TUNNEL_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <rect width="16" height="16" x="4" y="3" rx="2" /><path d="M4 11h16" /><path d="M12 3v8" /><path d="m8 19-2 3" /><path d="m18 22-2-3" /><path d="M8 15h.01" /><path d="M16 15h.01" /></svg>`
 
-/** The homepage of the project, wherever the web app runs. */
-const HOMEPAGE = 'https://agent-tunnel.net/'
-
 /** Lucide's arrow-up-right (ISC): the link leaves the page. */
 const ARROW_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10" /><path d="M7 17 17 7" /></svg>`
 
@@ -58,7 +55,7 @@ export function mountBar(root: HTMLElement): BarView {
   root.innerHTML = `
     <div class="status-foot">
       <button class="status-toggle" type="button" aria-expanded="false" aria-controls="status-panel"><span class="status-badge">${TUNNEL_ICON}</span></button>
-      <a class="status-name" href="${HOMEPAGE}" target="_blank" rel="noopener">agent-tunnel${ARROW_ICON}</a>
+      <a class="status-name" href="/app/" target="_blank" rel="noopener">agent-tunnel${ARROW_ICON}</a>
     </div>
     <div class="status-panel" id="status-panel">
       <div class="status-clip"><div class="status-body">
@@ -80,7 +77,7 @@ export function mountBar(root: HTMLElement): BarView {
   const ping = pick('.ping')
 
   const panel = pick('.status-panel')
-  // The name of the project, next to the badge when open: a link to its homepage.
+  // The name of the project, next to the badge when open: a link to the web app's home.
   const name = pick('.status-name')
   const setOpen = (open: boolean) => {
     root.dataset.open = String(open)
