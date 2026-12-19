@@ -5,9 +5,9 @@
  * connects and while bytes move. A click opens it into a glass panel with the
  * details: Status, Path (or Viewers), Ping, Rate. Styles in bar.css.
  */
-import { component, flushSync, render, signal, svg, type ReadonlySignal } from 'visage-dom'
+import { component, signal, svg, type ReadonlySignal } from 'visage-dom'
 
-import { labelOf, toneOf, type BarModel, type BarView } from '../../utils/bar.ts'
+import { labelOf, toneOf, type BarModel } from '../../utils/bar.ts'
 import { formatRate } from '../../utils/format.ts'
 
 /** SVG is built with visage's `svg` tags: JSX covers HTML elements only. */
@@ -29,6 +29,12 @@ const arrowIcon = () => svg.svg({ attrs: ICON }, path('M7 7h10v10'), path('M7 17
 export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(function* (props, ctx) {
   const open = signal(false)
   let root: HTMLElement | null = null
+  // A change of state plays once: the badge pops, the state row fades in.
+  // Both are keyed by the state, so a change mounts them anew and their CSS
+  // animation runs; the first render has no animation class, so it plays none.
+  let changes = 0
+  let shownTone: string | undefined
+  let shownLabel: string | undefined
   // A click anywhere else, or Escape, folds it back.
   document.addEventListener(
     'click',
@@ -45,6 +51,11 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
     const label = labelOf(model)
     const tone = toneOf(model)
     const isOpen = open.value
+    const pop = shownTone !== undefined && tone !== shownTone
+    const fade = shownLabel !== undefined && label !== shownLabel
+    if (pop || fade) changes++
+    shownTone = tone
+    shownLabel = label
     return (
       <div
         id="bar"
@@ -64,7 +75,9 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
             attrs={{ 'aria-expanded': String(isOpen), 'aria-controls': 'status-panel', 'aria-label': `Connection: ${label}. Show the details` }}
             onclick={() => (open.value = !open.peek())}
           >
-            <span class="status-badge">{tunnelIcon()}</span>
+            <span class={`status-badge${changes > 0 ? ' status-pop' : ''}`} key={`badge-${tone}`}>
+              {tunnelIcon()}
+            </span>
           </button>
           {/* The name of the project, next to the badge when open: a link to the home of the server that serves it. */}
           <a class="status-name" href="/app/" target="_blank" rel="noopener" inert={!isOpen}>
@@ -76,7 +89,7 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
           <div class="status-clip">
             <div class="status-body">
               <dl>
-                <div class="state">
+                <div class={`state${changes > 0 ? ' status-fade' : ''}`} key={`state-${label}`}>
                   <dt>Status</dt>
                   <dd class="state-text">{label}</dd>
                 </div>
@@ -102,36 +115,3 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
     )
   }
 })
-
-/**
- * Mount the status in `container`, and update it by hand: the shell and the
- * home page sample their counters on their own clock. A change of state plays
- * once: the badge pops, the state row fades in.
- */
-export function mountStatus(container: HTMLElement): BarView {
-  const model = signal<BarModel | null>(null)
-  render(<Status model={model} />, container)
-  let shownTone: string | undefined
-  let shownLabel: string | undefined
-  const replay = (selector: string, name: string) => {
-    const element = container.querySelector<HTMLElement>(selector)
-    if (!element) return
-    // A class removed and added again on the next frame restarts its animation.
-    element.classList.remove(name)
-    void element.offsetWidth
-    element.classList.add(name)
-  }
-  return {
-    update(next) {
-      // A copy: the shell mutates 1 model and passes it again, and the same object is no change to a signal.
-      model.value = { ...next }
-      flushSync()
-      const tone = toneOf(next)
-      const label = labelOf(next)
-      if (shownTone !== undefined && tone !== shownTone) replay('.status-toggle', 'status-pop')
-      if (shownLabel !== undefined && label !== shownLabel) replay('.state', 'status-fade')
-      shownTone = tone
-      shownLabel = label
-    },
-  }
-}

@@ -73,7 +73,7 @@ async function wasm(): Promise<{ path: string; asset: Asset }> {
 }
 
 const [shellJs, homeJs, swJs, binary] = await Promise.all([
-  bundle('shell.ts'),
+  bundle('shell.tsx'),
   bundle('home.tsx'),
   bundle('sw.ts'),
   wasm(),

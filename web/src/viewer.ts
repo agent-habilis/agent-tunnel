@@ -1,19 +1,46 @@
 /**
- * The shell page at `/app/<hash>/<path>`. It holds the tunnel, draws the status bar,
- * and shows the shared site in an iframe. The service worker sends each fetch
- * of the iframe here, because a worker has no WebRTC.
+ * The viewer: the tunnel to a provider, and the status it shows. It answers
+ * the requests of the site's frame over the tunnel (the service worker sends
+ * them here, because a worker has no WebRTC), reloads the frame on a change,
+ * keeps the address bar on the frame's page, and never gives up on the
+ * provider: a lost tunnel is tried again, forever.
  */
 import { Tunnel, type TunnelEvents } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
+import { signal } from 'visage-dom'
 
-import { mountStatus } from './components/status/index.tsx'
 import { pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './utils/messages.ts'
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect.ts'
 import { reloadPlan, swapStylesheets } from './utils/reload.ts'
-import { newFrameId, shellLinkFor, shellRoute, sitePath, type ShellRoute } from './utils/route.ts'
+import { newFrameId, shellLinkFor, shellRoute, sitePath } from './utils/route.ts'
 import { loadWasm } from './utils/wasm.ts'
 
-const route = shellRoute(location.pathname)
+/** What the floating status shows. */
+export const status = signal<BarModel>({
+  state: 'connecting',
+  detail: pathText(null),
+  ping: pingText(null),
+  bytesPerSecond: 0,
+})
+
+function setStatus(patch: Partial<BarModel>): void {
+  status.value = { ...status.peek(), ...patch }
+}
+
+export const route = shellRoute(location.pathname)
+
+/**
+ * 1 frame id per tab, kept across a refresh: the history entries from before
+ * the refresh name it, so Back after a refresh still finds this shell.
+ * `sessionStorage` is per tab, so another tab gets its own id.
+ */
+function tabFrameId(): string {
+  const key = `agent-tunnel-frame:${route?.hash}`
+  const id = sessionStorage.getItem(key) ?? newFrameId()
+  sessionStorage.setItem(key, id)
+  return id
+}
+
 const frameId = tabFrameId()
 
 // Answered at once, even before the tunnel is up: the worker asks every
@@ -21,24 +48,6 @@ const frameId = tabFrameId()
 navigator.serviceWorker.addEventListener('message', (event) => {
   if (isOwnerQuery(event.data)) event.ports[0]?.postMessage(event.data.frame === frameId)
 })
-const bar = mountStatus(document.querySelector('#status-root')!)
-const frame = document.querySelector<HTMLIFrameElement>('#site')!
-
-const model: BarModel = {
-  state: 'connecting',
-  detail: pathText(null),
-  ping: pingText(null),
-  bytesPerSecond: 0,
-}
-bar.update(model)
-
-if (route) {
-  void start(route).catch((error: unknown) => {
-    console.error(error)
-    model.state = 'disconnected'
-    bar.update(model)
-  })
-}
 
 /** The open tunnel, or `null` while the shell connects again. */
 let tunnel: Tunnel | null = null
@@ -56,7 +65,19 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') wait.wake()
 })
 
-async function start({ hash, path }: ShellRoute): Promise<void> {
+let started = false
+
+/** Connect, and show the site in `frame`. Once: the page calls it when its frame exists. */
+export function startViewer(frame: HTMLIFrameElement): void {
+  if (started || !route) return
+  started = true
+  void run(frame, route.hash, route.path).catch((error: unknown) => {
+    console.error(error)
+    setStatus({ state: 'disconnected' })
+  })
+}
+
+async function run(frame: HTMLIFrameElement, hash: string, path: string): Promise<void> {
   await Promise.all([registerWorker(), loadWasm()])
 
   navigator.serviceWorker.addEventListener('message', (event) => {
@@ -74,25 +95,21 @@ async function start({ hash, path }: ShellRoute): Promise<void> {
     tunnel = open
     for (const resolve of waiting) resolve(open)
     waiting = []
-    model.state = 'connected'
-    model.trying = false
+    setStatus({ state: 'connected', trying: false })
     sample()
     if (first) {
-      frame.addEventListener('load', followFrame)
+      frame.addEventListener('load', () => followFrame(frame))
       frame.src = sitePath(hash, frameId, path + location.search + location.hash)
     } else {
       // The page may have missed changes, or requests, while the tunnel was down.
       frame.contentWindow?.location.reload()
     }
-    void reloadOnChange(open)
+    void reloadOnChange(open, frame)
 
     while (!open.closed) await new Promise((resolve) => setTimeout(resolve, CLOSED_POLL_MS))
     open.close()
     tunnel = null
-    model.state = 'disconnected'
-    model.trying = true
-    model.detail = 'reconnecting…'
-    bar.update(model)
+    setStatus({ state: 'disconnected', trying: true, detail: 'reconnecting…' })
   }
 }
 
@@ -105,14 +122,9 @@ async function connect(hash: string, first: boolean): Promise<Tunnel> {
       console.warn('agent-tunnel: no connection, trying again', error)
     }
     const waitMs = retryDelayMs(attempt)
-    model.state = first ? 'connecting' : 'disconnected'
-    model.trying = false
-    model.detail = retryText(waitMs)
-    bar.update(model)
+    setStatus({ state: first ? 'connecting' : 'disconnected', trying: false, detail: retryText(waitMs) })
     await wait.sleep(waitMs)
-    model.trying = true
-    model.detail = first ? pathText(null) : 'reconnecting…'
-    bar.update(model)
+    setStatus({ trying: true, detail: first ? pathText(null) : 'reconnecting…' })
   }
 }
 
@@ -121,10 +133,10 @@ async function connect(hash: string, first: boolean): Promise<Tunnel> {
  * provider with nothing to watch never opens the stream, and `events()`
  * fails when the tunnel closes.
  */
-async function reloadOnChange(tunnel: Tunnel): Promise<void> {
+async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement): Promise<void> {
   let events: TunnelEvents
   try {
-    events = await tunnel.events()
+    events = await open.events()
   } catch {
     return
   }
@@ -143,7 +155,7 @@ async function reloadOnChange(tunnel: Tunnel): Promise<void> {
  * deep link to share and a refresh lands there. `replaceState`, not
  * `pushState`: the frame's own navigation already made the history entry.
  */
-function followFrame(): void {
+function followFrame(frame: HTMLIFrameElement): void {
   const view = frame.contentWindow
   if (!view) return
   const sync = () => {
@@ -163,18 +175,6 @@ function followFrame(): void {
   }
 }
 
-/**
- * 1 frame id per tab, kept across a refresh: the history entries from before
- * the refresh name it, so Back after a refresh still finds this shell.
- * `sessionStorage` is per tab, so another tab gets its own id.
- */
-function tabFrameId(): string {
-  const key = `agent-tunnel-frame:${route?.hash}`
-  const id = sessionStorage.getItem(key) ?? newFrameId()
-  sessionStorage.setItem(key, id)
-  return id
-}
-
 async function registerWorker(): Promise<void> {
   await navigator.serviceWorker.register('/sw.js', { scope: '/app/' })
   await navigator.serviceWorker.ready
@@ -184,22 +184,20 @@ async function registerWorker(): Promise<void> {
 let bytesSinceSample = 0
 
 function sample(): void {
-  if (tunnel && !tunnel.closed) {
-    model.detail = pathText(tunnel.transport)
-    model.ping = pingText(tunnel.rttMs ?? null)
-  } else {
-    model.ping = pingText(null)
-  }
-  model.bytesPerSecond = (bytesSinceSample * 1000) / SAMPLE_MS
+  const open = tunnel && !tunnel.closed ? tunnel : null
+  setStatus({
+    ...(open ? { detail: pathText(open.transport) } : {}),
+    ping: pingText(open?.rttMs ?? null),
+    bytesPerSecond: (bytesSinceSample * 1000) / SAMPLE_MS,
+  })
   bytesSinceSample = 0
-  bar.update(model)
 }
 
-async function answer(tunnel: Tunnel, request: FetchRequest, port: MessagePort): Promise<void> {
+async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): Promise<void> {
   const reply = (message: ShellReply, transfer: Transferable[] = []) => port.postMessage(message, transfer)
   let cancelled = false
   try {
-    const response = await tunnel.fetch(
+    const response = await open.fetch(
       request.method,
       request.path,
       JSON.stringify(request.headers),

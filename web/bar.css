@@ -174,8 +174,8 @@
   to { box-shadow: 0 0 0 10px transparent; }
 }
 
-/* A change of state: the badge pops, as an iOS status does. */
-.status-toggle.status-pop {
+/* A change of state: the badge pops, as an iOS status does (keyed by state, so it remounts). */
+.status-badge.status-pop {
   animation: status-pop 0.45s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -202,7 +202,7 @@
   .status-panel,
   .status-body { transition: none !important; }
   .status-badge::after,
-  .status-toggle.status-pop,
+  .status-badge.status-pop,
   .state.status-fade { animation: none; }
 }
 
