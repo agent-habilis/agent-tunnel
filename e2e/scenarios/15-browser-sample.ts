@@ -19,7 +19,9 @@ export default {
     assert(bar.detail.startsWith("WebRTC direct"), `the viewer is on WebRTC (got ${bar.detail})`);
 
     const providerBar = await until("the provider bar counts 1 viewer", async () => {
-      const text = await provider.evaluate<string>(`document.querySelector('#bar')?.textContent?.replace(/\\s+/g, ' ').trim() ?? ''`);
+      const text = await provider.evaluate<string>(
+        `[...document.querySelectorAll('#bar .state-text, #bar .detail, #bar .rate')].map((part) => part.textContent).join(' │ ')`,
+      );
       return text.includes("1 viewer") && text;
     });
     ctx.log(`provider bar: ${providerBar}`);

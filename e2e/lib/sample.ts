@@ -173,8 +173,11 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
     assertEqual(opened.parts, 3, `the open ${label} status shows the state, the detail and the rate at ${width} px`);
 
     await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-    await Bun.sleep(600); // the open and the fold take 0.4 s
-    assert((await page.evaluate<Box>(box(false))).open, `Escape folds the ${label} status at ${width} px`);
+    // The fold takes 0.4 s: wait until it is a circle again, not a fixed time.
+    await until(`Escape folds the ${label} status at ${width} px`, async () => {
+      const after = await page.evaluate<Box>(box(false));
+      return after.open && Math.round(after.width) === 56 && Math.round(after.height) === 56;
+    }, 3_000);
   }
   await page.send("Emulation.clearDeviceMetricsOverride");
 }
