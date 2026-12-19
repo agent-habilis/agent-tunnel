@@ -9,8 +9,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agent_tunnel_proto::{
-    Change, CUT_BODY, HTTP_ALPN, Headers, RequestHead, ResponseHead, SIGNAL_ALPN, Ticket, encode_head,
-    read_head, relay_ladder,
+    CUT_BODY, Change, HTTP_ALPN, Headers, RequestHead, ResponseHead, SIGNAL_ALPN, Ticket,
+    encode_head, read_head, relay_ladder,
 };
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
     Connection, Incoming, RecvStream, SendStream,
