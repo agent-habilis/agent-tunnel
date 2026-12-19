@@ -1,7 +1,7 @@
 /**
  * The connection status, for a viewer and for a provider: a tunnel symbol in
- * a glass circle that floats in the bottom-left corner, over the shared site.
- * Its colour says the state: green connected, yellow (re)connecting, red
+ * a circle that floats in the bottom-left corner, over the shared site, as the
+ * badge of the project: its symbol in white on a fill. The fill says the state: green connected, yellow (re)connecting, red
  * disconnected. A click opens it into a glass panel with the details:
  * `● connected`, `WebRTC direct · 24 ms`, `340 KB/s`.
  */
@@ -42,9 +42,9 @@ export function labelOf(model: Pick<BarModel, 'state' | 'trying' | 'label'>): st
   return model.state === 'disconnected' && model.trying ? 'reconnecting' : model.state
 }
 
-/** A tunnel: an arch over a road. Drawn here, so the bar needs no file. */
+/** The symbol of the project: Lucide's tram-front (ISC, web/icons/), inline so the bar needs no file. */
 const TUNNEL_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M3 20V11a9 9 0 0 1 18 0v9" /><path d="M8.5 20v-5.5a3.5 3.5 0 0 1 7 0V20" /><path d="M1.5 20h21" /></svg>`
+  <rect width="16" height="16" x="4" y="3" rx="2" /><path d="M4 11h16" /><path d="M12 3v8" /><path d="m8 19-2 3" /><path d="m18 22-2-3" /><path d="M8 15h.01" /><path d="M16 15h.01" /></svg>`
 
 export function mountBar(root: HTMLElement): BarView {
   root.innerHTML = `

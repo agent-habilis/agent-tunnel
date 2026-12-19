@@ -19,8 +19,8 @@
   display: none;
 }
 
-/* Folded: a glass circle in the bottom-left corner. Open: a glass panel that
-   grows from that corner, the symbol still in its place. */
+/* Folded: the badge alone, in the bottom-left corner. Open: a glass panel that
+   grows from that corner, the badge still in its place. */
 #bar {
   position: fixed;
   /* Over the site bar of the home page too. */
@@ -34,10 +34,7 @@
   min-height: var(--status-size);
   border-radius: calc(var(--status-size) / 2);
   overflow: hidden;
-  background: var(--status-glass);
-  -webkit-backdrop-filter: var(--status-blur);
-  backdrop-filter: var(--status-blur);
-  box-shadow: var(--status-edge), var(--status-shadow);
+  box-shadow: var(--status-shadow);
   color: rgb(255 255 255);
   font: 15px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   transition:
@@ -52,6 +49,10 @@
 #bar[data-open='true'] {
   width: 280px;
   border-radius: 22px;
+  background: var(--status-glass);
+  -webkit-backdrop-filter: var(--status-blur);
+  backdrop-filter: var(--status-blur);
+  box-shadow: var(--status-edge), var(--status-shadow);
 }
 
 .status-toggle {
@@ -63,35 +64,41 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: transparent;
-  color: var(--tone, var(--status-yellow));
+  /* The badge of the project: the symbol in white on a fill, here the colour of the state. */
+  background: var(--tone, var(--status-yellow));
+  color: rgb(255 255 255);
   cursor: pointer;
-  transition: color 0.3s;
+  transition: background-color 0.3s;
+}
+
+/* White on the yellow is too faint: the symbol goes dark there. */
+#bar[data-tone='wait'] .status-toggle {
+  color: rgb(0 0 0);
 }
 
 .status-toggle svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 
 .status-toggle:focus-visible {
-  outline: 3px solid var(--tone, var(--status-yellow));
-  outline-offset: -3px;
+  outline: 3px solid rgb(255 255 255);
+  outline-offset: 2px;
 }
 
 /* A connecting tunnel breathes: it is not stuck. */
-#bar[data-tone='wait'] .status-toggle svg {
+#bar[data-tone='wait'] .status-toggle {
   animation: status-breathe 1.4s ease-in-out infinite;
 }
 
 @keyframes status-breathe {
-  50% { opacity: 0.45; }
+  50% { opacity: 0.6; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   #bar,
   .status-toggle { transition: none; }
-  #bar[data-tone='wait'] .status-toggle svg { animation: none; }
+  #bar[data-tone='wait'] .status-toggle { animation: none; }
 }
 
 .status-panel {
