@@ -154,6 +154,24 @@ async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement): Promise<v
 }
 
 /**
+ * A link to a PDF opens in a tab of its own, on every platform alike: iOS
+ * draws a PDF in a frame as an image of its first page, and a tab gives every
+ * browser its full PDF viewer. This tab stays the tunnel: the worker answers
+ * the new tab through it. In the click, so the tab is allowed.
+ */
+function openPdfsInTab(view: Window): void {
+  view.document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0) return
+    const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    if (!link || link.hasAttribute('download')) return
+    const url = new URL(link.href, view.location.href)
+    if (url.origin !== location.origin || !url.pathname.toLowerCase().endsWith('.pdf')) return
+    event.preventDefault()
+    view.open(url.href, '_blank', 'noopener')
+  })
+}
+
+/**
  * Keep the address bar on the page that the frame shows, so the URL is the
  * deep link to share and a refresh lands there. `replaceState`, not
  * `pushState`: the frame's own navigation already made the history entry.
@@ -161,6 +179,7 @@ async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement): Promise<v
 function followFrame(frame: HTMLIFrameElement): void {
   const view = frame.contentWindow
   if (!view) return
+  openPdfsInTab(view)
   const sync = () => {
     const link = shellLinkFor(new URL(view.location.href))
     if (link && link !== location.pathname + location.search + location.hash) history.replaceState(null, '', link)
