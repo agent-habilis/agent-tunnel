@@ -32,17 +32,20 @@
 
 mod change;
 mod head;
+mod headers;
 mod proto_error;
 mod relays;
+mod request_head;
+mod response_head;
 mod ticket;
 
 pub use change::Change;
-pub use head::{
-    HEAD_PREFIX_LEN, Headers, MAX_HEAD_LEN, RequestHead, ResponseHead, decode_head, encode_head,
-    head_len, read_head,
-};
+pub use head::{HEAD_PREFIX_LEN, MAX_HEAD_LEN, decode_head, encode_head, head_len, read_head};
+pub use headers::Headers;
 pub use proto_error::ProtoError;
 pub use relays::relay_ladder;
+pub use request_head::RequestHead;
+pub use response_head::ResponseHead;
 pub use ticket::Ticket;
 
 /// The JSEP exchange that sets up a WebRTC session, carried over the relay.

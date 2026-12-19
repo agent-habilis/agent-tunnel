@@ -1,12 +1,8 @@
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::RecvStream;
+use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 
 use crate::ProtoError;
-
-/// Header pairs in wire order. A list, not a map: HTTP allows a name more
-/// than once.
-pub type Headers = Vec<(String, String)>;
 
 /// The length prefix of a head: a `u32`, little-endian.
 pub const HEAD_PREFIX_LEN: usize = 4;
@@ -15,36 +11,6 @@ pub const HEAD_PREFIX_LEN: usize = 4;
 /// headers, so 64 KiB is far above any real one, and a peer that sends a larger
 /// prefix is refused before it allocates.
 pub const MAX_HEAD_LEN: usize = 64 * 1024;
-
-#[expect(
-    clippy::exhaustive_structs,
-    reason = "a wire type: its fields are the protocol, and the native provider and the wasm client both build it"
-)]
-/// The head of a request, which the viewer sends first on a stream, before
-/// the body.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RequestHead {
-    /// The HTTP method, as the browser sent it: `GET`, `POST`.
-    pub method: String,
-    /// The path and query below the site root, starting with `/`.
-    pub path: String,
-    /// The request headers that the viewer forwards.
-    pub headers: Headers,
-}
-
-#[expect(
-    clippy::exhaustive_structs,
-    reason = "a wire type: its fields are the protocol, and the native provider and the wasm client both build it"
-)]
-/// The head of a response, which the provider sends first on the stream,
-/// before the body.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ResponseHead {
-    /// The HTTP status code.
-    pub status: u16,
-    /// The response headers.
-    pub headers: Headers,
-}
 
 /// `len(u32 LE) ‖ JSON`.
 ///
@@ -106,10 +72,8 @@ pub fn decode_head<T: DeserializeOwned>(json: &[u8]) -> Result<T, ProtoError> {
 mod tests {
     use anyhow::Result;
 
-    use super::{
-        HEAD_PREFIX_LEN, MAX_HEAD_LEN, ProtoError, RequestHead, ResponseHead, decode_head,
-        encode_head, head_len,
-    };
+    use super::{HEAD_PREFIX_LEN, MAX_HEAD_LEN, ProtoError, decode_head, encode_head, head_len};
+    use crate::{RequestHead, ResponseHead};
 
     fn split(framed: &[u8]) -> Result<([u8; HEAD_PREFIX_LEN], &[u8])> {
         let (prefix, json) = framed.split_at(HEAD_PREFIX_LEN);
