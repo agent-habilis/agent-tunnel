@@ -1,5 +1,6 @@
 //! A folder of static files, and the answer to 1 request for it.
 
+use std::fs::Metadata;
 use std::io;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
@@ -143,15 +144,13 @@ impl Site {
                 )
             }
         };
+        let length = (bytes.end - bytes.start).to_string();
         headers.extend([
-            (
-                "content-length".into(),
-                (bytes.end - bytes.start).to_string(),
-            ),
-            ("accept-ranges".into(), "bytes".into()),
-            ("cache-control".into(), "no-cache".into()),
+            pair("content-length", &length),
+            pair("accept-ranges", "bytes"),
+            pair("cache-control", "no-cache"),
             // Each request reads the file from disk: the viewer's status says `live`.
-            (MODE_HEADER.into(), "live".into()),
+            pair(MODE_HEADER, "live"),
         ]);
         Answer::File {
             head: ResponseHead { status, headers },
@@ -175,16 +174,10 @@ enum Ranged {
 /// several ranges, or an `If-Range` give the whole file: an `If-Range` can
 /// never match, because no reply carries a validator.
 fn requested_range(headers: &Headers, size: u64) -> Ranged {
-    let find = |name: &str| {
-        headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.trim())
-    };
-    let Some(value) = find("range") else {
+    let Some(value) = header_value(headers, "range") else {
         return Ranged::Whole;
     };
-    if find("if-range").is_some() {
+    if header_value(headers, "if-range").is_some() {
         return Ranged::Whole;
     }
     let Some((first, last)) = value
@@ -192,13 +185,6 @@ fn requested_range(headers: &Headers, size: u64) -> Ranged {
         .and_then(|spec| spec.split_once('-'))
     else {
         return Ranged::Whole;
-    };
-    // `u64::from_str` takes a leading `+`, which a range must not have.
-    let digits = |text: &str| {
-        text.bytes()
-            .all(|byte| byte.is_ascii_digit())
-            .then(|| text.parse::<u64>().ok())
-            .flatten()
     };
     let (start, end) = match (first, last) {
         ("", suffix) => match digits(suffix) {
@@ -222,6 +208,34 @@ fn requested_range(headers: &Headers, size: u64) -> Ranged {
     }
 }
 
+/// The value of the header `name`, trimmed, matched without case.
+fn header_value<'a>(headers: &'a Headers, name: &str) -> Option<&'a str> {
+    let (_, value) = headers
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))?;
+    Some(value.trim())
+}
+
+/// A number of a range: ASCII digits only. `u64::from_str` takes a leading
+/// `+`, which a range must not have.
+fn digits(text: &str) -> Option<u64> {
+    if !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+/// A header as the head holds it.
+fn pair(name: &str, value: &str) -> (String, String) {
+    (name.to_owned(), value.to_owned())
+}
+
+/// When a file last changed, in milliseconds since the Unix epoch.
+fn modified_millis(metadata: &Metadata) -> Option<i64> {
+    let since = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(since.as_millis()).ok()
+}
+
 impl Site {
     /// The page for a folder with no `index.html`.
     async fn listing(&self, dir: &Path, relative: &Path, body: bool) -> Answer {
@@ -234,13 +248,14 @@ impl Site {
             folder.push('/');
         }
         let html = render_listing(&folder, &entries);
+        let length = html.len().to_string();
         Answer::Fixed {
             head: ResponseHead {
                 status: 200,
                 headers: vec![
-                    ("content-type".into(), "text/html; charset=utf-8".into()),
-                    ("content-length".into(), html.len().to_string()),
-                    ("cache-control".into(), "no-cache".into()),
+                    pair("content-type", "text/html; charset=utf-8"),
+                    pair("content-length", &length),
+                    pair("cache-control", "no-cache"),
                 ],
             },
             body: if body { html.into_bytes() } else { Vec::new() },
@@ -274,11 +289,7 @@ impl Site {
                 name,
                 dir: metadata.is_dir(),
                 size: if metadata.is_dir() { 0 } else { metadata.len() },
-                modified: metadata
-                    .modified()
-                    .ok()
-                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                    .and_then(|since| i64::try_from(since.as_millis()).ok()),
+                modified: modified_millis(&metadata),
             });
         }
         Some(entries)
@@ -339,7 +350,7 @@ mod tests {
     use anyhow::Result;
     use tempfile::{TempDir, tempdir};
 
-    use super::*;
+    use super::{Answer, MODE_HEADER, RequestHead, ResponseHead, Site};
 
     fn site() -> Result<(TempDir, Site)> {
         let dir = tempdir()?;
@@ -383,15 +394,31 @@ mod tests {
         else {
             panic!("expected a file");
         };
-        assert_eq!(head.status, 200);
-        assert!(body);
-        assert!(path.ends_with("index.html"));
+        assert_eq!(
+            head.status, 200,
+            "the root of a folder with an index is found"
+        );
+        assert!(body, "a GET reply carries the file");
+        assert!(
+            path.ends_with("index.html"),
+            "the root resolves to {}",
+            path.display()
+        );
         assert_eq!(
             header(&head, "content-type"),
-            Some("text/html; charset=utf-8")
+            Some("text/html; charset=utf-8"),
+            "an HTML page says its charset"
         );
-        assert_eq!(header(&head, "content-length"), Some("13"));
-        assert_eq!(header(&head, MODE_HEADER), Some("live"));
+        assert_eq!(
+            header(&head, "content-length"),
+            Some("13"),
+            "the bytes of <h1>home</h1>"
+        );
+        assert_eq!(
+            header(&head, MODE_HEADER),
+            Some("live"),
+            "each request reads the file from disk"
+        );
         Ok(())
     }
 
@@ -401,7 +428,11 @@ mod tests {
         let Answer::File { path, .. } = site.answer(&get("/a%20b.css?v=1")).await else {
             panic!("expected a file");
         };
-        assert!(path.ends_with("a b.css"));
+        assert!(
+            path.ends_with("a b.css"),
+            "%20 is a space, and the query is cut: {}",
+            path.display()
+        );
         Ok(())
     }
 
@@ -411,8 +442,12 @@ mod tests {
         let Answer::Fixed { head, .. } = site.answer(&get("/docs?x=1")).await else {
             panic!("expected a redirect");
         };
-        assert_eq!(head.status, 301);
-        assert_eq!(header(&head, "location"), Some("docs/?x=1"));
+        assert_eq!(head.status, 301, "a folder named without its slash moves");
+        assert_eq!(
+            header(&head, "location"),
+            Some("docs/?x=1"),
+            "the move is relative and keeps the query"
+        );
         Ok(())
     }
 
@@ -422,7 +457,11 @@ mod tests {
         let Answer::File { path, .. } = site.answer(&get("/docs/")).await else {
             panic!("expected a file");
         };
-        assert!(path.ends_with("docs/index.html"));
+        assert!(
+            path.ends_with("docs/index.html"),
+            "a folder resolves to {}",
+            path.display()
+        );
         Ok(())
     }
 
@@ -432,7 +471,7 @@ mod tests {
         let Answer::Fixed { head, .. } = site.answer(&get("/nope.js")).await else {
             panic!("expected a 404");
         };
-        assert_eq!(head.status, 404);
+        assert_eq!(head.status, 404, "no file of that name in the folder");
         Ok(())
     }
 
@@ -440,7 +479,11 @@ mod tests {
     async fn a_parent_component_is_refused() -> Result<()> {
         let (_dir, site) = site()?;
         for path in ["/../etc/passwd", "/docs/../../x", "/%2e%2e/x"] {
-            assert_eq!(fixed_status(&site, path).await, 400, "{path}");
+            assert_eq!(
+                fixed_status(&site, path).await,
+                400,
+                "{path} climbs out of the root"
+            );
         }
         Ok(())
     }
@@ -454,7 +497,7 @@ mod tests {
         let Answer::Fixed { head, .. } = site.answer(&get("/s.txt")).await else {
             panic!("expected a 404");
         };
-        assert_eq!(head.status, 404);
+        assert_eq!(head.status, 404, "the link's real path is outside the root");
         Ok(())
     }
 
@@ -468,7 +511,7 @@ mod tests {
         let Answer::File { body, .. } = site.answer(&request).await else {
             panic!("expected a file");
         };
-        assert!(!body);
+        assert!(!body, "a HEAD reply carries the head alone");
         Ok(())
     }
 
@@ -482,7 +525,10 @@ mod tests {
         let Answer::Fixed { head, .. } = site.answer(&request).await else {
             panic!("expected a 405");
         };
-        assert_eq!(head.status, 405);
+        assert_eq!(
+            head.status, 405,
+            "a folder of files answers GET and HEAD only"
+        );
         Ok(())
     }
 
@@ -511,7 +557,11 @@ mod tests {
     async fn a_full_file_says_it_accepts_ranges() -> Result<()> {
         let (_dir, site) = media()?;
         let head = head_of(site.answer(&get("/a.mp3")).await);
-        assert_eq!(header(&head, "accept-ranges"), Some("bytes"));
+        assert_eq!(
+            header(&head, "accept-ranges"),
+            Some("bytes"),
+            "a whole file tells the player it can seek"
+        );
         Ok(())
     }
 
@@ -526,13 +576,17 @@ mod tests {
             ("bytes=-50", "bytes 0-9/10", "10"),
         ] {
             let head = head_of(site.answer(&ranged(range)).await);
-            assert_eq!(head.status, 206, "{range}");
+            assert_eq!(head.status, 206, "{range} is a part of the 10 bytes");
             assert_eq!(
                 header(&head, "content-range"),
                 Some(content_range),
-                "{range}"
+                "{range} clamps to the 10 bytes"
             );
-            assert_eq!(header(&head, "content-length"), Some(length), "{range}");
+            assert_eq!(
+                header(&head, "content-length"),
+                Some(length),
+                "{range}: the length of the part, not of the file"
+            );
         }
         Ok(())
     }
@@ -542,8 +596,12 @@ mod tests {
         let (_dir, site) = media()?;
         for range in ["bytes=10-", "bytes=-0"] {
             let head = head_of(site.answer(&ranged(range)).await);
-            assert_eq!(head.status, 416, "{range}");
-            assert_eq!(header(&head, "content-range"), Some("bytes */10"));
+            assert_eq!(head.status, 416, "{range} starts past the 10 bytes");
+            assert_eq!(
+                header(&head, "content-range"),
+                Some("bytes */10"),
+                "{range}: the refusal gives the size"
+            );
         }
         Ok(())
     }
@@ -553,11 +611,15 @@ mod tests {
         let (_dir, site) = media()?;
         for range in ["bytes=5-2", "bytes=a-b", "lines=1-2", "bytes=0-1,4-5"] {
             let head = head_of(site.answer(&ranged(range)).await);
-            assert_eq!(head.status, 200, "{range}");
+            assert_eq!(head.status, 200, "{range} is ignored, the whole file goes");
         }
         let mut request = ranged("bytes=0-1");
         request.headers.push(("If-Range".into(), "\"x\"".into()));
-        assert_eq!(head_of(site.answer(&request).await).status, 200);
+        assert_eq!(
+            head_of(site.answer(&request).await).status,
+            200,
+            "an If-Range never matches: no reply has a validator"
+        );
         Ok(())
     }
 
@@ -582,19 +644,31 @@ mod tests {
     async fn a_folder_with_no_index_lists_its_entries() -> Result<()> {
         let (_dir, site) = files()?;
         let (head, html) = listing_of(site.answer(&get("/files/")).await)?;
-        assert_eq!(head.status, 200);
+        assert_eq!(head.status, 200, "a folder with no index gets a listing");
         assert_eq!(
             header(&head, "content-type"),
-            Some("text/html; charset=utf-8")
+            Some("text/html; charset=utf-8"),
+            "a listing is an HTML page"
         );
+        let length = html.len().to_string();
         assert_eq!(
             header(&head, "content-length"),
-            Some(html.len().to_string().as_str())
+            Some(length.as_str()),
+            "the head counts the bytes of the page"
         );
-        assert!(html.contains("<h1>Index of /files/</h1>"));
-        assert!(html.contains("<a href=\"sub/\">sub/</a>"));
-        assert!(html.contains("<a href=\"a%20b.txt\">a b.txt</a>"));
-        assert!(!html.contains(".hidden"));
+        assert!(
+            html.contains("<h1>Index of /files/</h1>"),
+            "the title names the folder: {html}"
+        );
+        assert!(
+            html.contains("<a href=\"sub/\">sub/</a>"),
+            "a subfolder links with its slash: {html}"
+        );
+        assert!(
+            html.contains("<a href=\"a%20b.txt\">a b.txt</a>"),
+            "a name links percent-encoded: {html}"
+        );
+        assert!(!html.contains(".hidden"), "a dot file stays out: {html}");
         Ok(())
     }
 
@@ -602,9 +676,15 @@ mod tests {
     async fn the_root_with_no_index_lists_too() -> Result<()> {
         let (_dir, site) = files()?;
         let (head, html) = listing_of(site.answer(&get("/")).await)?;
-        assert_eq!(head.status, 200);
-        assert!(html.contains("<h1>Index of /</h1>"));
-        assert!(!html.contains("Parent Directory"));
+        assert_eq!(head.status, 200, "the root with no index gets a listing");
+        assert!(
+            html.contains("<h1>Index of /</h1>"),
+            "the title names the root: {html}"
+        );
+        assert!(
+            !html.contains("Parent Directory"),
+            "the root has no folder above it: {html}"
+        );
         Ok(())
     }
 
@@ -616,9 +696,16 @@ mod tests {
         let Answer::Fixed { head, body } = site.answer(&request).await else {
             panic!("expected a listing");
         };
-        assert_eq!(head.status, 200);
-        assert_eq!(body, b"");
-        assert_ne!(header(&head, "content-length"), Some("0"));
+        assert_eq!(
+            head.status, 200,
+            "a HEAD of a folder gets the listing's head"
+        );
+        assert_eq!(body, b"", "a HEAD reply carries no page");
+        assert_ne!(
+            header(&head, "content-length"),
+            Some("0"),
+            "the head still counts the page a GET would get"
+        );
         Ok(())
     }
 
@@ -633,9 +720,15 @@ mod tests {
             dir.path().join("files/link.txt"),
         )?;
         let (head, html) = listing_of(site.answer(&get("/files/")).await)?;
-        assert_eq!(head.status, 200);
-        assert!(html.contains("a b.txt"));
-        assert!(!html.contains("link.txt"));
+        assert_eq!(head.status, 200, "the folder still lists");
+        assert!(
+            html.contains("a b.txt"),
+            "a file inside the root stays: {html}"
+        );
+        assert!(
+            !html.contains("link.txt"),
+            "a link out of the root would 404: {html}"
+        );
         Ok(())
     }
 }
