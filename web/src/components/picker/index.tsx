@@ -35,17 +35,17 @@ export const Picker = component<{ landing?: boolean; hint: string }>(function* (
   const live = canPickLive()
 
   const pick = (kind: Kind) => {
-    // Busy from this click: no 2nd pick while the dialog or the files are pending.
+    // Busy from this click, and said so: the page hears nothing between the
+    // dialog closing and the files coming, which takes a while for a big
+    // folder in Safari. A cancel in the dialog ends both.
     phase.value = 'starting'
+    if (kind !== 'sample') startProgress('Waiting for the folder…')
     // The picker opens in this click: an await first would spend the activation.
     const picked =
       kind === 'live'
         ? pickLiveFolder().then(liveSource)
         : kind === 'snapshot'
-          ? pickFolderFiles(() => {
-              // The dialog closed on a pick; the files are still on their way.
-              startProgress('Reading the folder…')
-            }).then((files) => snapshotSource(pickedEntries(files)))
+          ? pickFolderFiles().then((files) => snapshotSource(pickedEntries(files)))
           : sampleSource()
     void share(
       picked,
