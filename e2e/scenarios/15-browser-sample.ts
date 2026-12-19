@@ -1,15 +1,15 @@
 import type { Scenario } from "../lib/scenario";
-import { shareFromHome } from "../lib/setup";
+import { sampleFolder, shareFromHome } from "../lib/setup";
 import { barSays, sampleRenders } from "../lib/viewer";
 import { assert, until } from "../lib/wait";
 
 export default {
   name: "browser-sample",
-  checks: "a tab shares the sample site; a second Chrome renders it over WebRTC; the dashboard counts it and lists it",
+  checks: "a tab shares the sample site as a folder; a second Chrome renders it over WebRTC; the dashboard counts it and lists it",
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
-    const link = await shareFromHome(ctx, provider, "#share-sample");
+    const link = await shareFromHome(ctx, provider, "#share-folder", sampleFolder());
 
     const viewer = await viewerChrome.page();
     await viewer.goto(link);

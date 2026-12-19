@@ -1,6 +1,6 @@
 import type { Page } from "../lib/chrome";
 import type { Scenario } from "../lib/scenario";
-import { shareFromHome } from "../lib/setup";
+import { sampleFolder, shareFromHome } from "../lib/setup";
 import { barSays, sampleRenders } from "../lib/viewer";
 
 export default {
@@ -11,7 +11,7 @@ export default {
 
     async function share(): Promise<{ provider: Page; viewer: Page }> {
       const provider = await providerChrome.newPage();
-      const link = await shareFromHome(ctx, provider, "#share-sample");
+      const link = await shareFromHome(ctx, provider, "#share-folder", sampleFolder());
       const viewer = await viewerChrome.newPage(link);
       await sampleRenders(viewer);
       await barSays(viewer, "connected");
