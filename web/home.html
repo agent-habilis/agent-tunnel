@@ -57,38 +57,23 @@
               server stores a byte.
             </p>
 
-            <div id="pick" class="stack">
+            <div id="pick" class="stack picker">
               <div class="row row--wrap">
-                <button id="share-live" type="button" class="btn btn--primary btn--lg">Share a live folder</button>
-                <button id="share-snapshot" type="button" class="btn btn--primary btn--lg">Share a folder</button>
-                <button id="share-sample" type="button" class="btn btn--lg">Try the sample site</button>
+                <button id="share-live" type="button" class="btn btn--primary btn--lg" data-share="live">Share a live folder</button>
+                <button id="share-snapshot" type="button" class="btn btn--primary btn--lg" data-share="snapshot">Share a folder</button>
+                <button id="share-sample" type="button" class="btn btn--lg" data-share="sample">Try the sample site</button>
               </div>
-              <div id="reload-row" class="row">
-                <button id="reload" class="toggle" type="button" role="switch" aria-checked="true" aria-labelledby="reload-label"></button>
+              <div id="reload-row" class="row reload-row">
+                <button id="reload" class="toggle reload" type="button" role="switch" aria-checked="true" aria-labelledby="reload-label"></button>
                 <span id="reload-label" class="quiet">Reload the viewers' pages when a file of a live folder changes</span>
               </div>
               <p class="quiet hint">
                 A live folder reads each file when a viewer asks for it, so your edits show on their next request. A
                 folder is a snapshot of the files when you pick them.
               </p>
-              <p id="status" role="status"></p>
+              <p id="status" class="share-status" role="status"></p>
             </div>
 
-            <div id="serving" class="stack" hidden>
-              <p id="what" class="strong"></p>
-              <div class="row row--wrap link-row">
-                <span class="field field--block grow">
-                  <input id="link" class="mono" type="text" readonly aria-label="Viewer link" />
-                  <button id="copy" type="button" class="icon-btn" aria-label="Copy the viewer link"><span class="i i-copy"></span></button>
-                </span>
-              </div>
-              <div class="row row--wrap">
-                <a id="open" class="btn btn--primary" target="_blank" rel="noopener">Open<span class="i i-arrow"></span></a>
-                <button id="stop" type="button" class="btn">Stop sharing</button>
-              </div>
-              <p id="mode" class="quiet hint"></p>
-              <p class="quiet hint">Keep this tab open: it is the server. A viewer can be on any machine.</p>
-            </div>
           </div>
         </section>
 
@@ -199,6 +184,80 @@
             <a class="btn btn--sm" href="https://agent-habilis.com" target="_blank" rel="noopener noreferrer">agent-habilis.com</a>
           </nav>
         </footer>
+      </main>
+
+      <!-- The sharer dashboard, at /app/share/: the app. -->
+      <main class="bento dashboard" id="app" hidden>
+        <section class="card span-12" id="app-idle" aria-labelledby="h-idle">
+          <div class="stack stack--loose">
+            <div><p class="kicker">Not sharing</p><h1 class="h1" id="h-idle">Share a folder</h1></div>
+            <div class="stack picker">
+              <div class="row row--wrap">
+                <button type="button" class="btn btn--primary btn--lg" data-share="live">Share a live folder</button>
+                <button type="button" class="btn btn--primary btn--lg" data-share="snapshot">Share a folder</button>
+                <button type="button" class="btn btn--lg" data-share="sample">Try the sample site</button>
+              </div>
+              <div class="row reload-row">
+                <button class="toggle reload" type="button" role="switch" aria-checked="true" aria-labelledby="app-reload-label"></button>
+                <span id="app-reload-label" class="quiet">Reload the viewers' pages when a file of a live folder changes</span>
+              </div>
+              <p class="quiet hint">Keep this tab open while you share: it is the server.</p>
+              <p class="share-status" role="status"></p>
+            </div>
+          </div>
+        </section>
+
+        <div id="serving" class="span-12 bento" hidden>
+          <section class="card span-12" aria-labelledby="what">
+            <div class="stack">
+              <div><p class="kicker">Sharing</p><h1 class="h2" id="what"></h1></div>
+              <div class="row row--wrap link-row">
+                <span class="field field--block grow">
+                  <input id="link" class="mono" type="text" readonly aria-label="Viewer link" />
+                  <button id="copy" type="button" class="icon-btn" aria-label="Copy the viewer link"><span class="i i-copy"></span></button>
+                </span>
+              </div>
+              <div class="row row--wrap">
+                <a id="open" class="btn btn--primary" target="_blank" rel="noopener">Open<span class="i i-arrow"></span></a>
+                <button id="stop" type="button" class="btn">Stop sharing</button>
+              </div>
+              <p id="mode" class="quiet hint"></p>
+              <p class="quiet hint">Keep this tab open: it is the server. A viewer can be on any machine.</p>
+            </div>
+          </section>
+
+          <section class="card span-4 md-6" aria-labelledby="h-status">
+            <div class="stack">
+              <h2 class="h3" id="h-status">Status</h2>
+              <dl class="kv">
+                <dt>Status</dt><dd class="sharing-state">sharing</dd>
+                <dt>Viewers</dt><dd id="st-viewers">0</dd>
+                <dt>Rate</dt><dd id="st-rate">0 B/s</dd>
+                <dt>Sent</dt><dd id="st-sent">0 B</dd>
+                <dt>Uptime</dt><dd id="st-uptime">0 s</dd>
+                <dt>Mode</dt><dd id="st-mode"></dd>
+              </dl>
+            </div>
+          </section>
+
+          <section class="card span-8 md-6 upload" aria-labelledby="h-upload">
+            <div class="stack">
+              <div class="row row--between row--top">
+                <div><p class="kicker" id="h-upload">Upload</p><p class="figure" id="up-rate">0 B/s</p></div>
+                <span class="quiet" id="up-sent">0 B sent</span>
+              </div>
+              <div class="bars" id="up-bars" aria-hidden="true"></div>
+              <div class="row row--between label quiet"><span>1 min ago</span><span>now</span></div>
+            </div>
+          </section>
+
+          <section class="card span-12" aria-labelledby="h-activity">
+            <div class="stack">
+              <h2 class="h3" id="h-activity">Activity</h2>
+              <ul class="activity" id="activity"><li class="quiet activity-empty">No requests yet. Open the link to see them here.</li></ul>
+            </div>
+          </section>
+        </div>
       </main>
     </div>
     <!-- A copy says what it copied: a toast at the bottom, read out by screen readers too. -->

@@ -110,3 +110,28 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 .toast[data-ok='false'] > .i { color: var(--orange); }
 @media (prefers-reduced-motion: reduce) { .toast-host .toast { transition: opacity 0.2s; transform: none; } }
 
+
+/* The sharer dashboard (/app/share/). visage's grid shows a hidden box: hide it. */
+#main[hidden], #app[hidden], #app-idle[hidden], #serving[hidden] { display: none; }
+.dashboard { padding-top: var(--space-2); }
+.dashboard .sharing-state { color: var(--green); font-weight: var(--weight-strong); }
+.upload .bars { height: 120px; }
+.upload .bar { --hue: var(--blue); }
+.activity { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.activity-row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) 3rem auto;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  animation: activity-in 0.35s ease-out;
+}
+.activity-row:nth-child(odd) { background: var(--fill3); }
+.activity-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); }
+.activity-status { color: var(--green); font-variant-numeric: tabular-nums; }
+.activity-error { color: var(--orange); }
+@keyframes activity-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .activity-row { animation: none; } }
+@media (max-width: 639px) { .activity-row { grid-template-columns: 3.5rem minmax(0, 1fr) 2.5rem; } .activity-row > :last-child { display: none; } }

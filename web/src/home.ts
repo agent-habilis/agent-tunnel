@@ -1,13 +1,20 @@
 /**
- * The home page at `/app/`: pick a folder, or the sample site, and serve it
- * from this tab.
+ * The page at `/app/` and `/app/share/`, 2 views of 1 document:
+ *
+ * - `/app/`: the landing page. Its buttons start a share right there, with
+ *   the picker, then move to the dashboard with no load: the tab is the
+ *   server, and a load would end the share.
+ * - `/app/share/`: the sharer dashboard, the app. Idle, it has its own
+ *   buttons to share; sharing, it shows the link, the status, the upload and
+ *   what the viewers ask for.
  */
 import type { Provider } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 
 import { mountBar, SAMPLE_MS, viewersText } from './bar.ts'
+import { formatBytes, formatRate } from './format.ts'
 import { canPickLive, pickFolderFiles, pickLiveFolder } from './pick.ts'
-import { startProvider } from './provide.ts'
-import { shellPath } from './route.ts'
+import { startProvider, type Served } from './provide.ts'
+import { SHARE_PATH, shellPath } from './route.ts'
 import { liveSource, pickedEntries, snapshotSource, type FileSource } from './sources.ts'
 import { loadWasm } from './wasm.ts'
 
@@ -15,18 +22,60 @@ import { loadWasm } from './wasm.ts'
 // spends the user activation.
 const wasmReady = loadWasm()
 
-const pick = document.querySelector<HTMLElement>('#pick')!
+const landing = document.querySelector<HTMLElement>('#main')!
+const app = document.querySelector<HTMLElement>('#app')!
+const idle = document.querySelector<HTMLElement>('#app-idle')!
 const serving = document.querySelector<HTMLElement>('#serving')!
 const bar = document.querySelector<HTMLElement>('#bar')!
-const live = document.querySelector<HTMLButtonElement>('#share-live')!
-const snapshot = document.querySelector<HTMLButtonElement>('#share-snapshot')!
-const sample = document.querySelector<HTMLButtonElement>('#share-sample')!
-const status = document.querySelector<HTMLElement>('#status')!
-const reload = document.querySelector<HTMLButtonElement>('#reload')!
-// A switch: `aria-checked` is its state.
-reload.addEventListener('click', () =>
-  reload.setAttribute('aria-checked', String(reload.getAttribute('aria-checked') !== 'true')),
-)
+const navLinks = document.querySelector<HTMLElement>('.sitebar-links')!
+
+/** Show the dashboard (`/app/share/`) or the landing page (`/app/`). */
+function showView(): void {
+  const onDashboard = location.pathname === SHARE_PATH
+  landing.hidden = onDashboard
+  app.hidden = !onDashboard
+  // The section links are the landing page's.
+  navLinks.hidden = onDashboard
+}
+showView()
+
+let sharing = false
+window.addEventListener('popstate', () => {
+  // Back to the landing page while this tab serves: stay on the dashboard.
+  if (sharing && location.pathname !== SHARE_PATH) history.pushState(null, '', SHARE_PATH)
+  showView()
+})
+
+// A picker: the landing page's and the idle dashboard's. Each has the 3 share
+// buttons, a switch for the reload, and a status line.
+for (const picker of document.querySelectorAll<HTMLElement>('.picker')) {
+  const buttons = [...picker.querySelectorAll<HTMLButtonElement>('[data-share]')]
+  const reload = picker.querySelector<HTMLButtonElement>('.reload')!
+  const status = picker.querySelector<HTMLElement>('.share-status')!
+  // A switch: `aria-checked` is its state.
+  reload.addEventListener('click', () =>
+    reload.setAttribute('aria-checked', String(reload.getAttribute('aria-checked') !== 'true')),
+  )
+  if (!canPickLive()) {
+    buttons.find((button) => button.dataset.share === 'live')!.hidden = true
+    picker.querySelector<HTMLElement>('.reload-row')!.hidden = true
+  }
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      // The picker opens in this click: an await first would spend the activation.
+      const kind = button.dataset.share
+      const picked =
+        kind === 'live'
+          ? pickLiveFolder().then(liveSource)
+          : kind === 'snapshot'
+            ? pickFolderFiles().then((files) => snapshotSource(pickedEntries(files)))
+            : sampleSource()
+      const what = kind === 'live' ? 'a live folder' : kind === 'snapshot' ? 'a folder snapshot' : 'the sample site'
+      void share(picked, what, { buttons, status, reload: reload.getAttribute('aria-checked') === 'true' })
+    })
+  }
+}
+
 // The install commands: each Copy button copies its command.
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
   button.addEventListener('click', () => void copy(button.dataset.copy!))
@@ -62,38 +111,31 @@ function toast(ok: boolean, title: string): void {
   toastTimer = setTimeout(() => (toastHost.dataset.shown = 'false'), 2500)
 }
 
-if (!canPickLive()) {
-  live.hidden = true
-  document.querySelector<HTMLElement>('#reload-row')!.hidden = true
-}
+type From = { buttons: HTMLButtonElement[]; status: HTMLElement; reload: boolean }
 
-live.addEventListener('click', () => void share(pickLiveFolder().then(liveSource), 'a live folder'))
-snapshot.addEventListener('click', () =>
-  void share(pickFolderFiles().then((files) => snapshotSource(pickedEntries(files))), 'a folder snapshot'),
-)
-sample.addEventListener('click', () => void share(sampleSource(), 'the sample site'))
-
-async function share(picked: Promise<FileSource>, what: string): Promise<void> {
+async function share(picked: Promise<FileSource>, what: string, from: From): Promise<void> {
   let source: FileSource
   try {
     source = await picked
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
-    status.textContent = `Could not open ${what}: ${String(error)}`
+    from.status.textContent = `Could not open ${what}: ${String(error)}`
     return
   }
-  for (const button of [live, snapshot, sample]) button.disabled = true
-  status.textContent = 'Reaching a relay…'
+  for (const button of from.buttons) button.disabled = true
+  from.status.textContent = 'Reaching a relay…'
   try {
     await wasmReady
-    const provider = await startProvider(source)
+    const activity = new Activity(document.querySelector<HTMLElement>('#activity')!)
+    const provider = await startProvider(source, (served) => activity.add(served))
     // On by default: the viewers reload as from `agent-tunnel folder`.
-    const watching = reload.getAttribute('aria-checked') === 'true' && source.watch !== undefined
+    const watching = from.reload && source.watch !== undefined
     if (watching) source.watch!((paths) => provider.notify(paths))
+    from.status.textContent = ''
     showServing(provider, source.live, watching, what)
   } catch (error) {
-    status.textContent = `Could not start: ${String(error)}`
-    for (const button of [live, snapshot, sample]) button.disabled = false
+    from.status.textContent = `Could not start: ${String(error)}`
+    for (const button of from.buttons) button.disabled = false
   }
 }
 
@@ -109,36 +151,115 @@ async function sampleSource(): Promise<FileSource> {
   return snapshotSource(entries)
 }
 
+/** The bars of the upload graph: 1 per 2 s, the last minute. */
+const BARS = 30
+const SECONDS_PER_BAR = 2
+
 function showServing(provider: Provider, isLive: boolean, watching: boolean, what: string): void {
-  const link = new URL(shellPath(provider.ticket), location.href).href
-  pick.hidden = true
+  sharing = true
+  // To the dashboard, with no load: this tab is the server.
+  if (location.pathname !== SHARE_PATH) history.pushState(null, '', SHARE_PATH)
+  showView()
+  idle.hidden = true
   serving.hidden = false
   bar.hidden = false
-  serving.querySelector<HTMLInputElement>('#link')!.value = link
-  serving.querySelector<HTMLAnchorElement>('#open')!.href = link
-  serving.querySelector<HTMLElement>('#what')!.textContent = `Sharing ${what}.`
-  serving.querySelector<HTMLElement>('#mode')!.textContent = isLive
+  window.scrollTo({ top: 0 })
+
+  const link = new URL(shellPath(provider.ticket), location.href).href
+  const pick = <T extends HTMLElement>(selector: string) => serving.querySelector<T>(selector)!
+  pick<HTMLInputElement>('#link').value = link
+  pick<HTMLAnchorElement>('#open').href = link
+  pick('#what').textContent = what.replace(/^a /, 'A ').replace(/^the /, 'The ')
+  const mode = isLive
     ? `Live: each request reads the file as it is on disk now.${watching ? ' An edit reloads the open pages.' : ''}`
     : 'Snapshot: the files as they were when you picked them.'
-  serving.querySelector<HTMLButtonElement>('#copy')!.addEventListener('click', () => void copy(link))
-  serving.querySelector<HTMLButtonElement>('#stop')!.addEventListener('click', async () => {
+  pick('#mode').textContent = mode
+  pick('#st-mode').textContent = isLive ? (watching ? 'live, reloads' : 'live') : 'snapshot'
+  pick<HTMLButtonElement>('#copy').addEventListener('click', () => void copy(link))
+  pick<HTMLButtonElement>('#stop').addEventListener('click', async () => {
     window.removeEventListener('beforeunload', keepOpen)
     await provider.stop()
     location.reload()
   })
   window.addEventListener('beforeunload', keepOpen)
 
+  // 1 sampler for the floating status and the dashboard: takeBytesSent empties the counter.
   const view = mountBar(bar)
-  const update = () =>
+  const bars = pick('#up-bars')
+  bars.replaceChildren(...Array.from({ length: BARS }, () => Object.assign(document.createElement('i'), { className: 'bar' })))
+  const samples: number[] = Array(BARS).fill(0)
+  const started = Date.now()
+  let sent = 0
+  let bucket = 0
+  let tick = 0
+  const update = () => {
+    const bytes = provider.takeBytesSent()
+    const rate = (bytes * 1000) / SAMPLE_MS
+    sent += bytes
+    bucket += bytes
     view.update({
       state: 'connected',
       label: 'sharing',
       detail: viewersText(provider.viewers),
       detailName: 'Viewers',
-      bytesPerSecond: (provider.takeBytesSent() * 1000) / SAMPLE_MS,
+      bytesPerSecond: rate,
     })
+    pick('#st-viewers').textContent = String(provider.viewers)
+    pick('#st-rate').textContent = formatRate(rate)
+    pick('#up-rate').textContent = formatRate(rate)
+    pick('#st-sent').textContent = formatBytes(sent)
+    pick('#up-sent').textContent = `${formatBytes(sent)} sent`
+    pick('#st-uptime').textContent = uptimeText(Date.now() - started)
+    if (++tick % SECONDS_PER_BAR === 0) {
+      samples.shift()
+      samples.push(bucket / SECONDS_PER_BAR)
+      bucket = 0
+      const top = Math.max(...samples, 1)
+      samples.forEach((value, index) => {
+        const element = bars.children[index] as HTMLElement
+        element.style.setProperty('--v', `${(value / top) * 100}%`)
+        element.title = formatRate(value)
+      })
+    }
+  }
   update()
   setInterval(update, SAMPLE_MS)
+}
+
+/** `42 s`, `3 min 4 s`, `1 h 2 min`. */
+function uptimeText(ms: number): string {
+  const seconds = Math.floor(ms / 1000)
+  if (seconds < 60) return `${seconds} s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes} min ${seconds % 60} s`
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+}
+
+/** The last requests the viewers made, newest first. */
+class Activity {
+  private static readonly SHOWN = 10
+
+  constructor(private readonly list: HTMLElement) {}
+
+  add({ method, path, status, at }: Served): void {
+    this.list.querySelector('.activity-empty')?.remove()
+    const row = document.createElement('li')
+    row.className = 'activity-row'
+    const time = new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    for (const [className, text] of [
+      ['mono quiet', method],
+      ['mono activity-path', path],
+      [`activity-status${status >= 400 ? ' activity-error' : ''}`, String(status)],
+      ['quiet', time],
+    ] as const) {
+      const cell = document.createElement('span')
+      cell.className = className
+      cell.textContent = text
+      row.append(cell)
+    }
+    this.list.prepend(row)
+    while (this.list.children.length > Activity.SHOWN) this.list.lastElementChild!.remove()
+  }
 }
 
 /** Closing this tab ends the share, so ask first. */
