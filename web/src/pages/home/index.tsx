@@ -5,7 +5,6 @@
 import { component } from 'visage-dom'
 
 import { Picker } from '../../components/picker/index.tsx'
-import { SiteFooter } from '../../components/site-footer/index.tsx'
 import { copy } from '../../components/toast/index.tsx'
 
 const HINT =
@@ -109,7 +108,6 @@ export const HomePage = component(function* () {
         </section>
       ))}
 
-      <SiteFooter class="span-12" />
     </main>
   )
 })

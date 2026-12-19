@@ -1,7 +1,7 @@
 /**
  * The agent-habilis footer: its logo and name, linking to agent-habilis.com,
  * and its sibling projects. Any page of ours puts it last; `class` places it
- * in that page's layout (`span-12` in a bento grid).
+ * in that page's layout.
  */
 import { component } from 'visage-dom'
 

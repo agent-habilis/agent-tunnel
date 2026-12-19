@@ -91,6 +91,12 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 }
 
 .site-footer { margin-top: var(--space-6); gap: var(--space-4); }
+/* The footer is at least at the bottom of the screen: the page fills it, the
+   screen's content takes the room left, and its cards keep their height. */
+.site { min-height: 100vh; min-height: 100dvh; grid-template-rows: auto 1fr auto; }
+/* Its own padding is the room under it: none of the page's. */
+.site { padding-bottom: env(safe-area-inset-bottom); }
+.site > main { align-content: start; }
 /* The footer is no box: it sits on the page, under the content. */
 .site-footer { background: transparent; border-radius: 0; padding-inline: var(--space-2); }
 .site-footer .label { color: var(--text-faint); }
