@@ -37,7 +37,7 @@ const Idle = component(function* () {
             <span class="dot"></span>Not sharing
           </span>
           <h1 class="h1" id="h-idle">
-            Share a folder
+            Share a folder or a file
           </h1>
         </div>
         <Picker />
