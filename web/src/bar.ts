@@ -3,7 +3,7 @@
  * a circle that floats in the bottom-left corner, over the shared site, as the
  * badge of the project: its symbol in white on a fill. The fill says the state: green connected, yellow (re)connecting, red
  * disconnected. It breathes while it connects, and while bytes move. A click opens it into a glass panel with the details:
- * `● connected`, `WebRTC direct · 24 ms`, `340 KB/s`.
+ * Status `connected`, Path `WebRTC direct · 24 ms`, Rate `340 KB/s`.
  */
 import { formatRate, formatRtt, transportLabel } from './format.ts'
 
@@ -57,8 +57,8 @@ export function mountBar(root: HTMLElement): BarView {
     </div>
     <div class="status-panel" id="status-panel">
       <div class="status-clip"><div class="status-body">
-        <p class="state"><span class="dot"></span><span class="state-text"></span></p>
         <dl>
+          <div class="state"><dt>Status</dt><dd class="state-text"></dd></div>
           <div><dt class="detail-name">Path</dt><dd class="detail"></dd></div>
           <div><dt>Rate</dt><dd class="rate"></dd></div>
         </dl>

@@ -236,24 +236,11 @@
   transition: opacity 0.25s ease-in 0.1s;
 }
 
-.status-panel .state {
-  /* On the right, as the values of the rows below. */
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 10px;
-  font-size: 17px;
+/* The state: a row as the others, its word in the colour of the state. */
+.status-panel .state-text {
+  color: var(--tone, var(--status-yellow));
   font-weight: 600;
-}
-
-.status-panel .dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--tone, var(--status-yellow));
-  transition: background-color var(--status-tint);
+  transition: color var(--status-tint);
 }
 
 .status-panel dl {
@@ -266,6 +253,10 @@
   gap: 16px;
   padding: 8px 0;
   border-top: 0.5px solid rgb(84 84 88 / 0.6);
+}
+
+.status-panel dl > div:first-child {
+  border-top: 0;
 }
 
 .status-panel dt {
