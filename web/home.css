@@ -116,6 +116,8 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
   transition: opacity var(--toast-motion), transform var(--toast-motion);
 }
 .toast-host[data-shown='true'] .toast { opacity: 1; transform: none; }
+/* The host lets the page take the clicks around it; a shown toast takes its own, for Cancel. */
+.toast-host[data-shown='true'] .toast { pointer-events: auto; }
 .toast[data-ok='false'] > .i { color: var(--orange); }
 /* Starting a share: a spinner, the words, and Cancel at the end, as visage's toast with a button. */
 .toast-host .toast--progress { padding-right: 6px; }
