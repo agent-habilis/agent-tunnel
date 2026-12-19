@@ -39,7 +39,7 @@ export const Picker = component<{ landing?: boolean; hint: string }>(function* (
     // dialog closing and the files coming, which takes a while for a big
     // folder in Safari. A cancel in the dialog ends both.
     phase.value = 'starting'
-    if (kind !== 'sample') startProgress('Waiting for the folder…')
+    if (kind !== 'sample') startProgress('Waiting for the folder…', 'Waiting…')
     // The picker opens in this click: an await first would spend the activation.
     const picked =
       kind === 'live'

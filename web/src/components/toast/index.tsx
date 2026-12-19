@@ -8,7 +8,8 @@ import { component, flushSync, signal } from 'visage-dom'
 
 import { cancelStart } from '../../state.ts'
 
-type Content = { kind: 'ok' | 'fail' | 'progress'; title: string }
+/** `short`: the words on a phone, where `title` would not fit beside Cancel. */
+type Content = { kind: 'ok' | 'fail' | 'progress'; title: string; short?: string }
 
 const content = signal<Content | null>(null)
 const shown = signal(false)
@@ -41,9 +42,9 @@ export function toast(ok: boolean, title: string): void {
   show({ kind: ok ? 'ok' : 'fail', title }, 2500)
 }
 
-/** A share is being started: say so until `endProgress`. */
-export function startProgress(title: string): void {
-  show({ kind: 'progress', title })
+/** A share is being started: say so until `endProgress`. `short` on a phone. */
+export function startProgress(title: string, short?: string): void {
+  show({ kind: 'progress', title, short })
 }
 
 /** The share is up, cancelled or failed: the progress toast sinks out. */
@@ -75,7 +76,14 @@ export const ToastView = component(function* (_props, ctx) {
             ) : (
               <span class={`i ${now.kind === 'ok' ? 'i-check' : 'i-alert'}`} attrs={{ 'aria-hidden': 'true' }}></span>
             )}
-            <span>{now.title}</span>
+            {now.short === undefined ? (
+              <span>{now.title}</span>
+            ) : (
+              <>
+                <span class="toast-long">{now.title}</span>
+                <span class="toast-short">{now.short}</span>
+              </>
+            )}
             {now.kind === 'progress' && (
               <button type="button" class="btn" id="cancel-start" onclick={cancelStart}>
                 Cancel

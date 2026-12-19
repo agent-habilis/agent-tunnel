@@ -75,7 +75,7 @@ export function prepare(): void {
 export type ShareOptions = {
   reload: boolean
   report: (message: string) => void
-  progress: { start: (title: string) => void; end: () => void }
+  progress: { start: (title: string, short?: string) => void; end: () => void }
 }
 
 let stopSession: () => Promise<void> = async () => {}
@@ -106,7 +106,7 @@ export async function share(
   }
   if (mine !== attempt) return
   options.report('')
-  options.progress.start('Starting the share…')
+  options.progress.start('Starting the share…', 'Starting…')
   phase.value = 'starting'
   try {
     prepare()
