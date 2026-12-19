@@ -48,8 +48,9 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 
 /* The share controls. */
 .hint { max-width: 60ch; }
-#status:empty { display: none; }
-#status { color: var(--yellow); }
+/* The status line keeps its place, so Reaching a relay… shifts nothing. */
+.share-status { min-height: 1.5em; }
+.share-status { color: var(--yellow); }
 #reload-row[hidden], .btn[hidden] { display: none; }
 .link-row .field { min-width: min(100%, 24rem); }
 .field input { all: unset; flex: 1; min-width: 0; font: inherit; }
@@ -112,7 +113,15 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 
 
 /* The sharer dashboard (/app/share/). visage's grid shows a hidden box: hide it. */
-#main[hidden], #app[hidden], #app-idle[hidden], #serving[hidden] { display: none; }
+/* The view: set in the head before the first paint, so nothing flashes. */
+:root[data-view='app'] #main,
+:root[data-view='landing'] #app,
+:root[data-view='app'] .sitebar-links { display: none; }
+#app-idle[hidden], #serving[hidden] { display: none; }
+/* A change of screen cross-fades, as an app's does. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.25s; }
+/* Figures that change every second keep their width: no jitter. */
+.dashboard .kv dd, #up-rate, #up-sent { font-variant-numeric: tabular-nums; }
 .dashboard { padding-top: var(--space-2); }
 .dashboard .sharing-state { color: var(--green); font-weight: var(--weight-strong); }
 .upload .bars { height: 120px; }

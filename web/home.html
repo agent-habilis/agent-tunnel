@@ -24,6 +24,10 @@
     <link rel="stylesheet" href="/visage.css" />
     <link rel="stylesheet" href="/bar.css" />
     <link rel="stylesheet" href="/home.css" />
+    <!-- The view, before the first paint: the dashboard at /app/share/, else the landing page. -->
+    <script>
+      document.documentElement.dataset.view = location.pathname === '/app/share/' ? 'app' : 'landing'
+    </script>
   </head>
   <body>
     <header id="bar" hidden></header>
@@ -187,7 +191,7 @@
       </main>
 
       <!-- The sharer dashboard, at /app/share/: the app. -->
-      <main class="bento dashboard" id="app" hidden>
+      <main class="bento dashboard" id="app">
         <section class="card span-12" id="app-idle" aria-labelledby="h-idle">
           <div class="stack stack--loose">
             <div><p class="kicker">Not sharing</p><h1 class="h1" id="h-idle">Share a folder</h1></div>

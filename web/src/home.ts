@@ -22,22 +22,29 @@ import { loadWasm } from './wasm.ts'
 // spends the user activation.
 const wasmReady = loadWasm()
 
-const landing = document.querySelector<HTMLElement>('#main')!
-const app = document.querySelector<HTMLElement>('#app')!
 const idle = document.querySelector<HTMLElement>('#app-idle')!
 const serving = document.querySelector<HTMLElement>('#serving')!
 const bar = document.querySelector<HTMLElement>('#bar')!
-const navLinks = document.querySelector<HTMLElement>('.sitebar-links')!
+const pickers = [...document.querySelectorAll<HTMLElement>('.picker')]
 
-/** Show the dashboard (`/app/share/`) or the landing page (`/app/`). */
+/**
+ * Show the dashboard (`/app/share/`) or the landing page (`/app/`). The first
+ * view is set by a script in the head, before the first paint, so the page
+ * never shows the wrong one; this keeps it in step after.
+ */
 function showView(): void {
-  const onDashboard = location.pathname === SHARE_PATH
-  landing.hidden = onDashboard
-  app.hidden = !onDashboard
-  // The section links are the landing page's.
-  navLinks.hidden = onDashboard
+  document.documentElement.dataset.view = location.pathname === SHARE_PATH ? 'app' : 'landing'
 }
-showView()
+
+/**
+ * Change the screen as an app does: a cross-fade from the old view to the new
+ * one where the browser has view transitions, and at once where it has not.
+ */
+function changeScreen(change: () => void): void {
+  const start = (document as Document & { startViewTransition?: (update: () => void) => unknown }).startViewTransition
+  if (start && !matchMedia('(prefers-reduced-motion: reduce)').matches) start.call(document, change)
+  else change()
+}
 
 let sharing = false
 window.addEventListener('popstate', () => {
@@ -48,7 +55,7 @@ window.addEventListener('popstate', () => {
 
 // A picker: the landing page's and the idle dashboard's. Each has the 3 share
 // buttons, a switch for the reload, and a status line.
-for (const picker of document.querySelectorAll<HTMLElement>('.picker')) {
+for (const picker of pickers) {
   const buttons = [...picker.querySelectorAll<HTMLButtonElement>('[data-share]')]
   const reload = picker.querySelector<HTMLButtonElement>('.reload')!
   const status = picker.querySelector<HTMLElement>('.share-status')!
@@ -130,9 +137,9 @@ async function share(picked: Promise<FileSource>, what: string, from: From): Pro
     const provider = await startProvider(source, (served) => activity.add(served))
     // On by default: the viewers reload as from `agent-tunnel folder`.
     const watching = from.reload && source.watch !== undefined
-    if (watching) source.watch!((paths) => provider.notify(paths))
+    const unwatch = watching ? source.watch!((paths) => provider.notify(paths)) : () => {}
     from.status.textContent = ''
-    showServing(provider, source.live, watching, what)
+    showServing(provider, source.live, watching, what, unwatch)
   } catch (error) {
     from.status.textContent = `Could not start: ${String(error)}`
     for (const button of from.buttons) button.disabled = false
@@ -155,15 +162,17 @@ async function sampleSource(): Promise<FileSource> {
 const BARS = 30
 const SECONDS_PER_BAR = 2
 
-function showServing(provider: Provider, isLive: boolean, watching: boolean, what: string): void {
+function showServing(provider: Provider, isLive: boolean, watching: boolean, what: string, unwatch: () => void): void {
   sharing = true
-  // To the dashboard, with no load: this tab is the server.
-  if (location.pathname !== SHARE_PATH) history.pushState(null, '', SHARE_PATH)
-  showView()
-  idle.hidden = true
-  serving.hidden = false
-  bar.hidden = false
-  window.scrollTo({ top: 0 })
+  changeScreen(() => {
+    // To the dashboard, with no load: this tab is the server.
+    if (location.pathname !== SHARE_PATH) history.pushState(null, '', SHARE_PATH)
+    showView()
+    idle.hidden = true
+    serving.hidden = false
+    bar.hidden = false
+    window.scrollTo({ top: 0 })
+  })
 
   const link = new URL(shellPath(provider.ticket), location.href).href
   const pick = <T extends HTMLElement>(selector: string) => serving.querySelector<T>(selector)!
@@ -175,16 +184,34 @@ function showServing(provider: Provider, isLive: boolean, watching: boolean, wha
     : 'Snapshot: the files as they were when you picked them.'
   pick('#mode').textContent = mode
   pick('#st-mode').textContent = isLive ? (watching ? 'live, reloads' : 'live') : 'snapshot'
-  pick<HTMLButtonElement>('#copy').addEventListener('click', () => void copy(link))
-  pick<HTMLButtonElement>('#stop').addEventListener('click', async () => {
+  // `onclick`, not a listener: each share sets its own, and a 2nd share must not copy the 1st link.
+  pick<HTMLButtonElement>('#copy').onclick = () => void copy(link)
+  const stop = pick<HTMLButtonElement>('#stop')
+  stop.onclick = async () => {
+    // Stop in place, back to the idle dashboard: no load, no blink.
+    stop.disabled = true
+    stop.textContent = 'Stopping…'
+    clearInterval(sampler)
+    unwatch()
     window.removeEventListener('beforeunload', keepOpen)
     await provider.stop()
-    location.reload()
-  })
+    sharing = false
+    changeScreen(() => {
+      serving.hidden = true
+      idle.hidden = false
+      bar.hidden = true
+      stop.disabled = false
+      stop.textContent = 'Stop sharing'
+      for (const button of pickers.flatMap((picker) => [...picker.querySelectorAll<HTMLButtonElement>('[data-share]')])) {
+        button.disabled = false
+      }
+      window.scrollTo({ top: 0 })
+    })
+  }
   window.addEventListener('beforeunload', keepOpen)
 
   // 1 sampler for the floating status and the dashboard: takeBytesSent empties the counter.
-  const view = mountBar(bar)
+  const view = barView()
   const bars = pick('#up-bars')
   bars.replaceChildren(...Array.from({ length: BARS }, () => Object.assign(document.createElement('i'), { className: 'bar' })))
   const samples: number[] = Array(BARS).fill(0)
@@ -222,7 +249,15 @@ function showServing(provider: Provider, isLive: boolean, watching: boolean, wha
     }
   }
   update()
-  setInterval(update, SAMPLE_MS)
+  const sampler = setInterval(update, SAMPLE_MS)
+}
+
+let mountedBar: ReturnType<typeof mountBar> | undefined
+
+/** The floating status, mounted once: each mount would add its listeners again. */
+function barView(): ReturnType<typeof mountBar> {
+  mountedBar ??= mountBar(bar)
+  return mountedBar
 }
 
 /** `42 s`, `3 min 4 s`, `1 h 2 min`. */
@@ -238,7 +273,13 @@ function uptimeText(ms: number): string {
 class Activity {
   private static readonly SHOWN = 10
 
-  constructor(private readonly list: HTMLElement) {}
+  constructor(private readonly list: HTMLElement) {
+    // A new share starts with an empty list.
+    const empty = document.createElement('li')
+    empty.className = 'quiet activity-empty'
+    empty.textContent = 'No requests yet. Open the link to see them here.'
+    list.replaceChildren(empty)
+  }
 
   add({ method, path, status, at }: Served): void {
     this.list.querySelector('.activity-empty')?.remove()
