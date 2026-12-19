@@ -32,8 +32,10 @@ const Idle = component(function* () {
   yield () => (
     <section class="card span-12" id="app-idle" attrs={{ 'aria-labelledby': 'h-idle' }}>
       <div class="stack stack--loose">
-        <div>
-          <p class="kicker">Not sharing</p>
+        <div class="stack">
+          <span class="badge self-start">
+            <span class="dot"></span>Not sharing
+          </span>
           <h1 class="h1" id="h-idle">
             Share a folder
           </h1>
@@ -60,8 +62,10 @@ const LinkCard = component<{ current: Session }>(function* (props) {
     return (
       <section class="card span-12" attrs={{ 'aria-labelledby': 'what' }}>
         <div class="stack">
-          <div>
-            <p class="kicker">Sharing</p>
+          <div class="stack">
+            <span class="badge self-start" dataset={{ hue: 'green' }}>
+              <span class="dot" dataset={{ hue: 'green' }}></span>Sharing
+            </span>
             <h1 class="h2" id="what">
               {current.what}
             </h1>
