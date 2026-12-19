@@ -9,6 +9,9 @@ pub(crate) fn run(sh: &Shell) -> TaskOutcome {
     output::status("Checking", "file and directory names");
     crate::naming::run(sh)?;
 
+    output::status("Checking", "script languages");
+    crate::script_language::run(sh)?;
+
     output::status("Checking", "formatting");
     crate::fmt::check(sh)?;
 
