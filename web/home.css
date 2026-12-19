@@ -3,6 +3,8 @@
    these are that page's own styles, with the content of agent-tunnel. */
 
 html { scroll-behavior: smooth; scroll-padding-top: 96px; }
+/* No zoom on a double tap, as an app: a tap acts at once, and pinch still zooms. */
+html { touch-action: manipulation; }
 .site { --pad: 28px; }
 @media (max-width: 639px) { .site { --pad: 20px; } }
 
