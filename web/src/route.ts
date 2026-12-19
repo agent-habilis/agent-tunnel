@@ -13,9 +13,20 @@
  *                               goes over that shell's tunnel even when 2 tabs
  *                               show the same hash.
  *
+ * - `/app/share/`                the sharer dashboard, the app: share a folder
+ *                               from this tab, and watch the share. The home
+ *                               page starts a share and moves here, with no
+ *                               load: the tab is the server.
+ *
  * `_` is not Base58, so the frame prefix can never be a hash, and a shared
  * folder of any name is an ordinary deep link.
  */
+
+/** The address of the sharer dashboard. */
+export const SHARE_PATH = '/app/share/'
+
+/** Names below `/app/` that are pages, never a hash, though they are Base58. */
+const PAGES = new Set(['share'])
 
 const APP_PREFIX = '/app/'
 const FRAME_PREFIX = '/app/_site/'
@@ -41,7 +52,7 @@ export type SiteRequest = {
 /** The hash and site path of a shell path, `/app/<hash>/<path>`, or `null`. */
 export function shellRoute(pathname: string): ShellRoute | null {
   const match = SHELL_URL.exec(pathname)
-  if (!match || !HASH.test(match[1]!)) return null
+  if (!match || !HASH.test(match[1]!) || PAGES.has(match[1]!)) return null
   return { hash: match[1]!, path: match[2] ?? '/' }
 }
 

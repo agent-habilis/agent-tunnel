@@ -111,3 +111,8 @@ test('a request from the web app itself, or to a frame URL, stays', () => {
   expect(frameUrlFor(new URL('http://x/api'), '')).toBeNull()
   expect(frameUrlFor(new URL('http://x/api'), `http://other/app/_site/${HASH}/${FRAME}/`)).toBeNull()
 })
+
+test('the sharer dashboard is a page, never a hash', () => {
+  expect(shellRoute('/app/share/')).toBeNull()
+  expect(shellRoute('/app/share')).toBeNull()
+})

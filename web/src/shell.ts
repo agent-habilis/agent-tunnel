@@ -5,7 +5,7 @@
  */
 import { Tunnel, type TunnelEvents } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 
-import { mountBar, pathText, SAMPLE_MS, type BarModel } from './bar.ts'
+import { mountBar, pathText, pingText, SAMPLE_MS, type BarModel } from './bar.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './messages.ts'
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './reconnect.ts'
 import { reloadPlan, swapStylesheets } from './reload.ts'
@@ -25,7 +25,8 @@ const frame = document.querySelector<HTMLIFrameElement>('#site')!
 
 const model: BarModel = {
   state: 'connecting',
-  detail: pathText(null, null),
+  detail: pathText(null),
+  ping: pingText(null),
   bytesPerSecond: 0,
 }
 bar.update(model)
@@ -73,6 +74,7 @@ async function start({ hash, path }: ShellRoute): Promise<void> {
     for (const resolve of waiting) resolve(open)
     waiting = []
     model.state = 'connected'
+    model.trying = false
     sample()
     if (first) {
       frame.addEventListener('load', followFrame)
@@ -87,6 +89,7 @@ async function start({ hash, path }: ShellRoute): Promise<void> {
     open.close()
     tunnel = null
     model.state = 'disconnected'
+    model.trying = true
     model.detail = 'reconnecting…'
     bar.update(model)
   }
@@ -102,10 +105,12 @@ async function connect(hash: string, first: boolean): Promise<Tunnel> {
     }
     const waitMs = retryDelayMs(attempt)
     model.state = first ? 'connecting' : 'disconnected'
+    model.trying = false
     model.detail = retryText(waitMs)
     bar.update(model)
     await wait.sleep(waitMs)
-    model.detail = first ? pathText(null, null) : 'reconnecting…'
+    model.trying = true
+    model.detail = first ? pathText(null) : 'reconnecting…'
     bar.update(model)
   }
 }
@@ -178,7 +183,12 @@ async function registerWorker(): Promise<void> {
 let bytesSinceSample = 0
 
 function sample(): void {
-  if (tunnel && !tunnel.closed) model.detail = pathText(tunnel.transport, tunnel.rttMs ?? null)
+  if (tunnel && !tunnel.closed) {
+    model.detail = pathText(tunnel.transport)
+    model.ping = pingText(tunnel.rttMs ?? null)
+  } else {
+    model.ping = pingText(null)
+  }
   model.bytesPerSecond = (bytesSinceSample * 1000) / SAMPLE_MS
   bytesSinceSample = 0
   bar.update(model)

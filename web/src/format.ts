@@ -21,7 +21,7 @@ export function formatRate(bytesPerSecond: number): string {
 export function transportLabel(transport: string): string {
   switch (transport) {
     case 'webrtc':
-      return 'WebRTC direct'
+      return 'WebRTC'
     case 'relay':
       return 'relay'
     case 'ip':
