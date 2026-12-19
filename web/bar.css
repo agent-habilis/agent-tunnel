@@ -51,8 +51,7 @@
   min-height: var(--status-size);
   border-radius: calc(var(--status-size) / 2);
   overflow: hidden;
-  /* The sheen, off while it is judged: background: var(--status-sheen), var(--status-glass); */
-  background: var(--status-glass);
+  background: var(--status-sheen), var(--status-glass);
   -webkit-backdrop-filter: var(--status-blur);
   backdrop-filter: var(--status-blur);
   /* No drop shadow, as every floating layer: the glass and its edge. */

@@ -28,8 +28,7 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 0.5px rgb(255 255 255 / 0.18);
   --glass-sheen: radial-gradient(120% 70% at 25% 0%, rgb(255 255 255 / 0.1), transparent 55%);
 }
-/* The sheen, off while it is judged: */
-/* .sitebar-box, .toast, .stop-dialog { background-image: var(--glass-sheen); } */
+.sitebar-box, .toast, .stop-dialog { background-image: var(--glass-sheen); }
 /* Solid again where visage makes it solid, which the tokens above override. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root { --glass-fill: var(--gray6); --glass-fill-thick: var(--gray6); --glass-blur: none; --glass-sheen: none; }
