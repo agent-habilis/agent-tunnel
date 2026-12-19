@@ -150,5 +150,5 @@ async fn share_origin(
             }
         }
     }
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }

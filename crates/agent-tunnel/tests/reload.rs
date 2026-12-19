@@ -62,5 +62,5 @@ async fn an_edit_on_disk_reaches_the_viewer() -> Result<()> {
     timeout(WAIT, batch_with(&mut events, "/index.html")).await??;
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }

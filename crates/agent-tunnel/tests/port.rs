@@ -124,13 +124,14 @@ async fn provider(target: &str) -> Result<Provider> {
     let target: Target = target
         .parse()
         .map_err(|error: String| anyhow::anyhow!(error))?;
-    Provider::spawn(ProviderOpts {
+    let provider = Provider::spawn(ProviderOpts {
         origin: Origin::Port(Upstream::new(target)),
         changes: None,
         reach: Reach::Local,
         ice: IceConfig::host_only(),
     })
-    .await
+    .await?;
+    Ok(provider)
 }
 
 async fn connect(provider: &Provider) -> Result<(Endpoint, Connection)> {
@@ -205,7 +206,7 @@ async fn requests_reach_the_local_server() -> Result<()> {
     );
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }
 
 #[tokio::test]
@@ -223,7 +224,7 @@ async fn a_redirect_to_the_server_itself_becomes_a_path() -> Result<()> {
     );
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }
 
 #[tokio::test]
@@ -257,7 +258,7 @@ async fn text_from_the_server_goes_out_compressed() -> Result<()> {
     );
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }
 
 #[tokio::test]
@@ -276,5 +277,5 @@ async fn no_local_server_gets_a_502() -> Result<()> {
     );
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }

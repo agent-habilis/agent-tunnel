@@ -5,8 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use agent_tunnel_proto::Change;
-use anyhow::{Context as _, Result};
-use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
+use notify_debouncer_mini::notify::{self, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, Debouncer, new_debouncer};
 use tokio::sync::broadcast;
 
@@ -16,6 +15,24 @@ const DEBOUNCE: Duration = Duration::from_millis(100);
 
 /// A viewer that falls this far behind gets the next batches only.
 const BACKLOG: usize = 16;
+
+/// A failure to start a [`Watcher`].
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum WatchError {
+    /// The OS watcher did not start.
+    #[error("start the folder watcher")]
+    Start(#[source] notify::Error),
+    /// The OS watcher refused the folder.
+    #[error("watch {}", .path.display())]
+    Watch {
+        /// The folder.
+        path: PathBuf,
+        /// What the OS watcher reported.
+        #[source]
+        source: notify::Error,
+    },
+}
 
 /// Watches a folder for as long as it lives.
 pub struct Watcher {
@@ -36,7 +53,7 @@ impl Watcher {
     ///
     /// # Errors
     /// The OS watcher does not start.
-    pub fn start(root: &Path) -> Result<Self> {
+    pub fn start(root: &Path) -> Result<Self, WatchError> {
         let (changes, _) = broadcast::channel(BACKLOG);
         let sender = changes.clone();
         let base = root.to_path_buf();
@@ -46,11 +63,14 @@ impl Watcher {
                 sender.send(change).ok();
             }
         })
-        .context("start the folder watcher")?;
+        .map_err(WatchError::Start)?;
         debouncer
             .watcher()
             .watch(root, RecursiveMode::Recursive)
-            .with_context(|| format!("watch {}", root.display()))?;
+            .map_err(|source| WatchError::Watch {
+                path: root.to_path_buf(),
+                source,
+            })?;
         Ok(Self {
             changes,
             _debouncer: debouncer,
@@ -69,11 +89,10 @@ impl Watcher {
 fn change_of(result: DebounceEventResult, base: &Path) -> Option<Change> {
     match result {
         Ok(DebouncedEventBatch::Events(events)) => {
-            let mut paths: Vec<String> = events
-                .iter()
-                // A folder event comes with the events of its files,
-                // and some OSes report a folder for a file edit.
-                .filter(|event| !event.path.is_dir())
+            // A folder event comes with the events of its files, and some
+            // OSes report a folder for a file edit.
+            let files = events.iter().filter(|event| !event.path.is_dir());
+            let mut paths: Vec<String> = files
                 .filter_map(|event| site_path(base, &event.path))
                 .collect();
             paths.sort();
@@ -115,27 +134,45 @@ pub fn site_path(root: &Path, path: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::path::Path;
 
     #[test]
     fn a_path_below_the_root_maps_to_its_site_path() {
         let root = Path::new("/srv/site");
         assert_eq!(
-            site_path(root, Path::new("/srv/site/css/site.css")).as_deref(),
-            Some("/css/site.css")
+            super::site_path(root, Path::new("/srv/site/css/site.css")).as_deref(),
+            Some("/css/site.css"),
+            "a file in a subfolder keeps its folders, with a leading slash"
         );
         assert_eq!(
-            site_path(root, Path::new("/srv/site/name with spaces.txt")).as_deref(),
-            Some("/name with spaces.txt")
+            super::site_path(root, Path::new("/srv/site/name with spaces.txt")).as_deref(),
+            Some("/name with spaces.txt"),
+            "spaces stay as they are: the viewer compares decoded paths"
         );
     }
 
     #[test]
     fn the_root_hidden_files_and_outside_paths_do_not_count() {
         let root = Path::new("/srv/site");
-        assert_eq!(site_path(root, Path::new("/srv/site")), None);
-        assert_eq!(site_path(root, Path::new("/srv/site/.git/index")), None);
-        assert_eq!(site_path(root, Path::new("/srv/site/a/.swp")), None);
-        assert_eq!(site_path(root, Path::new("/srv/other/a.css")), None);
+        assert_eq!(
+            super::site_path(root, Path::new("/srv/site")),
+            None,
+            "the root is no file a page loads"
+        );
+        assert_eq!(
+            super::site_path(root, Path::new("/srv/site/.git/index")),
+            None,
+            "a file in a hidden folder is never served"
+        );
+        assert_eq!(
+            super::site_path(root, Path::new("/srv/site/a/.swp")),
+            None,
+            "a hidden file is never served"
+        );
+        assert_eq!(
+            super::site_path(root, Path::new("/srv/other/a.css")),
+            None,
+            "a path outside the root belongs to no viewer"
+        );
     }
 }

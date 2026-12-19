@@ -36,13 +36,14 @@ fn fixture() -> Result<TempDir> {
 }
 
 async fn provider(root: &Path) -> Result<Provider> {
-    Provider::spawn(ProviderOpts {
+    let provider = Provider::spawn(ProviderOpts {
         origin: Origin::Folder(Site::open(root)?),
         changes: None,
         reach: Reach::Local,
         ice: IceConfig::host_only(),
     })
-    .await
+    .await?;
+    Ok(provider)
 }
 
 async fn get(connection: &Connection, path: &str) -> Result<(ResponseHead, Vec<u8>)> {
@@ -118,7 +119,7 @@ async fn a_native_client_gets_files_over_quic() -> Result<()> {
     assert_eq!(head.status, 400, "a path out of the root is refused");
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }
 
 fn header<'a>(head: &'a ResponseHead, name: &str) -> Option<&'a str> {
@@ -252,7 +253,7 @@ async fn text_goes_out_compressed_as_the_client_accepts() -> Result<()> {
     assert_eq!(body.len(), 300_000, "the .bin arrives as it is on disk");
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }
 
 #[tokio::test]
@@ -310,7 +311,7 @@ async fn a_client_on_webrtc_gets_files_in_parallel() -> Result<()> {
     );
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }
 
 /// Needs the internet: the provider publishes to pkarr, and the client finds
@@ -347,5 +348,5 @@ async fn a_client_finds_the_provider_by_id_alone() -> Result<()> {
     assert_eq!(body, b"<h1>home</h1>", "the root arrives whole");
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }
