@@ -69,9 +69,11 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 
 /* The share controls. */
 .hint { max-width: 60ch; }
-/* The status line keeps its place, so Reaching a relay… shifts nothing. */
-.share-status { min-height: 1.5em; }
+/* The status line says only what went wrong (the progress is in the toast):
+   empty, it takes no room, so the card's padding is the space under the
+   buttons. A hole (<!---->) is no content to :empty. */
 .share-status { color: var(--yellow); }
+.share-status:empty { display: none; }
 #reload-row[hidden], .btn[hidden] { display: none; }
 .link-row .field { min-width: min(100%, 24rem); }
 .field input { all: unset; flex: 1; min-width: 0; font: inherit; }
