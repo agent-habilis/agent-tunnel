@@ -11,6 +11,11 @@ use percent_encoding::percent_decode_str;
 use crate::listing::{ListEntry, render_listing};
 use crate::mime;
 
+/// A file reply says how the share reads it, for the viewer's status:
+/// `live` here, as each request reads the file from disk. The same header as
+/// the browser provider's (`web/src/utils/site.ts`).
+pub const MODE_HEADER: &str = "x-agent-tunnel-mode";
+
 /// What 1 request resolves to.
 #[derive(Debug)]
 pub enum Answer {
@@ -128,6 +133,8 @@ impl Site {
             ),
             ("accept-ranges".into(), "bytes".into()),
             ("cache-control".into(), "no-cache".into()),
+            // Each request reads the file from disk: the viewer's status says `live`.
+            (MODE_HEADER.into(), "live".into()),
         ]);
         Answer::File {
             head: ResponseHead { status, headers },
@@ -352,6 +359,7 @@ mod tests {
             Some("text/html; charset=utf-8")
         );
         assert_eq!(header(&head, "content-length"), Some("13"));
+        assert_eq!(header(&head, MODE_HEADER), Some("live"));
     }
 
     #[tokio::test]
