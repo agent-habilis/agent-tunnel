@@ -34,7 +34,12 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 .i-earth { --i: url("/icons/earth.svg"); }
 .i-copy { --i: url("/icons/copy.svg"); }
 .i-arrow { --i: url("/icons/arrow-up-right.svg"); }
-.on-solid { background: var(--bg); color: var(--green); }
+.on-solid { background: var(--label); color: var(--blue); }
+/* White on blue, as the brand badge (visage draws a symbol on a hue in black). */
+.feature .i-badge[data-hue] { color: var(--label); }
+/* The one loud tile: solid blue, as the brand badge, with white text. visage's
+   solid tile has black text, made for its light hues; blue wants white. */
+.card--accent { color: var(--label); --text: var(--label); --text-strong: var(--label); --text-quiet: color-mix(in srgb, var(--label) 82%, var(--blue)); }
 
 /* Hero. */
 .hero { display: grid; align-content: space-between; gap: var(--space-6); container-type: inline-size; }
