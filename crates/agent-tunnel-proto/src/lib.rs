@@ -38,3 +38,9 @@ pub const HTTP_ALPN: &[u8] = b"agent-tunnel/http/1";
 /// The stream must not just drop: the drop finishes it, and the body then looks
 /// complete.
 pub const CUT_BODY: u32 = 1;
+
+/// A request header from a viewer: its browser and system, `Safari · iPad`,
+/// for the sharer's dashboard. A service worker cannot read `user-agent`, so
+/// the viewer's page sends this one. The provider of a local server drops
+/// it: it is the tunnel's, not the page's.
+pub const VIEWER_HEADER: &str = "agent-tunnel-viewer";

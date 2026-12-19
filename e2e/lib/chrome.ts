@@ -118,6 +118,18 @@ export class Chrome implements Browser {
     return ChromePage.connect(target.webSocketDebuggerUrl, this.consoleLine);
   }
 
+  /**
+   * The tab whose URL ends with `suffix`, once there is one: a tab that a page opened by itself,
+   * such as a plain text file, which the viewer opens in a tab of its own.
+   */
+  async openedPage(suffix: string): Promise<Page> {
+    const target: any = await until(`a tab on …${suffix}`, async () => {
+      const targets: any[] = await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json();
+      return targets.find((each) => each.type === "page" && each.url.endsWith(suffix));
+    });
+    return ChromePage.connect(target.webSocketDebuggerUrl, this.consoleLine);
+  }
+
   private readonly consoleLine = (line: string) => {
     appendFileSync(join(this.opts.dir, "console.log"), `${stamp()} [${this.name}] ${line}\n`);
     if (this.opts.verbose) console.log(`      [${this.name}] ${line}`);

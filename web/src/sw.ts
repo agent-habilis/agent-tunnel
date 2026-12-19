@@ -3,8 +3,8 @@
  * Answers every fetch under `/app/_site/<hash>/` over the tunnel that the shell
  * page holds. See `messages.ts` for the protocol.
  */
-import { frameUrlFor, isShellOf, siteLocation, siteRequest, type SiteRequest } from './route.ts'
-import type { FetchRequest, OwnerQuery, ShellReply, WorkerSignal } from './messages.ts'
+import { frameUrlFor, isShellOf, siteLocation, siteRequest, type SiteRequest } from './utils/route.ts'
+import type { FetchRequest, OwnerQuery, ShellReply, WorkerSignal } from './utils/messages.ts'
 
 declare const self: ServiceWorkerGlobalScope
 
@@ -32,9 +32,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
   const site = siteRequest(url)
   if (site) {
-    // A frame URL opened as a page has no shell around it. The server sends
-    // it to the shell link of the same path.
-    if (event.request.destination === 'document') return
+    if (event.request.destination === 'document') {
+      event.respondWith(asPage(event.request, site))
+      return
+    }
     event.respondWith(viaShell(event.request, site))
     return
   }
@@ -45,6 +46,17 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fromClient(event.request, url, event.clientId))
   }
 })
+
+/**
+ * A frame URL opened as a page of its own, as a viewer on iOS opens a PDF
+ * (iOS draws a PDF in a frame as an image of its first page). While the shell
+ * that holds the frame is open, its tunnel answers. Else there is no shell
+ * around it: the server sends it to the shell link of the same path.
+ */
+async function asPage(request: Request, site: SiteRequest): Promise<Response> {
+  if (await ownerOf(site.hash, site.frame)) return viaShell(request, site)
+  return fetch(request)
+}
 
 /** Client id → its URL. A client keeps its URL for life: a navigation makes a new client. */
 const clientUrls = new Map<string, string>()

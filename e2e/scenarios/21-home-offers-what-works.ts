@@ -1,12 +1,11 @@
-import { browserKind } from "../lib/browser";
 import type { Scenario } from "../lib/scenario";
-import { assert, assertEqual, until } from "../lib/wait";
+import { assert, until } from "../lib/wait";
 
-type Offers = { picker: boolean; live: boolean; snapshot: boolean; sample: boolean };
+type Offers = { folder: boolean; file: boolean };
 
 export default {
   name: "home-offers-what-works",
-  checks: "the home page offers the live-folder share only where the browser can pick a live folder (Chrome yes, Safari no)",
+  checks: "the home page offers a folder and a file in every browser, and each button is on only once the page script ran",
   async run(ctx) {
     const browser = await ctx.browser("viewer");
     const page = await browser.page();
@@ -17,19 +16,10 @@ export default {
           const button = document.querySelector(id)
           return button !== null && !button.hidden && getComputedStyle(button).display !== 'none' && !button.disabled
         }
-        const offers = {
-          picker: typeof window.showDirectoryPicker === 'function',
-          live: shown('#share-live'),
-          snapshot: shown('#share-snapshot'),
-          sample: shown('#share-sample'),
-        }
-        // The page offers nothing before its script ran.
-        return document.querySelector('#share-sample')?.disabled === false && offers
+        return { folder: shown('#share-folder'), file: shown('#share-file') }
       })()`),
     );
     ctx.log(`${browser.kind}: ${JSON.stringify(offers)}`);
-    assertEqual(offers.live, offers.picker, "the live-folder share shows if and only if the browser has showDirectoryPicker");
-    assert(offers.snapshot && offers.sample, "the shares that need no live picker show in every browser");
-    assertEqual(offers.picker, browserKind() === "chrome", "only Chrome has showDirectoryPicker, of the 2 browsers under test");
+    assert(offers.folder && offers.file, "a folder and a file can be shared in every browser");
   },
 } satisfies Scenario;

@@ -8,6 +8,22 @@ body {
   height: 100%;
 }
 
+/* No zoom on a double tap of the status, as an app: pinch still zooms. On
+   every element, as a browser looks only up to the nearest scroller. The
+   shared site is the user's page, and keeps its own. */
+*,
+*::before,
+*::after {
+  touch-action: manipulation;
+}
+
+html {
+  /* No text selection on the status, as in an app. The shared site is a
+     document of its own, and keeps its own. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* The shared site takes the whole viewport: the status floats over it. */
 #site {
   position: fixed;

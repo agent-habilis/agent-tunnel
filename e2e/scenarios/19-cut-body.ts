@@ -78,7 +78,7 @@ export default {
     }
 
     const tab = await (await ctx.chrome("provider")).page();
-    const link = await shareFromHome(ctx, tab, "#share-live", SETUP);
+    const link = await shareFromHome(ctx, tab, "#share-folder", SETUP);
     await viewer.goto(link);
     await h1Is(viewer, "tab");
     await onWebRtc(viewer);

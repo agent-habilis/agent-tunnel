@@ -3,13 +3,39 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable",
+      "DOM.AsyncIterable"
+    ],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
-    "types": ["bun"]
+    "types": [
+      "bun"
+    ],
+    "jsx": "react-jsx",
+    "jsxImportSource": "visage-dom",
+    "paths": {
+      "visage-dom": [
+        "./vendor/visage-dom/src/index.ts"
+      ],
+      "visage-dom/hydrate": [
+        "./vendor/visage-dom/src/dom/hydrate.ts"
+      ],
+      "visage-dom/*": [
+        "./vendor/visage-dom/src/*/index.ts"
+      ]
+    }
   },
-  "include": ["**/*.ts"],
-  "exclude": ["dist", "node_modules"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ],
+  "exclude": [
+    "dist",
+    "node_modules"
+  ]
 }

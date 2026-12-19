@@ -3,9 +3,10 @@
 //
 // Each takes a viewer that shows the sample site's home, and leaves it on some other page.
 
-import type { Page } from "./browser";
+import type { Browser, Page } from "./browser";
+import type { Chrome } from "./chrome";
 import { knownFailure } from "./known";
-import { click, h1Is, inFrame, onWebRtc, shellPath } from "./viewer";
+import { click, h1Is, inFrame, onWebRtc, shellPath, tap } from "./viewer";
 import { assert, assertEqual, until } from "./wait";
 
 type Log = (message: string) => void;
@@ -107,7 +108,7 @@ export async function checkGallery(page: Page, open: (url: string) => Promise<Pa
   await page.front();
 }
 
-export async function checkListing(page: Page, log: Log) {
+export async function checkListing(page: Page, browser: Browser, log: Log) {
   const root = await shellPath(page);
   await click(page, 'a[href="files/"]');
   await h1Is(page, "Index of /files/");
@@ -125,12 +126,20 @@ export async function checkListing(page: Page, log: Log) {
   await click(page, 'a[href="../"]');
   await h1Is(page, "Index of /files/docs/");
   assertEqual(await shellPath(page), `${root}files/docs/`, "Parent Directory goes 1 folder up");
-  await click(page, 'a[href="guide.md"]');
-  const guide = await until("the file opens from the listing", () =>
-    inFrame<string | null>(page, `doc.body?.innerText.includes('# Guide') ? doc.body.innerText : null`),
+  // Plain text opens in a tab of its own, reflowed to the screen; the viewer stays on the listing.
+  // The tab needs a real mouse click, which only a DevTools command sends: Safari cannot.
+  if (browser.kind !== "chrome") {
+    log(`${browser.kind}: a file that opens in a tab of its own is not checked (it needs a real click)`);
+    return;
+  }
+  await tap(page, 'a[href="guide.md"]');
+  const tab = await (browser as Chrome).openedPage("/files/docs/guide.md");
+  const guide = await until("the file opens from the listing in a tab of its own", () =>
+    tab.evaluate<string | null>(`document.body?.innerText.includes('# Guide') ? document.body.innerText : null`),
   );
   assert(guide.startsWith("# Guide"), "a file opens from the listing");
-  assertEqual(await shellPath(page), `${root}files/docs/guide.md`, "the address bar follows into the listing");
+  assertEqual(await shellPath(page), `${root}files/docs/`, "the viewer stays on the listing");
+  await tab.close();
 }
 
 /**
@@ -159,7 +168,7 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
     type Box = { open: boolean; left: number; bottom: number; right: number; width: number; height: number; overflow: boolean; site: boolean; parts: number };
     const folded = await page.evaluate<Box>(box(false));
     assert(folded.open && Math.round(folded.width) === 56 && Math.round(folded.height) === 56, `the ${label} status is a 56 px circle at ${width} px (got ${folded.width}x${folded.height})`);
-    assert(Math.abs(folded.left - (Math.max(0, (width - 1240) / 2) + (width < 640 ? 16 : 20))) < 1 && Math.abs(folded.bottom - 12) < 1, `the ${label} status sits where the site bar does, mirrored to the bottom, at ${width} px (got left ${folded.left}, bottom ${folded.bottom})`);
+    assert(Math.abs(folded.left - 12) < 1 && Math.abs(folded.bottom - 12) < 1, `the ${label} status sits 12 px from the bottom-left corner at ${width} px (got left ${folded.left}, bottom ${folded.bottom})`);
     assert(folded.site, `the ${label} site takes the whole viewport at ${width} px`);
 
     await page.evaluate(`(() => {
