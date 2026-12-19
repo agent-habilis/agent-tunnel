@@ -113,7 +113,8 @@ pub struct Tunnel {
     /// The provider, if the connection runs over a WebRTC session to it.
     webrtc_peer: Option<EndpointId>,
     /// Held to keep them bound: a dropped endpoint closes its connections.
-    _signal: Endpoint,
+    /// The signal endpoint has the tunnel's key, so its id is this viewer's.
+    signal: Endpoint,
     _data: Option<Endpoint>,
     hub: Arc<BrowserHubTransport>,
 }
@@ -185,7 +186,7 @@ impl Tunnel {
         Ok(Self {
             connection,
             webrtc_peer,
-            _signal: signal,
+            signal,
             _data: data,
             hub,
         })
@@ -271,6 +272,14 @@ impl Tunnel {
                 .close(0u32.into(), b"the WebRTC session closed");
         }
         session_lost
+    }
+
+    /// This viewer's endpoint id, hex: the provider sees the connection come
+    /// from it, and both ends name the viewer after it.
+    #[wasm_bindgen(getter, js_name = "localId")]
+    #[must_use]
+    pub fn local_id(&self) -> String {
+        self.signal.id().to_string()
     }
 
     /// The transport that carries the traffic now: `webrtc`, `relay`, `ip`,
