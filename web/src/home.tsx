@@ -4,10 +4,11 @@
  * sharer dashboard. A move between them is no load: the tab is the server,
  * and a load would end the share.
  *
- * The server rendered all of it to HTML (ssr.ts); these renders replace that
- * HTML with the same, live.
+ * The server rendered all of it to HTML (ssr.ts). These take it over node for
+ * node (visage's hydrate): nothing is rebuilt, so the first paint is the page,
+ * with no blink. A mismatch renders anew and warns in the console.
  */
-import { render } from 'visage-dom'
+import { hydrate } from 'visage-dom/hydrate'
 
 import { App } from './app.tsx'
 import { StopDialog } from './components/stop-dialog/index.tsx'
@@ -20,6 +21,6 @@ showView()
 // Back and Forward move between the 2 screens with no load: a share runs on.
 window.addEventListener('popstate', () => showView())
 
-render(<App />, document.querySelector('#site-root')!)
-render(<StopDialog />, document.querySelector('#dialog-root')!)
-render(<ToastView />, document.querySelector('#toast-root')!)
+hydrate(<App />, document.querySelector('#site-root')!)
+hydrate(<StopDialog />, document.querySelector('#dialog-root')!)
+hydrate(<ToastView />, document.querySelector('#toast-root')!)
