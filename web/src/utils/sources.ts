@@ -8,6 +8,7 @@
  * - {@link snapshotSource}: the `File`s from `<input webkitdirectory>` (every
  *   browser). The browser pins them to the pick: a later edit on disk is not
  *   seen, and a changed file can fail to read.
+ * - {@link fileSource}: 1 `File` from `<input type="file">`, as a snapshot.
  */
 
 import type { ListEntry } from './listing.ts'
@@ -116,6 +117,24 @@ export function snapshotSource(entries: readonly SnapshotEntry[]): FileSource {
         ...[...files].filter(([path]) => isChild(path)).map(([path, file]) => fileEntry(path.slice(prefix.length), file)),
         ...[...dirs].filter(isChild).map((path) => dirEntry(path.slice(prefix.length))),
       ]
+    },
+  }
+}
+
+/**
+ * 1 file, at the root of the link and at its own name: the link opens the file
+ * itself. Nothing else is shared, so the links of an HTML file to its images
+ * or pages find nothing.
+ */
+export function fileSource(file: File): FileSource {
+  return {
+    live: false,
+    async resolve(segments) {
+      if (segments.length === 0 || (segments.length === 1 && segments[0] === file.name)) return { kind: 'file', file }
+      return null
+    },
+    async list() {
+      return null
     },
   }
 }

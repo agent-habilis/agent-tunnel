@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { contentType } from './mime.ts'
 import { answer, type Reply } from './site.ts'
-import { liveSource, pickedEntries, snapshotSource, type DirectoryHandle } from './sources.ts'
+import { fileSource, liveSource, pickedEntries, snapshotSource, type DirectoryHandle } from './sources.ts'
 
 const file = (name: string, text: string) => new File([text], name)
 
@@ -110,6 +110,16 @@ test('a folder pick drops the picked folder name', () => {
 test('a snapshot skips a picked path with a parent component', async () => {
   const source = snapshotSource([{ path: '../x.txt', file: file('x.txt', 'x') }])
   expect(await source.resolve(['x.txt'])).toBeNull()
+})
+
+test('a file share serves the file at the root and at its name, and nothing else', async () => {
+  const source = fileSource(file('report.pdf', '%PDF'))
+  const root = await answer(source, 'GET', '/')
+  expect(root.status).toBe(200)
+  expect(await text(root)).toBe('%PDF')
+  expect(header(root, 'content-type')).toBe(contentType('report.pdf'))
+  expect((await answer(source, 'GET', '/report.pdf')).status).toBe(200)
+  expect((await answer(source, 'GET', '/style.css')).status).toBe(404)
 })
 
 test('the MIME table matches the native one on a few names', () => {
