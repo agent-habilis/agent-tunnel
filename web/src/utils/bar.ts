@@ -22,6 +22,8 @@ export type BarModel = {
   detailName?: string
   /** The round trip to the provider, `24 ms`. No ping, no row: a provider has a viewer per tunnel. */
   ping?: string
+  /** A viewer's friendly name, `quiet-otter`, as the sharer's dashboard shows it. No name, no row. */
+  name?: string
   bytesPerSecond: number
 }
 

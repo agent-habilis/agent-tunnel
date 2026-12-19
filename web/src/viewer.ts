@@ -10,6 +10,7 @@ import { signal } from 'visage-dom'
 
 import { agentLabel, VIEWER_HEADER } from './utils/agent.ts'
 import { pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar.ts'
+import { viewerName } from './utils/viewer-name.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './utils/messages.ts'
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect.ts'
 import { reloadPlan, swapStylesheets } from './utils/reload.ts'
@@ -96,7 +97,8 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
     tunnel = open
     for (const resolve of waiting) resolve(open)
     waiting = []
-    setStatus({ state: 'connected', trying: false })
+    // The sharer's dashboard names this viewer after its key: the same name here.
+    setStatus({ state: 'connected', trying: false, name: viewerName(open.localId) })
     sample()
     if (first) {
       frame.addEventListener('load', () => followFrame(frame))

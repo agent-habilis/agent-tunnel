@@ -94,6 +94,12 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
                   <dt>Status</dt>
                   <dd class="state-text">{label}</dd>
                 </div>
+                {model.name !== undefined && (
+                  <div class="name-row">
+                    <dt>Name</dt>
+                    <dd class="name">{model.name}</dd>
+                  </div>
+                )}
                 <div>
                   <dt class="detail-name">{model.detailName ?? 'Path'}</dt>
                   <dd class="detail">{model.detail}</dd>
