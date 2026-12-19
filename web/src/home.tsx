@@ -14,17 +14,13 @@ import { Status } from './components/status/index.tsx'
 import { StopDialog } from './components/stop-dialog/index.tsx'
 import { ToastView } from './components/toast/index.tsx'
 import { showView } from './screen.ts'
-import { phase, prepare, rate, session, viewers } from './state.ts'
+import { prepare, rate, session, viewers } from './state.ts'
 import { viewersText, type BarModel } from './utils/bar.ts'
-import { SHARE_PATH } from './utils/route.ts'
 
 prepare()
 showView()
-window.addEventListener('popstate', () => {
-  // Back to the landing page while this tab serves: stay on the dashboard.
-  if (phase.peek() !== 'idle' && location.pathname !== SHARE_PATH) history.pushState(null, '', SHARE_PATH)
-  showView()
-})
+// Back and Forward move between the 2 screens with no load: a share runs on.
+window.addEventListener('popstate', () => showView())
 
 /** The floating status of the sharer, while it shares. */
 const sharerStatus = computed<BarModel | null>(() =>

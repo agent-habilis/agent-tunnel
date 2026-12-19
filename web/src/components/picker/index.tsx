@@ -7,8 +7,9 @@ import { component, signal } from 'visage-dom'
 
 import { canPickLive, pickFolderFiles, pickLiveFolder } from '../../utils/pick.ts'
 import { liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
-import { changeScreen, toDashboard } from '../../screen.ts'
-import { phase, share } from '../../state.ts'
+import { changeScreen, onScreenLink, toDashboard } from '../../screen.ts'
+import { phase, session, share } from '../../state.ts'
+import { SHARE_PATH } from '../../utils/route.ts'
 
 type Kind = 'live' | 'snapshot' | 'sample'
 
@@ -55,6 +56,20 @@ export const Picker = component<{ landing?: boolean; hint: string }>(function* (
   yield () => {
     const busy = phase.value !== 'idle'
     const id = (name: string) => (props.landing ? name : undefined)
+    const current = session.value
+    // This tab shares already, and the landing page shows: say so, and lead back.
+    if (current && props.landing)
+      return (
+        <div class="stack picker" id={id('pick')}>
+          <p class="strong">{`Sharing ${current.what.charAt(0).toLowerCase()}${current.what.slice(1)} from this tab.`}</p>
+          <div class="row row--wrap">
+            <a class="btn btn--primary btn--lg" href={SHARE_PATH} onclick={onScreenLink(SHARE_PATH)}>
+              Open the dashboard
+            </a>
+          </div>
+          <p class="quiet hint">Keep this tab open: it is the server.</p>
+        </div>
+      )
     return (
       <div class="stack picker" id={id('pick')}>
         <div class="row row--wrap">

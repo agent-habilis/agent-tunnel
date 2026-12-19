@@ -5,11 +5,14 @@
  */
 import { component } from 'visage-dom'
 
+import { onScreenLink } from '../../screen.ts'
+
 export const SiteBar = component(function* () {
   yield () => (
     <header class="sitebar">
       <nav class="sitebar-box" attrs={{ 'aria-label': 'Main' }}>
-        <a class="sitebar-name" href="#overview">
+        {/* To the landing page, on either screen, with no load: a share runs on. */}
+        <a class="sitebar-name" href="/app/" onclick={onScreenLink('/app/')}>
           <span class="i-badge brand-badge" attrs={{ 'aria-hidden': 'true' }}>
             <span class="i i-tram"></span>
           </span>

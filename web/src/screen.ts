@@ -33,3 +33,25 @@ export function toDashboard(): void {
   showView()
   window.scrollTo({ top: 0 })
 }
+
+/**
+ * To a screen of the page, `/app/` or `/app/share/`, with a cross-fade and no
+ * load: a share runs on in this tab, whichever screen shows.
+ */
+export function go(path: string): void {
+  changeScreen(() => {
+    if (location.pathname !== path) history.pushState(null, '', path)
+    showView()
+    window.scrollTo({ top: 0 })
+  })
+}
+
+/** A link to a screen: a plain link for the server's HTML, a move with no load in the browser. */
+export function onScreenLink(path: string): (event: MouseEvent) => void {
+  return (event) => {
+    // A new tab or window, by a modifier or the middle button: the browser's own.
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    go(path)
+  }
+}
