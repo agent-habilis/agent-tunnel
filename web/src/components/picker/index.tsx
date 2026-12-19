@@ -65,7 +65,7 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
     if (current && props.landing)
       return (
         <div class="stack picker" id={id('pick')}>
-          <p class="strong">{`Sharing ${current.what.charAt(0).toLowerCase()}${current.what.slice(1)} from this tab.`}</p>
+          <div class="strong">{`Sharing ${current.what.charAt(0).toLowerCase()}${current.what.slice(1)} from this tab.`}</div>
           <div class="row row--wrap">
             <a class="btn btn--primary btn--lg" href={SHARE_PATH} onclick={onScreenLink(SHARE_PATH)}>
               Open the dashboard

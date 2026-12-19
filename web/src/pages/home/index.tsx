@@ -30,6 +30,12 @@ const FEATURES = [
 
 const hidden = { 'aria-hidden': 'true' }
 
+/**
+ * The landing page. Its text is in divs, not paragraphs: Safari offers Reader
+ * for a page that reads as an article (enough prose in <p>), and this one is
+ * an app. There is no way to turn Reader off; this only makes Safari less
+ * likely to offer it.
+ */
 export const HomePage = component(function* () {
   yield () => (
     <main class="bento" id="main">
@@ -45,22 +51,22 @@ export const HomePage = component(function* () {
           </span>
         </div>
         <div class="stack stack--loose">
-          <p class="lead">
+          <div class="lead">
             Share a folder as a website, from this tab. Viewers load it peer to peer, straight from your browser. No server
             stores a byte.
-          </p>
+          </div>
           <Picker landing />
         </div>
       </section>
 
       <section class="card card--spread span-12" id="install" attrs={{ 'aria-labelledby': 'h-install' }}>
         <div>
-          <p class="kicker">From a terminal</p>
+          <div class="kicker">From a terminal</div>
           <h2 class="h2" id="h-install">
             Install
           </h2>
         </div>
-        <p>To share from a terminal, a folder or a local HTTP server:</p>
+        <div>To share from a terminal, a folder or a local HTTP server:</div>
         <ol class="steps numbered">
           {STEPS.map((step) => (
             <li>
@@ -74,7 +80,7 @@ export const HomePage = component(function* () {
             </li>
           ))}
         </ol>
-        <p class="quiet">Each command prints the link, and runs until ctrl-c.</p>
+        <div class="quiet">Each command prints the link, and runs until ctrl-c.</div>
       </section>
 
       <div class="span-12 section-head" id="features">
@@ -87,7 +93,7 @@ export const HomePage = component(function* () {
           </span>
           <div class="stack stack--sm">
             <h3 class="h3">{feature.title}</h3>
-            <p>
+            <div class="quiet">
               {typeof feature.text === 'string' ? (
                 feature.text
               ) : (
@@ -97,7 +103,7 @@ export const HomePage = component(function* () {
                   {feature.text[2]}
                 </>
               )}
-            </p>
+            </div>
           </div>
         </section>
       ))}
