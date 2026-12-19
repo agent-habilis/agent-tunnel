@@ -31,7 +31,9 @@
   position: fixed;
   /* Over the site bar of the home page too. */
   z-index: 40;
-  left: max(var(--status-side), env(safe-area-inset-left));
+  /* On the left edge of the visage page, as its site bar: the page is at most
+     1240px wide and centred, with the side margin inside. */
+  left: calc(max(0px, (100vw - 1240px) / 2) + max(var(--status-side), env(safe-area-inset-left)));
   bottom: calc(var(--status-edge-gap) + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column-reverse;
