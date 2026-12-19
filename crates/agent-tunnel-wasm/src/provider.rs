@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agent_tunnel_proto::{
-    CUT_BODY, HTTP_ALPN, Headers, RequestHead, ResponseHead, SIGNAL_ALPN, Ticket, encode_head,
+    Change, CUT_BODY, HTTP_ALPN, Headers, RequestHead, ResponseHead, SIGNAL_ALPN, Ticket, encode_head,
     read_head, relay_ladder,
 };
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
@@ -21,6 +21,7 @@ use habilis_network_iroh_webrtc_transport::{
     browser_answer,
 };
 use js_sys::{Function, Promise, Reflect, Uint8Array};
+use tokio::sync::broadcast;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -41,8 +42,14 @@ pub struct Provider {
     viewers: Rc<Cell<u32>>,
     /// Response body bytes sent since the last [`Provider::take_bytes_sent`].
     bytes_sent: Rc<Cell<f64>>,
+    /// The changes for [`Provider::notify`], to every viewer.
+    changes: broadcast::Sender<Change>,
     _hub: Arc<BrowserHubTransport>,
 }
+
+/// A viewer that falls this far behind gets the next changes only, as from
+/// the native provider.
+const BACKLOG: usize = 16;
 
 #[wasm_bindgen]
 impl Provider {
@@ -72,18 +79,21 @@ impl Provider {
         }
         .encode();
 
+        let (changes, _) = broadcast::channel(BACKLOG);
         let counters = Counters::default();
         spawn_local(accept_loop(
             endpoint.clone(),
             Arc::clone(&hub),
             handler,
             counters.clone(),
+            changes.clone(),
         ));
         Ok(Self {
             endpoint,
             ticket,
             viewers: counters.viewers,
             bytes_sent: counters.bytes_sent,
+            changes,
             _hub: hub,
         })
     }
@@ -108,6 +118,15 @@ impl Provider {
         self.bytes_sent.replace(0.0)
     }
 
+    /// Tell every viewer that files changed: paths below the site root,
+    /// starting with `/`, not percent-encoded. No paths means "something
+    /// changed". A viewer reloads what the paths touch, as for a watched
+    /// folder of the native provider.
+    pub fn notify(&self, paths: Vec<String>) {
+        // An error means no viewer: nobody to tell.
+        drop(self.changes.send(Change { paths }));
+    }
+
     /// Stop to accept and close every connection.
     pub async fn stop(&self) {
         self.endpoint.close().await;
@@ -127,14 +146,16 @@ async fn accept_loop(
     hub: Arc<BrowserHubTransport>,
     handler: Function,
     counters: Counters,
+    changes: broadcast::Sender<Change>,
 ) {
     let local = endpoint.id();
     while let Some(incoming) = endpoint.accept().await {
         let hub = Arc::clone(&hub);
         let handler = handler.clone();
         let counters = counters.clone();
+        let changes = changes.subscribe();
         spawn_local(async move {
-            if let Err(error) = serve(incoming, local, &hub, handler, &counters).await {
+            if let Err(error) = serve(incoming, local, &hub, handler, &counters, changes).await {
                 web_sys::console::debug_1(&error);
             }
         });
@@ -147,6 +168,7 @@ async fn serve(
     hub: &BrowserHubTransport,
     handler: Function,
     counters: &Counters,
+    changes: broadcast::Receiver<Change>,
 ) -> Result<(), JsValue> {
     let connection = incoming
         .accept()
@@ -158,7 +180,12 @@ async fn serve(
         alpn if alpn == HTTP_ALPN => {
             let viewers = &counters.viewers;
             viewers.set(viewers.get() + 1);
-            serve_http(&connection, &handler, &counters.bytes_sent).await;
+            // `push_changes` never ends on its own: the connection does.
+            tokio::select! {
+                biased;
+                () = serve_http(&connection, &handler, &counters.bytes_sent) => {}
+                () = push_changes(&connection, changes) => {}
+            }
             viewers.set(viewers.get() - 1);
             // Without this the session stays in the hub until its channel
             // times out.
@@ -199,6 +226,32 @@ async fn answer_signal(
     pending.complete(hub, remote).await?;
     connection.close(0u32.into(), b"jsep done");
     Ok(())
+}
+
+/// 1 unidirectional stream for the life of the connection, with 1 framed
+/// [`Change`] per [`Provider::notify`]. It opens at the first change, so a
+/// share that never notifies never opens it. It never returns: the caller
+/// ends it with the connection.
+async fn push_changes(connection: &Connection, mut changes: broadcast::Receiver<Change>) {
+    let mut send: Option<SendStream> = None;
+    loop {
+        let change = match changes.recv().await {
+            Ok(change) => change,
+            // Some changes are lost: say that something changed.
+            Err(broadcast::error::RecvError::Lagged(_)) => Change { paths: vec![] },
+            Err(broadcast::error::RecvError::Closed) => break,
+        };
+        if send.is_none() {
+            send = connection.open_uni().await.ok();
+        }
+        let (Some(stream), Ok(frame)) = (send.as_mut(), encode_head(&change)) else {
+            continue;
+        };
+        if stream.write_all(&frame).await.is_err() {
+            break;
+        }
+    }
+    std::future::pending::<()>().await;
 }
 
 async fn serve_http(connection: &Connection, handler: &Function, bytes_sent: &Rc<Cell<f64>>) {

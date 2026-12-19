@@ -24,7 +24,8 @@ export type ProcOptions = {
   signal?: (signal: Signal) => void;
 };
 
-type Signal = "INT" | "TERM" | "HUP" | "KILL";
+/** The signals a scenario sends: stop, kill, hang up, and pause (STOP) and resume (CONT). */
+export type Signal = "INT" | "TERM" | "HUP" | "KILL" | "STOP" | "CONT";
 
 export class Proc {
   private readonly proc: Subprocess<"ignore", "pipe", "pipe">;
@@ -93,6 +94,15 @@ export class Proc {
 
   get exitCode(): number | null {
     return this.proc.exitCode;
+  }
+
+  /**
+   * Freeze the child (SIGSTOP), or let it go on (SIGCONT): a provider that hangs, as on a laptop
+   * that sleeps. Its connections stay open, and its peers hear nothing.
+   */
+  pause(paused: boolean) {
+    this.opts.record(`${paused ? "pause" : "resume"} ${this.name}`);
+    this.send(paused ? "STOP" : "CONT");
   }
 
   send(signal: Signal) {

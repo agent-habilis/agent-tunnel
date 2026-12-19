@@ -15,12 +15,14 @@ import {
   GONE_TEXT,
   type ClientHints,
   interceptPlan,
+  Latest,
   MAX_REDIRECTS,
   nextStep,
   splitAnswerId,
   withAnswerId,
 } from './forms.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './messages.ts'
+import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './reconnect.ts'
 import { reloadPlan, swapStylesheets } from './reload.ts'
 import { newFrameId, shellLinkFor, shellRoute, siteLocation, sitePath, siteRequest, type ShellRoute } from './route.ts'
 import { loadWasm } from './wasm.ts'
@@ -51,24 +53,80 @@ if (route) {
   })
 }
 
+/** The open tunnel, or `null` while the shell connects again. */
+let tunnel: Tunnel | null = null
+/** The requests that came while there was no tunnel: they go out on the next one. */
+let waiting: ((tunnel: Tunnel) => void)[] = []
+
+function currentTunnel(): Promise<Tunnel> {
+  return tunnel ? Promise.resolve(tunnel) : new Promise((resolve) => waiting.push(resolve))
+}
+
+const wait = new Wait()
+// Back online, or back in view (a laptop that slept): try now, not at the end of the backoff.
+window.addEventListener('online', () => wait.wake())
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') wait.wake()
+})
+
 async function start({ hash, path }: ShellRoute): Promise<void> {
-  const [, tunnel] = await Promise.all([registerWorker(), loadWasm().then(() => Tunnel.connect(hash))])
+  await Promise.all([registerWorker(), loadWasm()])
 
   navigator.serviceWorker.addEventListener('message', (event) => {
     if (isFetchRequest(event.data) && event.data.hash === hash && event.ports[0]) {
-      void answer(tunnel, event.data, event.ports[0])
+      const port = event.ports[0]
+      const request = event.data
+      void currentTunnel().then((open) => answer(open, request, port))
     }
   })
+  setInterval(sample, SAMPLE_MS)
 
-  model.state = 'connected'
-  sample(tunnel)
-  setInterval(() => sample(tunnel), SAMPLE_MS)
-  frame.addEventListener('load', () => {
-    watchForms(tunnel, hash)
-    followFrame()
-  })
-  frame.src = sitePath(hash, frameId, path + location.search + location.hash)
-  void reloadOnChange(tunnel)
+  // Never give up: each lost connection is followed by a new one.
+  for (let first = true; ; first = false) {
+    const open = await connect(hash, first)
+    tunnel = open
+    for (const resolve of waiting) resolve(open)
+    waiting = []
+    model.state = 'connected'
+    sample()
+    if (first) {
+      frame.addEventListener('load', () => {
+        watchForms(hash)
+        followFrame()
+      })
+      frame.src = sitePath(hash, frameId, path + location.search + location.hash)
+    } else {
+      // The page may have missed changes, or requests, while the tunnel was down.
+      frame.contentWindow?.location.reload()
+    }
+    void reloadOnChange(open)
+
+    while (!open.closed) await new Promise((resolve) => setTimeout(resolve, CLOSED_POLL_MS))
+    open.close()
+    tunnel = null
+    formWatch.clear()
+    model.state = 'disconnected'
+    model.detail = 'reconnecting…'
+    bar.update(model)
+  }
+}
+
+/** A tunnel to `hash`, tried until 1 opens. `first`: the shell has not been connected yet. */
+async function connect(hash: string, first: boolean): Promise<Tunnel> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await withTimeout(Tunnel.connect(hash), CONNECT_TIMEOUT_MS, (late) => late.close())
+    } catch (error) {
+      console.warn('agent-tunnel: no connection, trying again', error)
+    }
+    const waitMs = retryDelayMs(attempt)
+    model.state = first ? 'connecting' : 'disconnected'
+    model.detail = retryText(waitMs)
+    bar.update(model)
+    await wait.sleep(waitMs)
+    model.detail = first ? pathText(null, null) : 'reconnecting…'
+    bar.update(model)
+  }
 }
 
 /**
@@ -138,13 +196,8 @@ async function registerWorker(): Promise<void> {
 /** Response body bytes from the wire, before decoding, since the last sample. */
 let bytesSinceSample = 0
 
-function sample(tunnel: Tunnel): void {
-  if (tunnel.closed) {
-    model.state = 'disconnected'
-    model.detail = pathText(null, null)
-  } else {
-    model.detail = pathText(tunnel.transport, tunnel.rttMs ?? null)
-  }
+function sample(): void {
+  if (tunnel && !tunnel.closed) model.detail = pathText(tunnel.transport, tunnel.rttMs ?? null)
   model.bytesPerSecond = (bytesSinceSample * 1000) / SAMPLE_MS
   bytesSinceSample = 0
   bar.update(model)
@@ -185,6 +238,9 @@ async function answer(tunnel: Tunnel, request: FetchRequest, port: MessagePort):
 /** What the shell shows for a request: a tunnel response, or a short text of its own. */
 type Answer = Pick<TunnelResponse, 'status' | 'headersJson' | 'wireBytes' | 'read' | 'free' | 'cancel'>
 
+/** The form handlers of the page that the frame shows now. A new page, or a lost tunnel, takes the old ones away. */
+const formWatch = new Latest()
+
 /** The answers of the forms that this shell sent, until their frame asks for them. */
 const answers = new AnswerStore<Answer>(ANSWER_TTL_MS)
 
@@ -210,7 +266,7 @@ function textAnswer(status: number, text: string): Answer {
  * answer. A form that the rules in `forms.ts` do not take goes the browser's own way.
  * `form.submit()` fires no `submit` event, so it is wrapped too.
  */
-function watchForms(tunnel: Tunnel, hash: string): void {
+function watchForms(hash: string): void {
   const view = frame.contentWindow as (Window & typeof globalThis) | null
   const doc = frame.contentDocument
   if (!view || !doc) return
@@ -222,20 +278,31 @@ function watchForms(tunnel: Tunnel, hash: string): void {
   const post = (form: HTMLFormElement, submitter: HTMLElement | null): boolean => {
     const plan = interceptPlan(form, submitter as HTMLButtonElement | null, base)
     if (!plan) return false
-    void sendForm(tunnel, hash, view, plan, submitter ? new FormData(form, submitter) : new FormData(form))
+    void sendForm(hash, view, plan, submitter ? new FormData(form, submitter) : new FormData(form))
     return true
   }
-  doc.addEventListener('submit', (event) => {
-    if (event.defaultPrevented) return
-    if (post(event.target as HTMLFormElement, (event as SubmitEvent).submitter)) event.preventDefault()
-  })
+  const listening = new AbortController()
+  doc.addEventListener(
+    'submit',
+    (event) => {
+      if (event.defaultPrevented) return
+      if (post(event.target as HTMLFormElement, (event as SubmitEvent).submitter)) event.preventDefault()
+    },
+    { signal: listening.signal },
+  )
   const submit = view.HTMLFormElement.prototype.submit
   view.HTMLFormElement.prototype.submit = function (this: HTMLFormElement) {
     if (!post(this, null)) submit.call(this)
   }
+  formWatch.set(() => {
+    listening.abort()
+    view.HTMLFormElement.prototype.submit = submit
+  })
 }
 
-async function sendForm(tunnel: Tunnel, hash: string, view: Window, plan: { url: URL; enctype: string }, entries: FormData): Promise<void> {
+async function sendForm(hash: string, view: Window, plan: { url: URL; enctype: string }, entries: FormData): Promise<void> {
+  // The tunnel of the moment of the send, not of the load of the page: a form sent after a reconnect must not use the old one.
+  const tunnel = await currentTunnel()
   const { contentType, bytes } = await formBody(entries, plan.enctype)
   const data = (navigator as { userAgentData?: ClientHints }).userAgentData
   const headers = JSON.stringify(

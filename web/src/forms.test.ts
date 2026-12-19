@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { AnswerStore, formBody, formHeaders, interceptPlan, nextStep, splitAnswerId, withAnswerId, type FormLike } from './forms.ts'
+import { AnswerStore, formBody, formHeaders, interceptPlan, Latest, nextStep, splitAnswerId, withAnswerId, type FormLike } from './forms.ts'
 
 const BASE = 'http://localhost:3000/app/_site/Hash123/abcd1234/'
 const form = (over: Partial<FormLike> = {}): FormLike => ({
@@ -193,4 +193,21 @@ test('a browser without client hints sends none, and a mobile one says ?1', () =
   expect(none.get('accept')).toBe('text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8')
   const mobile = new Map(formHeaders('text/plain', { ...chrome, hints: { ...chrome.hints, mobile: true } }))
   expect(mobile.get('sec-ch-ua-mobile')).toBe('?1')
+})
+
+test('2 reconnects leave 1 active form watcher', () => {
+  const latest = new Latest()
+  let active = 0
+  const watch = () => {
+    active++
+    latest.set(() => active--)
+  }
+  watch()
+  watch()
+  watch()
+  expect(active).toBe(1)
+  latest.clear()
+  expect(active).toBe(0)
+  latest.clear()
+  expect(active).toBe(0)
 })

@@ -96,6 +96,25 @@ export function splitAnswerId(path: string): { path: string; id: string | null }
 }
 
 /**
+ * The 1 live set of handlers. A new set takes the old one away first, so a
+ * page that loads again, or a tunnel that is replaced, never leaves 2 behind.
+ */
+export class Latest {
+  private stop: (() => void) | null = null
+
+  set(stop: () => void): void {
+    this.clear()
+    this.stop = stop
+  }
+
+  clear(): void {
+    const stop = this.stop
+    this.stop = null
+    stop?.()
+  }
+}
+
+/**
  * The answers that wait for a frame to ask for them: 1 for each frame, once,
  * for a short time. An answer is a live response, not a copy, so nothing is
  * buffered here. An answer that nobody takes, or that a newer one replaces,

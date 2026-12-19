@@ -11,6 +11,7 @@
  */
 
 import type { ListEntry } from './listing.ts'
+import { watch } from './watch.ts'
 
 /** What a path names. `segments` are decoded and safe: no `.`, `..` or ''. */
 export type Entry = { kind: 'file'; file: File } | { kind: 'dir' }
@@ -20,6 +21,11 @@ export type FileSource = {
   resolve(segments: readonly string[]): Promise<Entry | null>
   /** The entries of the folder at `segments`, or `null` if it is not a folder. */
   list(segments: readonly string[]): Promise<ListEntry[] | null>
+  /**
+   * Report the paths that change on disk, until the returned stop is called.
+   * Only a live source has it: a snapshot never changes.
+   */
+  watch?(onChange: (paths: string[]) => void): () => void
 }
 
 type FileHandle = { getFile(): Promise<File> }
@@ -28,7 +34,7 @@ type FileHandle = { getFile(): Promise<File> }
 export type DirectoryHandle = {
   getDirectoryHandle(name: string): Promise<DirectoryHandle>
   getFileHandle(name: string): Promise<FileHandle>
-  entries(): AsyncIterable<[string, ({ kind: 'file' } & FileHandle) | { kind: 'directory' }]>
+  entries(): AsyncIterable<[string, ({ kind: 'file' } & FileHandle) | ({ kind: 'directory' } & DirectoryHandle)]>
 }
 
 function fileEntry(name: string, file: File): ListEntry {
@@ -77,6 +83,7 @@ export function liveSource(root: DirectoryHandle): FileSource {
       }
       return entries
     },
+    watch: (onChange) => watch(root, onChange),
   }
 }
 
