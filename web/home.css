@@ -130,9 +130,12 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.25s; }
 /* Figures that change every second keep their width: no jitter. */
 .dashboard .kv dd, #up-rate, #up-sent { font-variant-numeric: tabular-nums; }
+/* The Status rows at the body's line height, no extra gap between them. */
+.dashboard .kv { row-gap: var(--space-1); }
 .dashboard { padding-top: var(--space-2); }
 .dashboard .sharing-state { color: var(--green); font-weight: var(--weight-strong); }
-.upload .bars { height: 120px; }
+/* As tall as the Status card beside it. */
+.upload .bars { height: 75px; }
 .upload .bar { --hue: var(--blue); }
 .activity { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .activity-row {
@@ -221,6 +224,8 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 @media (max-width: 999px) {
   .connection { grid-template-columns: minmax(8rem, 1.2fr) minmax(8rem, 1.2fr) 6.5rem; }
   .connection-page, .connection-since { display: none; }
+  /* The last column shown, as Since is on a wide screen: to the right. */
+  .connection-speed { text-align: right; }
 }
 @media (max-width: 639px) {
   .connection { grid-template-columns: minmax(0, 1fr) 6rem; }
