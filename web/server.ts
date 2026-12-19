@@ -146,6 +146,8 @@ const APP: Record<string, Asset> = {
   '/visage.css': asset(await text('visage/system.css'), CSS),
   '/bar.css': asset(await text('bar.css'), CSS),
   ...icons,
+  // The brand badge of the site bar, as the tab's icon, on every page.
+  '/favicon.svg': asset(await text('favicon.svg'), SVG),
   '/shell.js': asset(shellJs, JS),
   '/shell.css': asset(await text('shell.css'), CSS),
   // The worker lives at `/sw.js` and controls `/app/`.
