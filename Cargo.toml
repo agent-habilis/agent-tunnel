@@ -92,3 +92,6 @@ doc_include_without_cfg = "warn"
 # A failure is handled or carried with `?`, tests included: an `unwrap()`
 # panics with no word on what was expected.
 unwrap_used = "warn"
+# Import the type or its parent module: a path names at most 3 segments
+# (clippy.toml).
+absolute_paths = "warn"
