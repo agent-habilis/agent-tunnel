@@ -188,6 +188,7 @@ function showServing(provider: Provider, isLive: boolean, watching: boolean, wha
   pick<HTMLButtonElement>('#copy').onclick = () => void copy(link)
   const stop = pick<HTMLButtonElement>('#stop')
   stop.onclick = async () => {
+    if (!(await confirmStop())) return
     // Stop in place, back to the idle dashboard: no load, no blink.
     stop.disabled = true
     stop.textContent = 'Stopping…'
@@ -250,6 +251,52 @@ function showServing(provider: Provider, isLive: boolean, watching: boolean, wha
   }
   update()
   const sampler = setInterval(update, SAMPLE_MS)
+}
+
+const stopDialog = document.querySelector<HTMLDialogElement>('#stop-dialog')!
+
+/**
+ * Ask before a share stops, in visage's dialog. Resolves true for Stop
+ * sharing, false for Cancel, Escape or a click on the dimmed page. It fades
+ * out before it closes, as it faded in.
+ */
+function confirmStop(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (stop: boolean) => {
+      stopDialog.removeEventListener('click', onClick)
+      stopDialog.removeEventListener('cancel', onCancel)
+      stopDialog.dataset.closing = 'true'
+      let closed = false
+      const close = () => {
+        if (closed) return
+        closed = true
+        delete stopDialog.dataset.closing
+        stopDialog.close()
+        resolve(stop)
+      }
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return close()
+      stopDialog.addEventListener('animationend', close, { once: true })
+      // A background tab runs no animation, so no animationend: close anyway.
+      setTimeout(close, 250)
+    }
+    const onClick = (event: MouseEvent) => {
+      const button = (event.target as HTMLElement).closest('button')
+      if (button) finish(button.value === 'stop')
+      // A click on the backdrop lands on the dialog itself, outside its box.
+      else if (event.target === stopDialog) {
+        const box = stopDialog.getBoundingClientRect()
+        const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom
+        if (!inside) finish(false)
+      }
+    }
+    const onCancel = (event: Event) => {
+      event.preventDefault()
+      finish(false)
+    }
+    stopDialog.addEventListener('click', onClick)
+    stopDialog.addEventListener('cancel', onCancel)
+    stopDialog.showModal()
+  })
 }
 
 let mountedBar: ReturnType<typeof mountBar> | undefined

@@ -264,6 +264,16 @@
         </div>
       </main>
     </div>
+    <!-- Stop sharing asks first: visage's dialog, in the glass of the site bar. -->
+    <dialog class="dialog stop-dialog" id="stop-dialog" aria-labelledby="stop-title" aria-describedby="stop-text">
+      <span class="i-badge i-badge--lg" data-hue="red" aria-hidden="true"><span class="i i-alert"></span></span>
+      <h2 class="h3" id="stop-title">Stop sharing?</h2>
+      <p class="quiet" id="stop-text">The viewers lose the site at once, and this link stops working.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" value="cancel" autofocus>Cancel</button>
+        <button type="button" class="btn btn--danger" value="stop" id="stop-confirm">Stop sharing</button>
+      </div>
+    </dialog>
     <!-- A copy says what it copied: a toast at the bottom, read out by screen readers too. -->
     <div class="toast-host" role="status" aria-live="polite"></div>
     <script type="module" src="/home.js"></script>

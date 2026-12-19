@@ -144,3 +144,32 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 @keyframes activity-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .activity-row { animation: none; } }
 @media (max-width: 639px) { .activity-row { grid-template-columns: 3.5rem minmax(0, 1fr) 2.5rem; } .activity-row > :last-child { display: none; } }
+
+/* The confirm of Stop sharing: visage's dialog, in the glass of the site bar
+   and of the floating status (no edge line), over the dimmed page. It scales
+   and fades in, and fades out, as an iOS alert. */
+.stop-dialog {
+  margin: auto;
+  border: 0;
+  color: var(--text);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  justify-items: start;
+}
+.stop-dialog:not([open]) { display: none; }
+.stop-dialog .i-badge[data-hue] { color: var(--label); }
+.stop-dialog .dialog-actions { width: 100%; }
+.stop-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+.stop-dialog[open] { animation: dialog-in 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+.stop-dialog[open]::backdrop { animation: backdrop-in 0.3s ease-out; }
+.stop-dialog[data-closing] { animation: dialog-out 0.18s ease-in forwards; }
+.stop-dialog[data-closing]::backdrop { animation: backdrop-out 0.18s ease-in forwards; }
+@keyframes dialog-in { from { opacity: 0; transform: scale(1.08); } }
+@keyframes dialog-out { to { opacity: 0; transform: scale(0.96); } }
+@keyframes backdrop-in { from { opacity: 0; } }
+@keyframes backdrop-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .stop-dialog[open], .stop-dialog[open]::backdrop, .stop-dialog[data-closing], .stop-dialog[data-closing]::backdrop { animation: none; }
+}
