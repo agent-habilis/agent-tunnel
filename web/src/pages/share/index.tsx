@@ -82,7 +82,6 @@ const LinkCard = component<{ current: Session }>(function* (props) {
               {stopping ? 'Stopping…' : 'Stop sharing'}
             </button>
           </div>
-          <p class="quiet hint">Keep this tab open: it is the server. A viewer can be on any machine.</p>
         </div>
       </section>
     )
