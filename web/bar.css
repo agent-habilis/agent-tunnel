@@ -75,20 +75,36 @@
   width: 280px;
 }
 
+/* A button, as visage's .btn on its dark palette: a pill on --fill3, as high
+   as the badge and as far from the edge, so the 2 sit concentric in the foot. */
 .status-name {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  /* On the right, as the values above: the panel's padding from the edge. */
   margin-left: auto;
-  padding-right: 18px;
+  margin-right: var(--status-inset);
+  height: calc(var(--status-size) - 2 * var(--status-inset));
+  padding: 0 10px 0 14px;
+  border-radius: 999px;
+  background: rgb(118 118 128 / 0.24);
   color: rgb(255 255 255);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
   opacity: 0;
-  transition: opacity 0.15s ease-out;
+  transition:
+    opacity 0.15s ease-out,
+    background-color 0.15s ease;
+}
+
+.status-name:hover {
+  background: rgb(120 120 128 / 0.36);
+}
+
+.status-name:focus-visible {
+  outline: 2px solid rgb(0 145 255);
+  outline-offset: 2px;
 }
 
 .status-name svg {
@@ -103,7 +119,9 @@
 
 #bar[data-open='true'] .status-name {
   opacity: 1;
-  transition: opacity 0.25s ease-in 0.1s;
+  transition:
+    opacity 0.25s ease-in 0.1s,
+    background-color 0.15s ease;
 }
 
 .status-toggle {
