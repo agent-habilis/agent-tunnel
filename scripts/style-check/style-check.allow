@@ -1,0 +1,4 @@
+# iroh names the method `Endpoint::addr`: the tests dial the provider by it.
+abbrev_name|crates/agent-tunnel/tests/port.rs|1|iroh's Endpoint::addr
+abbrev_name|crates/agent-tunnel/tests/reload.rs|1|iroh's Endpoint::addr
+abbrev_name|crates/agent-tunnel/tests/serve.rs|3|iroh's Endpoint::addr

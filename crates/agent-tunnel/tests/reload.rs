@@ -48,7 +48,7 @@ async fn an_edit_on_disk_reaches_the_viewer() -> Result<()> {
         .bind()
         .await?;
     let connection = client
-        .connect(Endpoint::addr(provider.endpoint()), HTTP_ALPN)
+        .connect(provider.endpoint().addr(), HTTP_ALPN)
         .await?;
     // The provider subscribes the connection when it accepts it: give the
     // accept a moment, and the OS watcher time to arm.

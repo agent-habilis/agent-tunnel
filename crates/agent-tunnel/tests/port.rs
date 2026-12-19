@@ -139,7 +139,7 @@ async fn connect(provider: &Provider) -> Result<(Endpoint, Connection)> {
         .bind()
         .await?;
     let connection = client
-        .connect(Endpoint::addr(provider.endpoint()), HTTP_ALPN)
+        .connect(provider.endpoint().addr(), HTTP_ALPN)
         .await?;
     Ok((client, connection))
 }

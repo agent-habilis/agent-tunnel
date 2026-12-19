@@ -86,7 +86,7 @@ async fn a_native_client_gets_files_over_quic() -> Result<()> {
         .bind()
         .await?;
     let connection = client
-        .connect(Endpoint::addr(provider.endpoint()), HTTP_ALPN)
+        .connect(provider.endpoint().addr(), HTTP_ALPN)
         .await?;
 
     let (head, body) = get(&connection, "/").await?;
@@ -166,7 +166,7 @@ async fn text_goes_out_compressed_as_the_client_accepts() -> Result<()> {
         .bind()
         .await?;
     let connection = client
-        .connect(Endpoint::addr(provider.endpoint()), HTTP_ALPN)
+        .connect(provider.endpoint().addr(), HTTP_ALPN)
         .await?;
 
     for (accepted, coding) in [("br, gzip", Some("br")), ("gzip", Some("gzip")), ("", None)] {
@@ -274,7 +274,7 @@ async fn a_client_on_webrtc_gets_files_in_parallel() -> Result<()> {
         .await?;
     let remote = Box::pin(signal::dial(
         &signalling,
-        Endpoint::addr(provider.endpoint()),
+        provider.endpoint().addr(),
         local,
         &handle,
         &IceConfig::host_only(),
