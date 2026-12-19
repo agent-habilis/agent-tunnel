@@ -1,5 +1,17 @@
 //! agent-tunnel: share a folder of static files, or a local HTTP server,
 //! with browsers, peer to peer.
+//!
+//! A folder is served by the rules of a static web server; the type of each
+//! file comes from its extension alone:
+//!
+//! ```
+//! use std::path::Path;
+//!
+//! use agent_tunnel::mime;
+//!
+//! let html = mime::content_type(Path::new("site/index.html"));
+//! assert_eq!(html, "text/html; charset=utf-8");
+//! ```
 
 pub mod encoding;
 pub mod http;
