@@ -6,16 +6,13 @@
   --status-green: rgb(48 209 88);
   --status-yellow: rgb(255 214 0);
   --status-red: rgb(255 66 69);
-  /* The glass of home.css (Liquid Glass, as far as every engine goes): this
-     page has no visage, so its own copy. More tint than the site bar's: it
-     floats over any page a viewer opens, a white one too, and its grey labels
-     must read on that. */
-  --status-glass: color-mix(in srgb, rgb(28 28 30) 56%, transparent);
+  /* The glass of home.css (Liquid Glass in the dark): this page has no
+     visage, so its own copy. A grey fill, and a rim of light brighter along
+     the top and the bottom than at the sides (#bar::before). */
+  --status-glass: color-mix(in srgb, rgb(44 44 46) 72%, transparent);
   --status-blur: blur(12px) saturate(200%);
-  --status-sheen: radial-gradient(120% 70% at 25% 0%, rgb(255 255 255 / 0.1), transparent 55%);
-  /* The edge of the glass, as on the site bar: a lit rim along the top, a
-     faint one along the bottom, and a hairline all round. */
-  --status-edge: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 0.5px rgb(255 255 255 / 0.18);
+  --status-edge: inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04);
+  --status-rim: linear-gradient(to bottom, rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.14) 30%, rgb(255 255 255 / 0.12) 70%, rgb(255 255 255 / 0.28));
   /* The site bar is 56px high, its 32px brand badge 12px from its top and
      bottom: the same badge and the same glass around it, on every side. */
   --status-size: 56px;
@@ -51,7 +48,7 @@
   min-height: var(--status-size);
   border-radius: calc(var(--status-size) / 2);
   overflow: hidden;
-  background: var(--status-sheen), var(--status-glass);
+  background: var(--status-glass);
   -webkit-backdrop-filter: var(--status-blur);
   backdrop-filter: var(--status-blur);
   /* No drop shadow, as every floating layer: the glass and its edge. */
@@ -61,6 +58,21 @@
   transition:
     width var(--status-motion),
     border-radius var(--status-motion);
+}
+
+/* The rim: a 1px ring of the gradient, masked to the border box less the padding box. */
+#bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--status-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
 }
 
 #bar[data-tone='ok'] { --tone: var(--status-green); }
