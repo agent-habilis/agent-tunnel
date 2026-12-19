@@ -106,6 +106,7 @@ impl Decoder {
 
 #[wasm_bindgen]
 impl TunnelResponse {
+    /// The HTTP status code.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn status(&self) -> u16 {

@@ -117,6 +117,7 @@ impl Provider {
         })
     }
 
+    /// The encoded ticket of the link.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn ticket(&self) -> String {
