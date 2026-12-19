@@ -164,7 +164,7 @@ impl Site {
 
 /// What part of a file a request asks for.
 #[derive(Debug, PartialEq, Eq)]
-enum Ranged {
+pub(crate) enum Ranged {
     Whole,
     /// A part, end exclusive. Never empty.
     Part(Range<u64>),
@@ -187,20 +187,37 @@ fn requested_range(headers: &Headers, size: u64) -> Ranged {
     else {
         return Ranged::Whole;
     };
-    let (start, end) = match (first, last) {
-        ("", suffix) => match digits(suffix) {
-            None => return Ranged::Whole,
-            Some(0) => return Ranged::Unsatisfiable,
-            Some(suffix) => (size.saturating_sub(suffix), u64::MAX),
-        },
-        (start, "") => match digits(start) {
-            None => return Ranged::Whole,
-            Some(start) => (start, u64::MAX),
-        },
-        (start, end) => match (digits(start), digits(end)) {
-            (Some(start), Some(end)) if start <= end => (start, end),
-            _ => return Ranged::Whole,
-        },
+    let spec = match (first, last) {
+        ("", suffix) => digits(suffix).map(Spec::Suffix),
+        (start, "") => digits(start).map(Spec::From),
+        (start, end) => digits(start)
+            .zip(digits(end))
+            .map(|(start, end)| Spec::Span(start, end)),
+    };
+    spec.map_or(Ranged::Whole, |spec| resolve(spec, size))
+}
+
+/// 1 byte range as a `Range` header writes it, before the size of the file
+/// is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Spec {
+    /// `bytes=-N`: the last N bytes.
+    Suffix(u64),
+    /// `bytes=N-`: from byte N to the end.
+    From(u64),
+    /// `bytes=N-M`: bytes N to M, both included.
+    Span(u64, u64),
+}
+
+/// The part of a file of `size` bytes that `spec` names. A span that ends
+/// before it starts is malformed: the whole file.
+pub(crate) fn resolve(spec: Spec, size: u64) -> Ranged {
+    let (start, end) = match spec {
+        Spec::Suffix(0) => return Ranged::Unsatisfiable,
+        Spec::Suffix(suffix) => (size.saturating_sub(suffix), u64::MAX),
+        Spec::From(start) => (start, u64::MAX),
+        Spec::Span(start, end) if start > end => return Ranged::Whole,
+        Spec::Span(start, end) => (start, end),
     };
     if start >= size {
         Ranged::Unsatisfiable
