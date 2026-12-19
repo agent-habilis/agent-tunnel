@@ -15,6 +15,7 @@ mod doc;
 mod e2e;
 mod fmt;
 mod install;
+mod kani;
 mod lint;
 mod naming;
 mod release;
@@ -61,6 +62,12 @@ enum Task {
     ScriptLanguage,
     /// Check the style rules that no lint checks (`scripts/`, run with bun).
     Style,
+    /// Run the Kani proofs (needs `cargo kani`; not in the gate). Extra args go
+    /// to `cargo kani` (e.g. `cargo task kani --harness any_time_gives_a_real_date`).
+    Kani {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Typecheck and test the web app (`web/`).
     Web,
     /// Build the browser client into `crates/agent-tunnel-wasm/dist/`.
@@ -131,6 +138,7 @@ fn main() -> ExitCode {
         Task::Naming => naming::run(&sh),
         Task::ScriptLanguage => script_language::run(&sh),
         Task::Style => style::run(&sh),
+        Task::Kani { args } => kani::run(&sh, &args),
         Task::Web => web::run(&sh),
         Task::WebWasm { debug } => web_wasm::run(&sh, debug),
         Task::Dev {
