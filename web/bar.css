@@ -58,6 +58,11 @@
 }
 
 .status-toggle {
+  /* Safari draws its own button (a bevel and a ring) unless told not to. */
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
   display: grid;
   place-items: center;
   flex: none;
