@@ -23,9 +23,9 @@ export function uptimeText(ms: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
 
-export function modeText(current: Pick<Session, 'live' | 'watching'>): string {
+export function modeText(current: Pick<Session, 'live'>): string {
   if (!current.live) return 'Snapshot: the files as they were when you picked them.'
-  return `Live: each request reads the file as it is on disk now.${current.watching ? ' An edit reloads the open pages.' : ''}`
+  return 'Live: each request reads the file as it is on disk now.'
 }
 
 const Idle = component(function* () {
@@ -117,7 +117,7 @@ const StatusCard = component<{ current: Session }>(function* (props) {
               <InfoTip id="mode" label="About this mode">
                 {modeText(current)}
               </InfoTip>
-              <span>{current.live ? (current.watching ? 'live, reloads' : 'live') : 'snapshot'}</span>
+              <span>{current.live ? 'live' : 'snapshot'}</span>
             </dd>
           </dl>
         </div>

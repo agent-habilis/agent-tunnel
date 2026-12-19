@@ -1,24 +1,37 @@
 /**
- * The 2 folder pickers, and the file picker. Call each one synchronously from a click handler: an
+ * The pickers: a folder or a file, live where the browser can (Chromium's
+ * File System Access API), else a snapshot. Call each one synchronously from a click handler: an
  * `await` before the picker spends the user activation, and Safari then
  * refuses the picker. Both reject with an `AbortError` on cancel.
  */
-import type { DirectoryHandle } from './sources.ts'
+import type { DirectoryHandle, FileHandle } from './sources.ts'
 
-type DirectoryPicker = (options: { mode: 'read' }) => Promise<DirectoryHandle>
+type Pickers = {
+  showDirectoryPicker?: (options: { mode: 'read' }) => Promise<DirectoryHandle>
+  showOpenFilePicker?: (options: { multiple: false }) => Promise<FileHandle[]>
+}
 
-/** The live picker exists only in Chromium: home.html hides its button elsewhere. */
-export function pickLiveFolder(): Promise<DirectoryHandle> {
-  return (window as unknown as { showDirectoryPicker: DirectoryPicker }).showDirectoryPicker({ mode: 'read' })
+const pickers = () => window as unknown as Pickers
+
+/** The folder: its live handle where the browser has one (Chromium), else its files. */
+export function pickFolder(): Promise<DirectoryHandle | File[]> {
+  const { showDirectoryPicker } = pickers()
+  return showDirectoryPicker ? showDirectoryPicker({ mode: 'read' }) : pickFolderFiles()
+}
+
+/** The file: its live handle where the browser has one (Chromium), else the file. */
+export function pickAnyFile(): Promise<FileHandle | File> {
+  const { showOpenFilePicker } = pickers()
+  return showOpenFilePicker ? showOpenFilePicker({ multiple: false }).then(([handle]) => handle!) : pickFile()
 }
 
 /** `<input webkitdirectory>`: every desktop browser has it. */
-export function pickFolderFiles(): Promise<File[]> {
+function pickFolderFiles(): Promise<File[]> {
   return pickWith({ multiple: true, webkitdirectory: true })
 }
 
 /** `<input type="file">`: 1 file, on every browser. */
-export function pickFile(): Promise<File> {
+function pickFile(): Promise<File> {
   return pickWith({}).then((files) => {
     const file = files[0]
     if (!file) throw new DOMException('The user aborted a request.', 'AbortError')

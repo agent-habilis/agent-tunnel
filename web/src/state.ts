@@ -25,7 +25,6 @@ export type Session = {
   /** `The sample site`, `A live folder`. */
   readonly what: string
   readonly live: boolean
-  readonly watching: boolean
   readonly started: number
 }
 
@@ -69,12 +68,10 @@ export function prepare(): void {
 }
 
 /**
- * What `share` needs from the place that starts it: the reload switch, a place
- * to report an error to (whole, and short for a phone), and a way to say that
+ * What `share` needs from the place that starts it: a place to report an error to (whole, and short for a phone), and a way to say that
  * a share is being started.
  */
 export type ShareOptions = {
-  reload: boolean
   report: (message: string, short: string) => void
   progress: { start: (title: string, short?: string) => void; end: () => void }
 }
@@ -120,9 +117,6 @@ export async function share(
       await provider.stop()
       return
     }
-    // On by default: the viewers reload as from `agent-tunnel folder`.
-    const watching = options.reload && source.watch !== undefined
-    const unwatch = watching ? source.watch!((paths) => provider.notify(paths)) : () => {}
     const started = Date.now()
     tick = 0
     bucket = 0
@@ -131,7 +125,6 @@ export async function share(
     window.addEventListener('beforeunload', keepOpen)
     stopSession = async () => {
       clearInterval(sampler)
-      unwatch()
       window.removeEventListener('beforeunload', keepOpen)
       await provider.stop()
     }
@@ -145,7 +138,6 @@ export async function share(
           link: new URL(shellPath(provider.ticket), location.href).href,
           what: what.replace(/^a /, 'A ').replace(/^the /, 'The '),
           live: source.live,
-          watching,
           started,
         }
         phase.value = 'sharing'

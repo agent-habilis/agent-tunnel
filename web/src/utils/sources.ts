@@ -8,11 +8,11 @@
  * - {@link snapshotSource}: the `File`s from `<input webkitdirectory>` (every
  *   browser). The browser pins them to the pick: a later edit on disk is not
  *   seen, and a changed file can fail to read.
- * - {@link fileSource}: 1 `File` from `<input type="file">`, as a snapshot.
+ * - {@link fileSource}: 1 file, live from a `FileSystemFileHandle`
+ *   (`showOpenFilePicker()`, Chromium), or the `File` from `<input type="file">`.
  */
 
 import type { ListEntry } from './listing.ts'
-import { watch } from './watch.ts'
 
 /** What a path names. `segments` are decoded and safe: no `.`, `..` or ''. */
 export type Entry = { kind: 'file'; file: File } | { kind: 'dir' }
@@ -22,14 +22,10 @@ export type FileSource = {
   resolve(segments: readonly string[]): Promise<Entry | null>
   /** The entries of the folder at `segments`, or `null` if it is not a folder. */
   list(segments: readonly string[]): Promise<ListEntry[] | null>
-  /**
-   * Report the paths that change on disk, until the returned stop is called.
-   * Only a live source has it: a snapshot never changes.
-   */
-  watch?(onChange: (paths: string[]) => void): () => void
 }
 
-type FileHandle = { getFile(): Promise<File> }
+/** The part of `FileSystemFileHandle` that a live source uses. */
+export type FileHandle = { getFile(): Promise<File> }
 
 /** The part of `FileSystemDirectoryHandle` that a live source uses. */
 export type DirectoryHandle = {
@@ -84,7 +80,6 @@ export function liveSource(root: DirectoryHandle): FileSource {
       }
       return entries
     },
-    watch: (onChange) => watch(root, onChange),
   }
 }
 
@@ -126,10 +121,13 @@ export function snapshotSource(entries: readonly SnapshotEntry[]): FileSource {
  * itself. Nothing else is shared, so the links of an HTML file to its images
  * or pages find nothing.
  */
-export function fileSource(file: File): FileSource {
+export function fileSource(picked: File | FileHandle): FileSource {
+  const live = !(picked instanceof File)
   return {
-    live: false,
+    live,
     async resolve(segments) {
+      // Live: the file as it is on disk now, read at each request.
+      const file = live ? await picked.getFile() : picked
       if (segments.length === 0 || (segments.length === 1 && segments[0] === file.name)) return { kind: 'file', file }
       return null
     },

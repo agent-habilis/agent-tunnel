@@ -7,8 +7,6 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
    On every element: a browser takes it from the tapped element up to its
    nearest scroller only, not from the root. */
 *, *::before, *::after { touch-action: manipulation; }
-/* A live folder needs showDirectoryPicker; home.html flags a browser without it. */
-:root[data-live='no'] .needs-live { display: none !important; }
 
 /* Floating layers (the site bar, the toast, the dialog, a tooltip) have no
    drop shadow: the glass and its edge set them off the page. */
@@ -114,7 +112,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .hero-mark .i { width: 50%; height: 50%; }
 
 /* The share controls. */
-#reload-row[hidden], .btn[hidden] { display: none; }
+.btn[hidden] { display: none; }
 .link-row .field { min-width: min(100%, 24rem); }
 .field input { all: unset; flex: 1; min-width: 0; font: inherit; }
 /* The copy buttons, inverted: white, the symbol or word in the colour of the card. */
