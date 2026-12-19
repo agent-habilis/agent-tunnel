@@ -235,6 +235,8 @@ impl Upstream {
         headers
             .iter()
             .filter(|(name, _)| !is_hop_header(name) && !name.eq_ignore_ascii_case("host"))
+            // The tunnel's own, for the sharer's dashboard: not the page's.
+            .filter(|(name, _)| !name.eq_ignore_ascii_case(agent_tunnel_proto::VIEWER_HEADER))
             // The page's URL on the web app means nothing to the server.
             .filter(|(name, _)| !name.eq_ignore_ascii_case("referer"))
             .filter_map(|(name, value)| {
@@ -352,6 +354,24 @@ mod tests {
         for bad in ["", "0", "70000", "web", ":3000", "::1:3000", "host:"] {
             assert!(target(bad).is_err(), "{bad} should be refused");
         }
+    }
+
+    #[test]
+    fn the_viewer_header_is_the_tunnel_s_not_the_server_s() {
+        let upstream = Upstream::new(target("3000").unwrap());
+        let headers: Headers = vec![
+            ("accept".into(), "text/html".into()),
+            (
+                agent_tunnel_proto::VIEWER_HEADER.into(),
+                "Safari · iPad".into(),
+            ),
+        ];
+        let names: Vec<String> = upstream
+            .request_headers(&headers)
+            .iter()
+            .map(|(name, _)| name.to_string())
+            .collect();
+        assert_eq!(names, ["accept"]);
     }
 
     #[test]
