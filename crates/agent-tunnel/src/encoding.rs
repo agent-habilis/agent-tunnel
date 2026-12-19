@@ -17,7 +17,7 @@ pub enum Coding {
 impl Coding {
     /// The name of the coding in `accept-encoding` and `content-encoding`.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Br => "br",
             Self::Gzip => "gzip",
@@ -45,15 +45,15 @@ pub fn apply(request: &RequestHead, head: &mut ResponseHead) -> Option<Coding> {
     head.headers
         .retain(|(name, _)| !name.eq_ignore_ascii_case("content-length"));
     head.headers
-        .push(("content-encoding".into(), coding.as_str().into()));
+        .push(("content-encoding".into(), coding.name().into()));
     Some(coding)
 }
 
 fn header<'a>(headers: &'a Headers, name: &str) -> Option<&'a str> {
-    headers
+    let (_, value) = headers
         .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.as_str())
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))?;
+    Some(value.as_str())
 }
 
 /// A smaller body gains less than the framing of a compressed one costs.
@@ -103,7 +103,7 @@ pub fn negotiate(accept: Option<&str>, offer: &[Coding]) -> Option<Coding> {
     let mut best = None;
     let mut best_weight = 0;
     for &coding in offer {
-        let weight = weight_of(coding.as_str());
+        let weight = weight_of(coding.name());
         if weight > best_weight {
             (best, best_weight) = (Some(coding), weight);
         }
@@ -156,7 +156,7 @@ mod tests {
     use anyhow::Result;
     use serde::Deserialize;
 
-    use super::*;
+    use super::{Coding, eligible, negotiate};
 
     const TABLE: &str = include_str!("../../../fixtures/encoding-cases.json");
 
