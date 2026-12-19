@@ -94,6 +94,25 @@ const icons: Record<string, Asset> = Object.fromEntries(
     ),
   ),
 )
+/**
+ * home.css with each `url("/icons/<name>.svg")` inlined as a data URL. An
+ * icon is a CSS mask, and a mask that has to be fetched again (the icons are
+ * no-cache) draws nothing until the answer comes: a restyle, as a dialog or a
+ * change of screen, made the icons blink. Inlined, they are in memory.
+ */
+async function homeCss(): Promise<string> {
+  const css = await text('home.css')
+  const names = [...new Set([...css.matchAll(/url\("\/icons\/([\w-]+\.svg)"\)/g)].map((match) => match[1]!))]
+  const inlined = new Map(
+    await Promise.all(
+      names.map(async (name) => {
+        const svg = (await text(`icons/${name}`)).replace(/<!--.*?-->/gs, '').replace(/\s+/g, ' ').trim()
+        return [name, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`] as const
+      }),
+    ),
+  )
+  return css.replace(/url\("\/icons\/([\w-]+\.svg)"\)/g, (_, name: string) => inlined.get(name)!)
+}
 const HTML = { 'content-type': 'text/html; charset=utf-8', ...NO_CACHE }
 const JS = { 'content-type': 'text/javascript; charset=utf-8', ...NO_CACHE }
 const CSS = { 'content-type': 'text/css; charset=utf-8', ...NO_CACHE }
@@ -103,7 +122,7 @@ const APP: Record<string, Asset> = {
   // The sharer dashboard: the same page as home, which shows it at this address.
   [SHARE_PATH]: asset(await page('home.html'), HTML),
   '/home.js': asset(homeJs, JS),
-  '/home.css': asset(await text('home.css'), CSS),
+  '/home.css': asset(await homeCss(), CSS),
   '/visage.css': asset(await text('visage/system.css'), CSS),
   '/bar.css': asset(await text('bar.css'), CSS),
   ...icons,
