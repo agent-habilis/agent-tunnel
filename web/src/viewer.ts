@@ -154,6 +154,20 @@ async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement): Promise<v
 }
 
 /**
+ * No zoom on a double tap in the shared site either, as in an app: on a
+ * phone, a double tap in the frame zooms the whole viewer. In its live DOM,
+ * not its bytes; the lowest specificity, so a rule of the site's own (a
+ * canvas with `touch-action: none`) wins. Pinch still zooms.
+ */
+function noDoubleTapZoom(doc: Document): void {
+  if (!doc.head || doc.getElementById('agent-tunnel-touch')) return
+  const style = doc.createElement('style')
+  style.id = 'agent-tunnel-touch'
+  style.textContent = ':where(*) { touch-action: manipulation; }'
+  doc.head.append(style)
+}
+
+/**
  * Keep the address bar on the page that the frame shows, so the URL is the
  * deep link to share and a refresh lands there. `replaceState`, not
  * `pushState`: the frame's own navigation already made the history entry.
@@ -161,6 +175,7 @@ async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement): Promise<v
 function followFrame(frame: HTMLIFrameElement): void {
   const view = frame.contentWindow
   if (!view) return
+  noDoubleTapZoom(view.document)
   const sync = () => {
     const link = shellLinkFor(new URL(view.location.href))
     if (link && link !== location.pathname + location.search + location.hash) history.replaceState(null, '', link)
