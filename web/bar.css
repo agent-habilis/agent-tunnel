@@ -75,19 +75,30 @@
   flex: none;
   width: var(--status-size);
   height: var(--status-size);
-  /* The glass shows around the badge as around the brand badge of the site bar. */
-  padding: var(--status-inset);
+  padding: 0;
   border: 0;
   border-radius: 50%;
-  /* The badge of the project: the symbol in white on a fill, here the colour of the state. */
-  background: var(--tone, var(--status-yellow)) content-box;
-  color: rgb(255 255 255);
+  background: transparent;
   cursor: pointer;
+}
+
+/* The badge of the project: the symbol in white on a fill, here the colour of
+   the state, with the glass around it as around the brand badge of the site
+   bar. Its own circle: a background clipped to the content box bleeds a ring
+   of colour at the button's edge in WebKit. */
+.status-badge {
+  display: grid;
+  place-items: center;
+  width: calc(var(--status-size) - 2 * var(--status-inset));
+  height: calc(var(--status-size) - 2 * var(--status-inset));
+  border-radius: 50%;
+  background: var(--tone, var(--status-yellow));
+  color: rgb(255 255 255);
   transition: background-color 0.3s;
 }
 
 /* White on the yellow is too faint: the symbol goes dark there. */
-#bar[data-tone='wait'] .status-toggle {
+#bar[data-tone='wait'] .status-badge {
   color: rgb(0 0 0);
 }
 
@@ -102,7 +113,7 @@
 }
 
 /* A connecting tunnel breathes: it is not stuck. */
-#bar[data-tone='wait'] .status-toggle {
+#bar[data-tone='wait'] .status-badge {
   animation: status-breathe 1.4s ease-in-out infinite;
 }
 
@@ -112,10 +123,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   #bar,
-  .status-toggle,
+  .status-badge,
   .status-panel,
   .status-body { transition: none !important; }
-  #bar[data-tone='wait'] .status-toggle { animation: none; }
+  #bar[data-tone='wait'] .status-badge { animation: none; }
 }
 
 .status-panel {

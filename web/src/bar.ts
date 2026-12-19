@@ -48,7 +48,7 @@ const TUNNEL_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 
 export function mountBar(root: HTMLElement): BarView {
   root.innerHTML = `
-    <button class="status-toggle" type="button" aria-expanded="false" aria-controls="status-panel">${TUNNEL_ICON}</button>
+    <button class="status-toggle" type="button" aria-expanded="false" aria-controls="status-panel"><span class="status-badge">${TUNNEL_ICON}</span></button>
     <div class="status-panel" id="status-panel">
       <div class="status-clip"><div class="status-body">
         <p class="state"><span class="dot"></span><span class="state-text"></span></p>
