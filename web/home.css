@@ -39,6 +39,8 @@ main :is(small, figcaption, h6, code, pre, kbd) { font-size: 1rem; }
 .install pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* The share controls. */
+#reload-row { margin-bottom: var(--lineHeight); }
+#reload-row[hidden] { display: none; }
 .hint { color: var(--muted-color); }
 #status:empty { display: none; }
 #status { color: var(--accent-color); }

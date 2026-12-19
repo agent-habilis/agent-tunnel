@@ -64,6 +64,10 @@
                     Try the sample site
                   </button>
                 </p>
+                <label id="reload-row" class="hint">
+                  <input id="reload" type="checkbox" checked />
+                  Reload the viewers' pages when a file of a live folder changes
+                </label>
                 <p class="hint">
                   A live folder reads each file when a viewer asks for it, so your edits show on their next request. A
                   folder is a snapshot of the files when you pick them.
@@ -120,7 +124,7 @@ agent-tunnel port 3000         # a local HTTP server</code></pre>
             </div>
             <div data-span="6" data-span-s="row">
               <h4>🔄 Live reload</h4>
-              <p>An edit on disk reloads the open pages. A CSS edit swaps the styles in place.</p>
+              <p>An edit on disk reloads the open pages, from the binary or a live folder in this tab. A CSS edit swaps the styles in place.</p>
             </div>
             <div data-span="6" data-span-s="row">
               <h4>🎞️ Media</h4>
