@@ -192,3 +192,34 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 .habilis-link:hover .strong { color: var(--accent); }
 /* Both lines at the size of the pills beside them (visage's small button: --size-body). */
 .habilis-link .strong, .habilis-link .label { font-size: var(--size-body); }
+
+/* The Connections card of the dashboard: 1 row per viewer, its cells on 1
+   grid so they line up. A phone keeps the name, the ping and the upload. */
+.connections { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.connection {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1.3fr) minmax(9rem, 1.3fr) 4.5rem minmax(9rem, 1fr) minmax(6rem, 1fr) 5.5rem;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 52px;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+  animation: activity-in 0.35s ease-out;
+}
+.connection:nth-child(odd) { background: var(--fill3); }
+.connection > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connection-who, .connection-where { display: grid; }
+.connection-who > span, .connection-where > span { overflow: hidden; text-overflow: ellipsis; }
+.connection-rate { display: flex; align-items: center; gap: var(--space-3); }
+.connection-rate .ticks { flex: 1; --hue: var(--blue); }
+.connection-since { text-align: right; }
+@media (max-width: 999px) {
+  .connection { grid-template-columns: minmax(8rem, 1.2fr) minmax(8rem, 1.2fr) 4rem minmax(8rem, 1fr); }
+  .connection-page, .connection-since { display: none; }
+}
+@media (max-width: 639px) {
+  .connection { grid-template-columns: minmax(0, 1fr) 3.5rem minmax(7rem, auto); }
+  .connection-where { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) { .connection { animation: none; } }

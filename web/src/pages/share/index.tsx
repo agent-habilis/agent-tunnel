@@ -5,7 +5,8 @@
  */
 import { component, keyed } from 'visage-dom'
 
-import { formatBytes, formatRate } from '../../utils/format.ts'
+import { HISTORY, viewers as connected } from '../../connections.ts'
+import { formatBytes, formatRate, formatRtt } from '../../utils/format.ts'
 import { Picker } from '../../components/picker/index.tsx'
 import { changeScreen } from '../../screen.ts'
 import { confirmStop } from '../../components/stop-dialog/index.tsx'
@@ -154,6 +155,63 @@ const UploadCard = component(function* () {
   }
 })
 
+/** The viewers, 1 row per connection: who, from where, how fast, and on what page. */
+const ConnectionsCard = component(function* () {
+  yield () => {
+    const list = connected.value
+    const now = Date.now()
+    return (
+      <section class="card span-12" attrs={{ 'aria-labelledby': 'h-connections' }}>
+        <div class="stack">
+          <div class="row row--between">
+            <h2 class="h3" id="h-connections">
+              Connections
+            </h2>
+            <span class="quiet">{list.length === 1 ? '1 viewer' : `${list.length} viewers`}</span>
+          </div>
+          <ul class="connections" id="connections">
+            {list.length === 0 ? (
+              <li class="quiet connections-empty">No viewers yet. Open the link on another device to see it here.</li>
+            ) : (
+              keyed(
+                list,
+                (viewer) => viewer.id,
+                (viewer) => {
+                  const top = Math.max(...viewer.history, 1)
+                  return (
+                    <li class="connection">
+                      <span class="connection-who">
+                        <span class="strong">{viewer.name}</span>
+                        <span class="quiet">{viewer.agent ?? '—'}</span>
+                      </span>
+                      <span class="connection-where">
+                        <span class="mono">{viewer.ip ?? '—'}</span>
+                        <span class="quiet">{viewer.path}</span>
+                      </span>
+                      <span class="connection-ping">{viewer.pingMs === null ? '—' : formatRtt(viewer.pingMs)}</span>
+                      <span class="connection-rate">
+                        <span>{formatRate(viewer.rate)}</span>
+                        <span class="ticks" attrs={{ 'aria-hidden': 'true' }}>
+                          {Array.from({ length: HISTORY }, (_, index) => {
+                            const value = viewer.history[index - (HISTORY - viewer.history.length)] ?? 0
+                            return <i style={{ '--v': `${Math.max(8, (value / top) * 100)}%` }}></i>
+                          })}
+                        </span>
+                      </span>
+                      <span class="connection-page mono">{viewer.page ?? '—'}</span>
+                      <span class="connection-since quiet">{uptimeText(now - viewer.openedMs)}</span>
+                    </li>
+                  )
+                },
+              )
+            )}
+          </ul>
+        </div>
+      </section>
+    )
+  }
+})
+
 const ActivityCard = component(function* () {
   yield () => {
     const requests = served.value
@@ -193,6 +251,7 @@ const Sharing = component<{ current: Session }>(function* (props) {
       <LinkCard current={props.current} />
       <StatusCard current={props.current} />
       <UploadCard />
+      <ConnectionsCard />
       <ActivityCard />
     </div>
   )

@@ -4,20 +4,25 @@
  */
 import { Provider } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 
+import { VIEWER_HEADER } from './agent.ts'
 import { gzipReply } from './encoding.ts'
 import { answer } from './site.ts'
 import type { FileSource } from './sources.ts'
 
-/** 1 request this tab answered: what the sharer dashboard lists. */
-export type Served = { id: number; method: string; path: string; status: number; at: number }
+/**
+ * 1 request this tab answered: what the sharer dashboard lists. `viewer` is
+ * the id of the connection it came on, `agent` what that viewer runs.
+ */
+export type Served = { id: number; viewer: number; agent: string | null; method: string; path: string; status: number; at: number }
 
 let servedCount = 0
 
 export function startProvider(source: FileSource, onServed: (served: Served) => void = () => {}): Promise<Provider> {
-  return Provider.start(async (method: string, path: string, headersJson: string) => {
+  return Provider.start(async (method: string, path: string, headersJson: string, viewer: number) => {
     const headers: [string, string][] = JSON.parse(headersJson)
     const reply = gzipReply(method, headers, await answer(source, method, path, headers))
-    onServed({ id: ++servedCount, method, path, status: reply.status, at: Date.now() })
+    const agent = headers.find(([name]) => name.toLowerCase() === VIEWER_HEADER)?.[1] ?? null
+    onServed({ id: ++servedCount, viewer, agent, method, path, status: reply.status, at: Date.now() })
     return reply
   })
 }

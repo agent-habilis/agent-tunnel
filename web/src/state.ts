@@ -5,6 +5,7 @@
 import type { Provider } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 import { batch, signal } from 'visage-dom'
 
+import { resetViewers, sampleViewers, trackServed } from './connections.ts'
 import { SAMPLE_MS } from './utils/bar.ts'
 import { startProvider, type Served } from './utils/provide.ts'
 import { shellPath } from './utils/route.ts'
@@ -107,6 +108,7 @@ export async function share(
     prepare()
     await wasmReady
     const provider = await startProvider(source, (request) => {
+      trackServed(request)
       served.value = [request, ...served.peek()].slice(0, SERVED_SHOWN)
     })
     // Cancelled while it started: stop it, and stay where we are.
@@ -177,6 +179,7 @@ function resetStats(): void {
   uptimeMs.value = 0
   samples.value = Array(BARS).fill(0)
   served.value = []
+  resetViewers()
 }
 
 let tick = 0
@@ -191,6 +194,7 @@ function sample(provider: Provider, started: number): void {
     rate.value = (bytes * 1000) / SAMPLE_MS
     sent.value = sent.peek() + bytes
     uptimeMs.value = Date.now() - started
+    sampleViewers(provider)
     if (++tick % SECONDS_PER_BAR === 0) {
       samples.value = [...samples.peek().slice(1), bucket / SECONDS_PER_BAR]
       bucket = 0

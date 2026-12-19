@@ -8,6 +8,7 @@
 import { Tunnel, type TunnelEvents } from '../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 import { signal } from 'visage-dom'
 
+import { agentLabel, VIEWER_HEADER } from './utils/agent.ts'
 import { pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './utils/messages.ts'
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect.ts'
@@ -197,10 +198,12 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
   const reply = (message: ShellReply, transfer: Transferable[] = []) => port.postMessage(message, transfer)
   let cancelled = false
   try {
+    // What this viewer runs, for the sharer's dashboard: a worker cannot read user-agent.
+    const headers = [...request.headers, [VIEWER_HEADER, agentLabel(navigator.userAgent, navigator.maxTouchPoints)]]
     const response = await open.fetch(
       request.method,
       request.path,
-      JSON.stringify(request.headers),
+      JSON.stringify(headers),
       request.body ? new Uint8Array(request.body) : null,
     )
     port.onmessage = ({ data }: MessageEvent<WorkerSignal>) => {
