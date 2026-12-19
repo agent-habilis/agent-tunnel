@@ -6,11 +6,16 @@
   --status-green: rgb(48 209 88);
   --status-yellow: rgb(255 214 0);
   --status-red: rgb(255 66 69);
-  --status-glass: color-mix(in srgb, rgb(28 28 30) 64%, transparent);
-  --status-blur: blur(24px) saturate(180%);
-  /* The edge of the glass, as on the site bar (visage --glass-edge, on --label4):
-     a hairline all round, and a light line along the top. */
-  --status-edge: inset 0 0 0 0.5px rgb(235 235 245 / 0.16), inset 0 1px 0 rgb(235 235 245 / 0.16);
+  /* The glass of home.css (Liquid Glass, as far as every engine goes): this
+     page has no visage, so its own copy. More tint than the site bar's: it
+     floats over any page a viewer opens, a white one too, and its grey labels
+     must read on that. */
+  --status-glass: color-mix(in srgb, rgb(28 28 30) 56%, transparent);
+  --status-blur: blur(12px) saturate(200%);
+  --status-sheen: radial-gradient(120% 70% at 25% 0%, rgb(255 255 255 / 0.1), transparent 55%);
+  /* The edge of the glass, as on the site bar: a lit rim along the top, a
+     faint one along the bottom, and a hairline all round. */
+  --status-edge: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 0.5px rgb(255 255 255 / 0.18);
   /* The site bar is 56px high, its 32px brand badge 12px from its top and
      bottom: the same badge and the same glass around it, on every side. */
   --status-size: 56px;
@@ -46,7 +51,7 @@
   min-height: var(--status-size);
   border-radius: calc(var(--status-size) / 2);
   overflow: hidden;
-  background: var(--status-glass);
+  background: var(--status-sheen), var(--status-glass);
   -webkit-backdrop-filter: var(--status-blur);
   backdrop-filter: var(--status-blur);
   /* No drop shadow, as every floating layer: the glass and its edge. */
@@ -290,7 +295,7 @@
   overflow-wrap: anywhere;
 }
 
-@media (prefers-reduced-transparency: reduce) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #bar {
     background: rgb(28 28 30);
     -webkit-backdrop-filter: none;

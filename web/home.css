@@ -15,6 +15,24 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 /* An empty shadow, not `none`: visage lists it after the edge, and `none` in
    a list voids the whole box-shadow, the edge too. */
 :root { --glass-shadow: 0 0 transparent; }
+
+/* Glass as Apple's Liquid Glass, as far as every engine goes: clearer than
+   visage's frosted glass (less tint, less blur, more colour through it), a
+   lit rim along the top and a faint one along the bottom, and a sheen from
+   the top left. Its refraction (backdrop-filter: url(#svg)) renders in
+   Chromium only (WebKit bug 245510), so not on any iPhone: left out. */
+:root {
+  --glass-fill: color-mix(in srgb, var(--gray6) 40%, transparent);
+  --glass-fill-thick: color-mix(in srgb, var(--gray6) 72%, transparent);
+  --glass-blur: blur(12px) saturate(200%);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 0.5px rgb(255 255 255 / 0.18);
+  --glass-sheen: radial-gradient(120% 70% at 25% 0%, rgb(255 255 255 / 0.1), transparent 55%);
+}
+.sitebar-box, .toast, .stop-dialog { background-image: var(--glass-sheen); }
+/* Solid again where visage makes it solid, which the tokens above override. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root { --glass-fill: var(--gray6); --glass-fill-thick: var(--gray6); --glass-blur: none; --glass-sheen: none; }
+}
 .tooltip { box-shadow: inset 0 0 0 0.5px var(--label4); }
 /* No text selection, as in an app: a long press or a drag selects nothing.
    A component that needs it turns it on, as the fields do here. */
