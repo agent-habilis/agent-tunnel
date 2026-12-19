@@ -8,14 +8,13 @@ use std::str::FromStr;
 use agent_tunnel_proto::{Headers, RequestHead, ResponseHead};
 use anyhow::{Context as _, Result};
 use bytes::Bytes;
-use futures_util::StreamExt as _;
 use http_body_util::{BodyDataStream, Full};
 use hyper::header::{HeaderName, HeaderValue};
+use hyper::http::uri::PathAndQuery;
 use hyper::{Method, Request, Uri};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
-use tokio::io::AsyncReadExt as _;
 use tokio_util::io::StreamReader;
 
 use crate::encoding::{self, Coding};
@@ -49,10 +48,9 @@ impl FromStr for Target {
                 "`{text}` is not [host:]port (an IPv6 host goes in brackets: [::1]:3000)"
             ));
         }
-        let port = port
-            .parse::<u16>()
-            .ok()
-            .filter(|&port| port != 0)
+        let number: Option<u16> = port.parse().ok();
+        let port = number
+            .filter(|&number| number != 0)
             .ok_or_else(|| format!("`{port}` is not a port from 1 to 65535"))?;
         Ok(Self {
             host: host.to_owned(),
@@ -76,6 +74,11 @@ impl fmt::Display for Target {
 /// local servers refuse a chunked request.
 pub const MAX_REQUEST_BODY: u64 = 256 * 1024 * 1024;
 
+/// A pair of a header name and value, as the wire carries it.
+fn pair(name: &str, value: &str) -> (String, String) {
+    (name.to_owned(), value.to_owned())
+}
+
 /// The local server, and a pool of connections to it.
 #[derive(Debug, Clone)]
 pub struct Upstream {
@@ -92,7 +95,8 @@ pub struct Reply {
     pub body: ReplyBody,
 }
 
-/// The body of a [`Reply`].
+/// What follows the head of a [`Reply`]: a short body made here, or the
+/// server's stream.
 #[non_exhaustive]
 pub enum ReplyBody {
     /// A body that the provider makes, such as a 502 page.
@@ -173,6 +177,8 @@ impl Upstream {
         request: &RequestHead,
         body: impl tokio::io::AsyncRead + Unpin,
     ) -> Reply {
+        use tokio::io::AsyncReadExt as _;
+
         let mut bytes = Vec::new();
         let read = body
             .take(MAX_REQUEST_BODY + 1)
@@ -198,6 +204,8 @@ impl Upstream {
     }
 
     async fn forward(&self, request: &RequestHead, body: Vec<u8>) -> Result<Reply> {
+        use futures_util::StreamExt as _;
+
         let method = Method::from_bytes(request.method.as_bytes()).context("read the method")?;
         let uri: Uri = format!("{}{}", self.origin(), request.path)
             .parse()
@@ -247,11 +255,7 @@ impl Upstream {
         let origin = self.origin();
         headers
             .iter()
-            .filter(|(name, _)| !is_hop_header(name) && !name.eq_ignore_ascii_case("host"))
-            // The tunnel's own, for the sharer's dashboard: not the page's.
-            .filter(|(name, _)| !name.eq_ignore_ascii_case(agent_tunnel_proto::VIEWER_HEADER))
-            // The page's URL on the web app means nothing to the server.
-            .filter(|(name, _)| !name.eq_ignore_ascii_case("referer"))
+            .filter(|(name, _)| forwarded(name))
             .filter_map(|(name, value)| {
                 let value = if name.eq_ignore_ascii_case("origin") {
                     origin.as_str()
@@ -287,7 +291,8 @@ impl Upstream {
     /// URL. Any other location stays as it is.
     #[must_use]
     pub fn local_location(&self, location: &str) -> String {
-        let Ok(uri) = location.parse::<Uri>() else {
+        let parsed: Result<Uri, _> = location.parse();
+        let Ok(uri) = parsed else {
             return location.to_owned();
         };
         let (Some(scheme), Some(authority)) = (uri.scheme_str(), uri.authority()) else {
@@ -307,20 +312,38 @@ impl Upstream {
         if !local || port != Some(self.target.port) {
             return location.to_owned();
         }
-        uri.path_and_query()
-            .map_or_else(|| "/".to_owned(), |path| path.as_str().to_owned())
+        let path = uri.path_and_query().map_or("/", PathAndQuery::as_str);
+        path.to_owned()
+    }
+}
+
+/// Whether a viewer's header goes on to the local server.
+fn forwarded(name: &str) -> bool {
+    let own = is_hop_header(name) || name.eq_ignore_ascii_case("host");
+    // The tunnel's own, for the sharer's dashboard: not the page's.
+    let viewer = name.eq_ignore_ascii_case(agent_tunnel_proto::VIEWER_HEADER);
+    // The page's URL on the web app means nothing to the server.
+    let referer = name.eq_ignore_ascii_case("referer");
+    !(own || viewer || referer)
+}
+
+/// An upstream is the server at a target, with a pool of its own.
+impl From<Target> for Upstream {
+    fn from(target: Target) -> Self {
+        Self::new(target)
     }
 }
 
 /// A short text answer that the provider makes itself.
 fn fixed(status: u16, text: &str) -> Reply {
+    let length = text.len().to_string();
     Reply {
         head: ResponseHead {
             status,
             headers: vec![
-                ("content-type".into(), "text/plain; charset=utf-8".into()),
-                ("content-length".into(), text.len().to_string()),
-                ("cache-control".into(), "no-store".into()),
+                pair("content-type", "text/plain; charset=utf-8"),
+                pair("content-length", &length),
+                pair("cache-control", "no-store"),
             ],
         },
         body: ReplyBody::Fixed(text.as_bytes().to_vec()),
@@ -328,17 +351,18 @@ fn fixed(status: u16, text: &str) -> Reply {
 }
 
 fn header<'a>(headers: &'a Headers, name: &str) -> Option<&'a str> {
-    headers
+    let (_, value) = headers
         .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.as_str())
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))?;
+    Some(value.as_str())
 }
 
 #[cfg(test)]
 mod tests {
+    use agent_tunnel_proto::{Headers, VIEWER_HEADER};
     use anyhow::Result;
 
-    use super::*;
+    use super::{Target, Upstream, pair};
 
     fn target(text: &str) -> Result<Target> {
         text.parse().map_err(anyhow::Error::msg)
@@ -351,25 +375,37 @@ mod tests {
             Target {
                 host: "localhost".into(),
                 port: 3000
-            }
+            },
+            "a bare port is a port on localhost, as in docker run -p"
         );
         Ok(())
     }
 
     #[test]
     fn a_host_and_a_port_as_in_docker() -> Result<()> {
-        assert_eq!(target("0.0.0.0:8080")?.host, "0.0.0.0");
-        assert_eq!(target("box.lan:80")?.host, "box.lan");
+        assert_eq!(target("0.0.0.0:8080")?.host, "0.0.0.0", "an IPv4 host");
+        assert_eq!(target("box.lan:80")?.host, "box.lan", "a LAN name");
         let v6 = target("[::1]:3000")?;
-        assert_eq!((v6.host.as_str(), v6.port), ("::1", 3000));
-        assert_eq!(v6.to_string(), "[::1]:3000");
+        assert_eq!(
+            (v6.host.as_str(), v6.port),
+            ("::1", 3000),
+            "an IPv6 host loses its brackets"
+        );
+        assert_eq!(
+            v6.to_string(),
+            "[::1]:3000",
+            "an IPv6 host gets its brackets back when printed"
+        );
         Ok(())
     }
 
     #[test]
     fn a_bad_target_is_refused() {
         for bad in ["", "0", "70000", "web", ":3000", "::1:3000", "host:"] {
-            assert!(target(bad).is_err(), "{bad} should be refused");
+            assert!(
+                target(bad).is_err(),
+                "`{bad}` parsed, yet it names no valid port or host"
+            );
         }
     }
 
@@ -377,18 +413,12 @@ mod tests {
     fn the_viewer_header_is_the_tunnel_s_not_the_server_s() -> Result<()> {
         let upstream = Upstream::new(target("3000")?);
         let headers: Headers = vec![
-            ("accept".into(), "text/html".into()),
-            (
-                agent_tunnel_proto::VIEWER_HEADER.into(),
-                "Safari · iPad".into(),
-            ),
+            pair("accept", "text/html"),
+            pair(VIEWER_HEADER, "Safari · iPad"),
         ];
-        let names: Vec<String> = upstream
-            .request_headers(&headers)
-            .iter()
-            .map(|(name, _)| name.to_string())
-            .collect();
-        assert_eq!(names, ["accept"]);
+        let sent = upstream.request_headers(&headers);
+        let names: Vec<String> = sent.iter().map(|(name, _)| name.to_string()).collect();
+        assert_eq!(names, ["accept"], "the viewer header stays in the tunnel");
         Ok(())
     }
 
@@ -400,9 +430,17 @@ mod tests {
             "http://127.0.0.1:3000/login?next=/",
             "http://[::1]:3000/login?next=/",
         ] {
-            assert_eq!(upstream.local_location(location), "/login?next=/");
+            assert_eq!(
+                upstream.local_location(location),
+                "/login?next=/",
+                "{location} names the server itself"
+            );
         }
-        assert_eq!(upstream.local_location("http://localhost:3000"), "/");
+        assert_eq!(
+            upstream.local_location("http://localhost:3000"),
+            "/",
+            "a location with no path is the root"
+        );
         Ok(())
     }
 
@@ -416,7 +454,11 @@ mod tests {
             "http://localhost:4000/",
             "http://box.lan:3000/",
         ] {
-            assert_eq!(upstream.local_location(location), location);
+            assert_eq!(
+                upstream.local_location(location),
+                location,
+                "{location} is relative, or names another server"
+            );
         }
         Ok(())
     }
@@ -424,23 +466,22 @@ mod tests {
     #[test]
     fn the_viewer_headers_go_out_as_from_the_server_origin() -> Result<()> {
         let upstream = Upstream::new(target("3000")?);
-        let headers = upstream.request_headers(&vec![
-            ("Host".into(), "agent-tunnel.net".into()),
-            ("Origin".into(), "https://agent-tunnel.net".into()),
-            (
-                "Referer".into(),
-                "https://agent-tunnel.net/app/_site/x/y/".into(),
-            ),
-            ("Connection".into(), "keep-alive".into()),
-            ("Accept".into(), "text/html".into()),
-        ]);
-        let names: Result<Vec<(&str, &str)>> = headers
-            .iter()
-            .map(|(name, value)| Ok((name.as_str(), value.to_str()?)))
-            .collect();
+        let viewer: Headers = vec![
+            pair("Host", "agent-tunnel.net"),
+            pair("Origin", "https://agent-tunnel.net"),
+            pair("Referer", "https://agent-tunnel.net/app/_site/x/y/"),
+            pair("Connection", "keep-alive"),
+            pair("Accept", "text/html"),
+        ];
+        let headers = upstream.request_headers(&viewer);
+        let mut names = Vec::new();
+        for (name, value) in &headers {
+            names.push((name.as_str(), value.to_str()?));
+        }
         assert_eq!(
-            names?,
-            [("origin", "http://localhost:3000"), ("accept", "text/html")]
+            names,
+            [("origin", "http://localhost:3000"), ("accept", "text/html")],
+            "host, referer and hop headers stay behind; origin is the server's own"
         );
         Ok(())
     }
