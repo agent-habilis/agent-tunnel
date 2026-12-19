@@ -21,9 +21,9 @@ export type Viewer = {
   /** `Safari · iPad`, once its first request came. */
   agent: string | null
   /**
-   * The address of its end of the WebRTC session: an IP, `hidden by the
-   * browser` (a browser hides the host address of a machine on its network
-   * behind an mDNS name), or `null` (a relay, or no stats yet).
+   * The address of its end of the WebRTC session: an IP, `HIDDEN_IP` (a
+   * browser hides the host address of a machine on its network behind an mDNS
+   * name), or `null` (a relay, or no stats yet).
    */
   ip: string | null
   /** `WebRTC · internet`, `WebRTC · local network`, `relay`. */
@@ -44,6 +44,9 @@ export const HISTORY = 12
 const STATS_EVERY_S = 3
 
 export const viewers = signal<readonly Viewer[]>([])
+
+/** The address of a viewer on this network: its browser shows an mDNS name, not its IP. */
+export const HIDDEN_IP = 'IP hidden by the browser'
 
 type Raw = { id: number; remote: string; openedMs: number; bytes: number; transport: string; rttMs: number | null }
 type Where = { ip: string | null; network: string | null }
@@ -95,7 +98,7 @@ async function whereOf(peer: RTCPeerConnection): Promise<Where> {
   const hidden = raw === '' || raw.endsWith('.local')
   const network =
     remote.candidateType === 'relay' ? 'TURN' : remote.candidateType === 'host' || hidden || isPrivate(raw) ? 'local network' : 'internet'
-  return { ip: hidden ? 'hidden by the browser' : raw, network }
+  return { ip: hidden ? HIDDEN_IP : raw, network }
 }
 
 function pathText(transport: string, where: Where | undefined): string {

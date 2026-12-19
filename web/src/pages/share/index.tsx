@@ -5,7 +5,7 @@
  */
 import { component, keyed } from 'visage-dom'
 
-import { HISTORY, viewers as connected } from '../../connections.ts'
+import { HIDDEN_IP, HISTORY, viewers as connected } from '../../connections.ts'
 import { formatBytes, formatRate, formatRtt } from '../../utils/format.ts'
 import { Picker } from '../../components/picker/index.tsx'
 import { changeScreen } from '../../screen.ts'
@@ -185,7 +185,16 @@ const ConnectionsCard = component(function* () {
                         <span class="quiet">{viewer.agent ?? '—'}</span>
                       </span>
                       <span class="connection-where">
-                        <span class="mono">{viewer.ip ?? '—'}</span>
+                        {viewer.ip === HIDDEN_IP ? (
+                          <span
+                            class="quiet"
+                            title="On the same network, a browser shows a random .local name in place of its IP, so that no site learns it."
+                          >
+                            {HIDDEN_IP}
+                          </span>
+                        ) : (
+                          <span class="mono">{viewer.ip ?? '—'}</span>
+                        )}
                         <span class="quiet">{viewer.path}</span>
                       </span>
                       <span class="connection-ping">{viewer.pingMs === null ? '—' : formatRtt(viewer.pingMs)}</span>
