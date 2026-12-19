@@ -86,8 +86,7 @@ pub fn format_size(bytes: u64) -> String {
 
 /// `2025-12-07 10:00`, in UTC.
 fn format_modified(ms: i64) -> String {
-    let seconds = ms.div_euclid(1000);
-    let (days, of_day) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    let (days, of_day) = days_of(ms);
     let (year, month, day) = civil_from_days(days);
     format!(
         "{year:04}-{month:02}-{day:02} {:02}:{:02}",
@@ -96,9 +95,16 @@ fn format_modified(ms: i64) -> String {
     )
 }
 
+/// The day count since 1970-01-01 of a time in milliseconds since the Unix
+/// epoch, and the second of that day.
+pub(crate) fn days_of(ms: i64) -> (i64, i64) {
+    let seconds = ms.div_euclid(1000);
+    (seconds.div_euclid(86_400), seconds.rem_euclid(86_400))
+}
+
 /// The proleptic Gregorian date of a day count since 1970-01-01, by Howard
 /// Hinnant's `civil_from_days`.
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);
     let doe = shifted.rem_euclid(146_097);
