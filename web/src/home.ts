@@ -22,8 +22,12 @@ const live = document.querySelector<HTMLButtonElement>('#share-live')!
 const snapshot = document.querySelector<HTMLButtonElement>('#share-snapshot')!
 const sample = document.querySelector<HTMLButtonElement>('#share-sample')!
 const status = document.querySelector<HTMLElement>('#status')!
+const reload = document.querySelector<HTMLInputElement>('#reload')!
 
-if (!canPickLive()) live.hidden = true
+if (!canPickLive()) {
+  live.hidden = true
+  document.querySelector<HTMLElement>('#reload-row')!.hidden = true
+}
 
 live.addEventListener('click', () => void share(pickLiveFolder().then(liveSource), 'a live folder'))
 snapshot.addEventListener('click', () =>
@@ -44,7 +48,11 @@ async function share(picked: Promise<FileSource>, what: string): Promise<void> {
   status.textContent = 'Reaching a relay…'
   try {
     await wasmReady
-    showServing(await startProvider(source), source.live, what)
+    const provider = await startProvider(source)
+    // On by default: the viewers reload as from `agent-tunnel folder`.
+    const watching = reload.checked && source.watch !== undefined
+    if (watching) source.watch!((paths) => provider.notify(paths))
+    showServing(provider, source.live, watching, what)
   } catch (error) {
     status.textContent = `Could not start: ${String(error)}`
     for (const button of [live, snapshot, sample]) button.disabled = false
@@ -63,7 +71,7 @@ async function sampleSource(): Promise<FileSource> {
   return snapshotSource(entries)
 }
 
-function showServing(provider: Provider, isLive: boolean, what: string): void {
+function showServing(provider: Provider, isLive: boolean, watching: boolean, what: string): void {
   const link = new URL(shellPath(provider.ticket), location.href).href
   pick.hidden = true
   serving.hidden = false
@@ -72,7 +80,7 @@ function showServing(provider: Provider, isLive: boolean, what: string): void {
   serving.querySelector<HTMLAnchorElement>('#open')!.href = link
   serving.querySelector<HTMLElement>('#what')!.textContent = `Sharing ${what}.`
   serving.querySelector<HTMLElement>('#mode')!.textContent = isLive
-    ? 'Live: each request reads the file as it is on disk now.'
+    ? `Live: each request reads the file as it is on disk now.${watching ? ' An edit reloads the open pages.' : ''}`
     : 'Snapshot: the files as they were when you picked them.'
   serving.querySelector<HTMLButtonElement>('#copy')!.addEventListener('click', () => void navigator.clipboard.writeText(link))
   serving.querySelector<HTMLButtonElement>('#stop')!.addEventListener('click', async () => {

@@ -50,12 +50,19 @@ Needs Google Chrome and the internet: a browser meets a provider on a public iro
 
 ## Remote providers
 
-`E2E_REMOTE=<ssh host>` runs every provider on that host and every viewer here. A host in another
-country makes each scenario cross a real distance, NAT and network:
+`--remote <ssh host>` runs every provider on that host and every viewer here. Any machine that
+ssh reaches works, a Tailscale name too. A host in another country makes each scenario cross a
+real distance, NAT and network:
 
 ```sh
-E2E_REMOTE=slz-pi1 bun run.ts all
+cargo task e2e --remote <host> all
+cargo task e2e --remote <host> browser-live folder-reload
 ```
+
+`cargo task` first mirrors this checkout to `~/Developer/agent-habilis/agent-tunnel` on the host
+(rsync, without `target/` and `node_modules/`), and builds the provider there, so the host runs
+the code under test. Then it runs the suite with `E2E_REMOTE=<host>`. `E2E_REMOTE=<host> bun
+run.ts …` skips the sync and the build.
 
 - **Native provider:** runs on the host over ssh. A shared folder is rsynced there first, and each
   edit (`ctx.write`) is pushed after.
@@ -67,8 +74,8 @@ E2E_REMOTE=slz-pi1 bun run.ts all
 
 The traffic under test (the relay and WebRTC) never goes over ssh.
 
-The host needs the provider, built from the same checkout (`cargo build -p agent-tunnel`),
-Chromium, rsync and bash. `RUST_LOG` is passed to a remote provider.
+The host needs ssh with a key (no password prompt), rustup, Chromium, rsync and bash. `RUST_LOG`
+is passed to a remote provider.
 
 | Env | What it does |
 |---|---|
