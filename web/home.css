@@ -100,12 +100,27 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .toast-host {
   position: fixed;
   z-index: 50;
-  left: 50%;
+  /* Centred between both edges, not by left: 50% and a shift: that caps its
+     width at half the window, and a phone wrapped its words onto 3 lines. */
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
   bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
   max-width: min(560px, calc(100vw - 2 * var(--margin)));
-  transform: translateX(-50%);
   pointer-events: none;
 }
+/* The short words on a phone, the long ones elsewhere. */
+.toast-host .toast-short { display: none; }
+@media (max-width: 479px) {
+  .toast-host .toast-long { display: none; }
+  .toast-host .toast-short { display: inline; }
+}
+/* A toast is never 2 lines: everything in it on 1, and words too long for
+   the window end in an ellipsis. Its icon, spinner and button keep their size. */
+.toast-host .toast { white-space: nowrap; }
+.toast-host .toast > * { flex-shrink: 0; }
+.toast-host .toast > span:not(.i):not(.spinner) { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .toast-host .toast {
   --toast-motion: 0.5s cubic-bezier(0.32, 0.72, 0, 1);
   max-width: 100%;
@@ -269,7 +284,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
   .sitebar-links { display: none; }
   /* The toast in the middle of the right segment; the dialog in the left one. */
   .toast-host {
-    left: calc(env(viewport-segment-left 1 0) + env(viewport-segment-width 1 0) / 2);
+    left: env(viewport-segment-left 1 0);
     max-width: calc(env(viewport-segment-width 1 0) - 2 * var(--margin));
   }
   .stop-dialog {
