@@ -8,10 +8,12 @@
   --status-red: rgb(255 66 69);
   --status-glass: color-mix(in srgb, rgb(28 28 30) 64%, transparent);
   --status-blur: blur(24px) saturate(180%);
-  --status-edge: inset 0 0 0 0.5px rgb(235 235 245 / 0.18), inset 0 1px 0 rgb(235 235 245 / 0.18);
   --status-shadow: 0 8px 32px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.3);
   --status-size: 44px;
-  --status-margin: 16px;
+  /* As the site bar of visage: 12px from the edge it floats on (--space-3), on
+     the page margin at the side (--margin: 20px, 16px under 640px). */
+  --status-edge-gap: 12px;
+  --status-side: 20px;
 }
 
 
@@ -26,19 +28,19 @@
   position: fixed;
   /* Over the site bar of the home page too. */
   z-index: 40;
-  left: calc(var(--status-margin) + env(safe-area-inset-left));
-  bottom: calc(var(--status-margin) + env(safe-area-inset-bottom));
+  left: max(var(--status-side), env(safe-area-inset-left));
+  bottom: calc(var(--status-edge-gap) + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column-reverse;
   width: var(--status-size);
-  max-width: calc(100vw - 2 * var(--status-margin));
+  max-width: calc(100vw - 2 * var(--status-side));
   min-height: var(--status-size);
   border-radius: calc(var(--status-size) / 2);
   overflow: hidden;
   background: var(--status-glass);
   -webkit-backdrop-filter: var(--status-blur);
   backdrop-filter: var(--status-blur);
-  box-shadow: var(--status-edge), var(--status-shadow);
+  box-shadow: var(--status-shadow);
   color: rgb(255 255 255);
   font: 15px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   transition:
@@ -151,6 +153,10 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  :root { --status-side: 16px; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
