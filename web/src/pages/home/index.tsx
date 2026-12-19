@@ -4,6 +4,7 @@
  */
 import { component } from 'visage-dom'
 
+import { HabilisLogo } from '../../components/habilis-logo/index.tsx'
 import { Picker } from '../../components/picker/index.tsx'
 import { copy } from '../../components/toast/index.tsx'
 
@@ -119,12 +120,10 @@ export const HomePage = component(function* () {
 
       <footer class="card span-12 row row--wrap row--between site-footer">
         <div class="row">
-          <span class="i-badge brand-badge" attrs={hidden}>
-            <span class="i i-tram"></span>
-          </span>
+          <HabilisLogo />
           <span class="stack stack--tight">
-            <span class="strong">agent-tunnel</span>
-            <span class="label quiet">Part of agent-habilis</span>
+            <span class="strong">agent-habilis</span>
+            <span class="label quiet">primitives for agents</span>
           </span>
         </div>
         <nav class="foot-links" attrs={{ 'aria-label': 'agent-habilis' }}>

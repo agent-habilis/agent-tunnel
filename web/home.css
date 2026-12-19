@@ -183,3 +183,6 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 @media (prefers-reduced-motion: reduce) {
   .stop-dialog[open], .stop-dialog[open]::backdrop, .stop-dialog[data-closing], .stop-dialog[data-closing]::backdrop { animation: none; }
 }
+
+/* The agent-habilis logo in the footer (components/habilis-logo). */
+.habilis-logo { display: block; flex: none; }
