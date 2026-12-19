@@ -20,6 +20,7 @@ mod naming;
 mod release;
 mod run;
 mod script_language;
+mod style;
 mod test;
 mod util;
 mod web;
@@ -42,7 +43,7 @@ struct Cli {
 enum Task {
     /// Run the Rust tests.
     Test,
-    /// Run the CI gate: names, script languages, fmt --check, clippy (native and wasm32), tests,
+    /// Run the CI gate: names, script languages, style rules, fmt --check, clippy (native and wasm32), tests,
     /// doc links, advisories, and the web app's typecheck and tests.
     Ci,
     /// Format source files.
@@ -58,6 +59,8 @@ enum Task {
     Naming,
     /// Check that every script is TypeScript: no shell, Python or JavaScript.
     ScriptLanguage,
+    /// Check the style rules that no lint checks (`scripts/`, run with bun).
+    Style,
     /// Typecheck and test the web app (`web/`).
     Web,
     /// Build the browser client into `crates/agent-tunnel-wasm/dist/`.
@@ -127,6 +130,7 @@ fn main() -> ExitCode {
         Task::Audit => audit::run(&sh),
         Task::Naming => naming::run(&sh),
         Task::ScriptLanguage => script_language::run(&sh),
+        Task::Style => style::run(&sh),
         Task::Web => web::run(&sh),
         Task::WebWasm { debug } => web_wasm::run(&sh, debug),
         Task::Dev {

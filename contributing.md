@@ -92,8 +92,10 @@ The gate, in order:
 | Step | Task | What it checks |
 | --- | --- | --- |
 | Names | `cargo task naming` | snake_case inside a crate, kebab-case elsewhere |
+| Script language | `cargo task script-language` | every script is TypeScript: no shell, Python or JavaScript |
+| Style | `cargo task style` | the style rules that no lint checks (`scripts/`), with counted exceptions in each `.allow` file |
 | Format | `cargo task fmt` | rustfmt, both workspaces |
-| Lints | `cargo task lint` | clippy with `-D warnings`, native and wasm32 |
+| Lints | `cargo task lint` | clippy with `-D warnings`, native and wasm32; the browser client's copy of the lint tables matches the root's |
 | Tests | `cargo task test` | the Rust unit and integration tests |
 | Docs | `cargo task doc` | rustdoc with `-D warnings`: no broken link |
 | Advisories | `cargo task audit` | RustSec, both lockfiles (`deny.toml`) |
