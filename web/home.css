@@ -7,6 +7,8 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
    On every element: a browser takes it from the tapped element up to its
    nearest scroller only, not from the root. */
 *, *::before, *::after { touch-action: manipulation; }
+/* A live folder needs showDirectoryPicker; home.html flags a browser without it. */
+:root[data-live='no'] .needs-live { display: none !important; }
 /* No text selection, as in an app: a long press or a drag selects nothing.
    A component that needs it turns it on, as the fields do here. */
 html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

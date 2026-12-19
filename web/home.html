@@ -5,6 +5,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
+    <!-- Before the first paint: a browser with no live folder picker (Safari,
+         Firefox) hides what needs it. The markup is the same everywhere, so
+         the client takes the server's HTML over as it is. -->
+    <script>
+      if (typeof showDirectoryPicker !== 'function') document.documentElement.dataset.live = 'no'
+    </script>
     <meta name="agent-tunnel-wasm" content="{{WASM_PATH}}" />
     <title>agent-tunnel — Share a folder as a website, peer to peer.</title>
     <meta

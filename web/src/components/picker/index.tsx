@@ -5,7 +5,7 @@
  */
 import { component, signal } from 'visage-dom'
 
-import { canPickLive, pickFolderFiles, pickLiveFolder } from '../../utils/pick.ts'
+import { pickFolderFiles, pickLiveFolder } from '../../utils/pick.ts'
 import { endProgress, startProgress } from '../toast/index.tsx'
 import { liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
 import { changeScreen, onScreenLink, toDashboard } from '../../screen.ts'
@@ -32,7 +32,6 @@ async function sampleSource(): Promise<FileSource> {
 export const Picker = component<{ landing?: boolean; hint: string }>(function* (props) {
   const status = signal('')
   const reload = signal(true)
-  const live = canPickLive()
 
   const pick = (kind: Kind) => {
     // Busy from this click, and said so: the page hears nothing between the
@@ -79,11 +78,10 @@ export const Picker = component<{ landing?: boolean; hint: string }>(function* (
     return (
       <div class="stack picker" id={id('pick')}>
         <div class="row row--wrap">
-          {live && (
-            <button type="button" class="btn btn--primary btn--lg" id={id('share-live')} disabled={busy} onclick={() => pick('live')}>
-              Share a live folder
-            </button>
-          )}
+          {/* On every browser, as the server renders it: CSS hides it where there is no live picker. */}
+          <button type="button" class="btn btn--primary btn--lg needs-live" id={id('share-live')} disabled={busy} onclick={() => pick('live')}>
+            Share a live folder
+          </button>
           <button type="button" class="btn btn--primary btn--lg" id={id('share-snapshot')} disabled={busy} onclick={() => pick('snapshot')}>
             Share a folder
           </button>
@@ -91,22 +89,21 @@ export const Picker = component<{ landing?: boolean; hint: string }>(function* (
             Try the sample site
           </button>
         </div>
-        {live && (
-          <div class="row reload-row" id={id('reload-row')}>
-            <button
-              class="toggle reload"
-              id={id('reload')}
-              type="button"
-              role="switch"
-              attrs={{ 'aria-checked': String(reload.value), 'aria-label': "Reload the viewers' pages when a file of a live folder changes" }}
-              onclick={() => (reload.value = !reload.peek())}
-            ></button>
-            <span class="quiet">Reload the viewers' pages when a file of a live folder changes</span>
-          </div>
-        )}
+        <div class="row reload-row needs-live" id={id('reload-row')}>
+          <button
+            class="toggle reload"
+            id={id('reload')}
+            type="button"
+            role="switch"
+            attrs={{ 'aria-checked': String(reload.value), 'aria-label': "Reload the viewers' pages when a file of a live folder changes" }}
+            onclick={() => (reload.value = !reload.peek())}
+          ></button>
+          <span class="quiet">Reload the viewers' pages when a file of a live folder changes</span>
+        </div>
         <p class="quiet hint">{props.hint}</p>
         <p class="share-status" id={id('status')} role="status">
-          {status.value}
+          {/* Empty, nothing: a hole the server's HTML holds as is, not an empty text it cannot. */}
+          {status.value || null}
         </p>
       </div>
     )
