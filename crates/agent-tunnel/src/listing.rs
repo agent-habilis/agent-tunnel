@@ -16,8 +16,6 @@ pub struct ListEntry {
     pub modified: Option<i64>,
 }
 
-use std::fmt::Write as _;
-
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
 /// Every byte except the unreserved ones: the same set as the TS side.
@@ -32,6 +30,8 @@ const RULE: &str = "<tr><th colspan=\"3\"><hr></th></tr>";
 /// `path` is the decoded folder path, with its slashes: `/docs/`.
 #[must_use]
 pub fn render_listing(path: &str, entries: &[ListEntry]) -> String {
+    use std::fmt::Write as _;
+
     let mut shown: Vec<&ListEntry> = entries
         .iter()
         .filter(|entry| !entry.name.starts_with('.'))
@@ -126,14 +126,18 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for char in text.chars() {
-        match char {
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '"' => escaped.push_str("&quot;"),
-            '\'' => escaped.push_str("&#39;"),
-            _ => escaped.push(char),
-        }
+        let entity = match char {
+            '&' => "&amp;",
+            '<' => "&lt;",
+            '>' => "&gt;",
+            '"' => "&quot;",
+            '\'' => "&#39;",
+            _ => {
+                escaped.push(char);
+                continue;
+            }
+        };
+        escaped.push_str(entity);
     }
     escaped
 }
@@ -143,7 +147,7 @@ mod tests {
     use anyhow::Result;
     use serde::Deserialize;
 
-    use super::*;
+    use super::{ListEntry, format_size, render_listing};
 
     const TABLE: &str = include_str!("../../../fixtures/listing-cases.json");
 
@@ -201,7 +205,11 @@ mod tests {
     fn the_shared_sizes_format() -> Result<()> {
         let table: Table = serde_json::from_str(TABLE)?;
         for (size, text) in table.sizes {
-            assert_eq!(format_size(size), text);
+            assert_eq!(
+                format_size(size),
+                text,
+                "{size} bytes, as the shared table writes them"
+            );
         }
         Ok(())
     }

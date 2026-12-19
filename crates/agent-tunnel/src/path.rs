@@ -33,10 +33,12 @@ pub fn selected_label(connection: &Connection) -> String {
         return "none".to_owned();
     };
     match selected.remote_addr() {
-        TransportAddr::Custom(custom) if custom.id() == WEBRTC_TRANSPORT_ID => "webrtc".into(),
+        TransportAddr::Custom(custom) if custom.id() == WEBRTC_TRANSPORT_ID => {
+            String::from("webrtc")
+        }
         TransportAddr::Custom(custom) => format!("custom({})", custom.id()),
-        TransportAddr::Ip(_) => "ip".into(),
-        TransportAddr::Relay(_) => "relay".into(),
+        TransportAddr::Ip(_) => String::from("ip"),
+        TransportAddr::Relay(_) => String::from("relay"),
         other => format!("{other:?}"),
     }
 }

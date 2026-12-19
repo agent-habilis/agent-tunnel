@@ -42,31 +42,34 @@ pub fn content_type(path: &Path) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::path::Path;
+
+    use crate::mime;
 
     #[test]
     fn known_extensions_map_to_their_type() {
-        assert_eq!(
-            content_type(Path::new("a/index.html")),
-            "text/html; charset=utf-8"
-        );
-        assert_eq!(
-            content_type(Path::new("app.mjs")),
-            "text/javascript; charset=utf-8"
-        );
-        assert_eq!(content_type(Path::new("logo.SVG")), "image/svg+xml");
-        assert_eq!(content_type(Path::new("f.woff2")), "font/woff2");
+        for (file, expected) in [
+            ("a/index.html", "text/html; charset=utf-8"),
+            ("app.mjs", "text/javascript; charset=utf-8"),
+            ("logo.SVG", "image/svg+xml"),
+            ("f.woff2", "font/woff2"),
+        ] {
+            assert_eq!(
+                mime::content_type(Path::new(file)),
+                expected,
+                "{file}: the extension, in any case, picks the type"
+            );
+        }
     }
 
     #[test]
     fn an_unknown_extension_is_octet_stream() {
-        assert_eq!(
-            content_type(Path::new("data.bin")),
-            "application/octet-stream"
-        );
-        assert_eq!(
-            content_type(Path::new("Makefile")),
-            "application/octet-stream"
-        );
+        for file in ["data.bin", "Makefile"] {
+            assert_eq!(
+                mime::content_type(Path::new(file)),
+                "application/octet-stream",
+                "{file}: an extension with no known type, or none, gives bytes"
+            );
+        }
     }
 }
