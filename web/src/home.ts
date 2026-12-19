@@ -29,7 +29,37 @@ reload.addEventListener('click', () =>
 )
 // The install commands: each Copy button copies its command.
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
-  button.addEventListener('click', () => void navigator.clipboard.writeText(button.dataset.copy!))
+  button.addEventListener('click', () => void copy(button.dataset.copy!))
+}
+
+const toastHost = document.querySelector<HTMLElement>('.toast-host')!
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+
+/** Copy `text`, and say so in a toast: Copied, or that the copy failed. */
+async function copy(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast(true, 'Copied')
+  } catch {
+    toast(false, 'Could not copy')
+  }
+}
+
+function toast(ok: boolean, title: string): void {
+  const box = document.createElement('div')
+  box.className = 'toast'
+  box.dataset.ok = String(ok)
+  const icon = document.createElement('span')
+  icon.className = `i ${ok ? 'i-check' : 'i-alert'}`
+  icon.setAttribute('aria-hidden', 'true')
+  const label = document.createElement('span')
+  label.textContent = title
+  box.append(icon, label)
+  toastHost.replaceChildren(box)
+  // The next frame, so the slide in plays from the hidden state.
+  requestAnimationFrame(() => (toastHost.dataset.shown = 'true'))
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => (toastHost.dataset.shown = 'false'), 2500)
 }
 
 if (!canPickLive()) {
@@ -90,7 +120,7 @@ function showServing(provider: Provider, isLive: boolean, watching: boolean, wha
   serving.querySelector<HTMLElement>('#mode')!.textContent = isLive
     ? `Live: each request reads the file as it is on disk now.${watching ? ' An edit reloads the open pages.' : ''}`
     : 'Snapshot: the files as they were when you picked them.'
-  serving.querySelector<HTMLButtonElement>('#copy')!.addEventListener('click', () => void navigator.clipboard.writeText(link))
+  serving.querySelector<HTMLButtonElement>('#copy')!.addEventListener('click', () => void copy(link))
   serving.querySelector<HTMLButtonElement>('#stop')!.addEventListener('click', async () => {
     window.removeEventListener('beforeunload', keepOpen)
     await provider.stop()

@@ -79,13 +79,15 @@
               <div class="row row--wrap link-row">
                 <span class="field field--block grow">
                   <input id="link" class="mono" type="text" readonly aria-label="Viewer link" />
-                  <button id="copy" type="button" class="btn">Copy</button>
+                  <button id="copy" type="button" class="icon-btn" aria-label="Copy the viewer link"><span class="i i-copy"></span></button>
                 </span>
+              </div>
+              <div class="row row--wrap">
                 <a id="open" class="btn btn--primary" target="_blank" rel="noopener">Open<span class="i i-arrow"></span></a>
+                <button id="stop" type="button" class="btn">Stop sharing</button>
               </div>
               <p id="mode" class="quiet hint"></p>
               <p class="quiet hint">Keep this tab open: it is the server. A viewer can be on any machine.</p>
-              <div class="row"><button id="stop" type="button" class="btn">Stop sharing</button></div>
             </div>
           </div>
         </section>
@@ -126,8 +128,8 @@
           <h2 class="h1">Features</h2>
         </div>
 
-        <section class="card card--solid card--accent feature span-3 md-3" data-hue="blue">
-          <span class="i-badge on-solid" aria-hidden="true"><span class="i i-network"></span></span>
+        <section class="card feature span-3 md-3">
+          <span class="i-badge" data-hue="blue" aria-hidden="true"><span class="i i-network"></span></span>
           <div class="stack stack--sm">
             <h3 class="h3">Peer to peer</h3>
             <p>The bytes go from the provider to the viewer. The web server sends only the app.</p>
@@ -199,6 +201,8 @@
         </footer>
       </main>
     </div>
+    <!-- A copy says what it copied: a toast at the bottom, read out by screen readers too. -->
+    <div class="toast-host" role="status" aria-live="polite"></div>
     <script type="module" src="/home.js"></script>
   </body>
 </html>
