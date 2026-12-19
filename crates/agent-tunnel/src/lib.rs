@@ -13,14 +13,17 @@
 //! assert_eq!(html, "text/html; charset=utf-8");
 //! ```
 
+pub mod coding;
 pub mod encoding;
-pub mod http;
+pub mod http_acceptor;
+pub mod list_entry;
 pub mod listing;
 pub mod mime;
 pub mod origin;
 pub mod path;
 pub mod provider;
-pub mod proxy;
-pub mod signal;
+pub mod signal_acceptor;
 pub mod site;
-pub mod watch;
+pub mod target;
+pub mod upstream;
+pub mod watcher;

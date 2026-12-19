@@ -16,9 +16,9 @@ use tokio::sync::broadcast;
 use tokio::task::JoinError;
 use tokio::time;
 
-use crate::http::HttpAcceptor;
+use crate::http_acceptor::HttpAcceptor;
 use crate::origin::Origin;
-use crate::signal::SignalAcceptor;
+use crate::signal_acceptor::SignalAcceptor;
 
 /// How long to wait for a relay before the ticket goes out without one.
 const ONLINE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -46,7 +46,7 @@ pub enum Reach {
 pub struct ProviderOpts {
     /// What to share.
     pub origin: Origin,
-    /// Changes on disk to push to each viewer: see [`crate::watch`].
+    /// Changes on disk to push to each viewer: see [`crate::watcher`].
     pub changes: Option<broadcast::Sender<Change>>,
     /// Where the provider can be reached from.
     pub reach: Reach,

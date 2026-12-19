@@ -4,26 +4,7 @@
 
 use agent_tunnel_proto::{Headers, RequestHead, ResponseHead};
 
-/// A content coding that a response can be compressed with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Coding {
-    /// Brotli, `br`.
-    Br,
-    /// gzip.
-    Gzip,
-}
-
-impl Coding {
-    /// The name of the coding in `accept-encoding` and `content-encoding`.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Br => "br",
-            Self::Gzip => "gzip",
-        }
-    }
-}
+use crate::coding::Coding;
 
 /// What the native provider can send, best first.
 pub const OFFER: [Coding; 2] = [Coding::Br, Coding::Gzip];

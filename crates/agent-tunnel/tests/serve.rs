@@ -11,7 +11,7 @@ use std::path::Path;
 use agent_tunnel::origin::Origin;
 use agent_tunnel::path;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
-use agent_tunnel::signal;
+use agent_tunnel::signal_acceptor;
 use agent_tunnel::site::Site;
 use agent_tunnel_proto::{HTTP_ALPN, RequestHead, ResponseHead, encode_head, read_head};
 use anyhow::Result;
@@ -273,7 +273,7 @@ async fn a_client_on_webrtc_gets_files_in_parallel() -> Result<()> {
         .relay_mode(RelayMode::Disabled)
         .bind()
         .await?;
-    let remote = Box::pin(signal::dial(
+    let remote = Box::pin(signal_acceptor::dial(
         &signalling,
         provider.endpoint().addr(),
         local,

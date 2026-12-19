@@ -6,7 +6,7 @@ use std::time::Duration;
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
 use agent_tunnel::site::Site;
-use agent_tunnel::watch::Watcher;
+use agent_tunnel::watcher::Watcher;
 use agent_tunnel_proto::{Change, HTTP_ALPN, read_head};
 use anyhow::Result;
 use habilis_network_iroh_webrtc_transport::IceConfig;

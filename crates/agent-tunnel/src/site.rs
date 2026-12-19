@@ -9,7 +9,8 @@ use std::time::UNIX_EPOCH;
 use agent_tunnel_proto::{Headers, RequestHead, ResponseHead};
 use percent_encoding::percent_decode_str;
 
-use crate::listing::{ListEntry, render_listing};
+use crate::list_entry::ListEntry;
+use crate::listing;
 use crate::mime;
 
 /// A file reply says how the share reads it, for the viewer's status:
@@ -247,7 +248,7 @@ impl Site {
             folder.push_str(&part.to_string_lossy());
             folder.push('/');
         }
-        let html = render_listing(&folder, &entries);
+        let html = listing::render_listing(&folder, &entries);
         let length = html.len().to_string();
         Answer::Fixed {
             head: ResponseHead {

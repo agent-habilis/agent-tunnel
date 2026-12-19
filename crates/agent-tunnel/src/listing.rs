@@ -2,21 +2,9 @@
 //! `mod_autoindex`. `web/src/listing.ts` renders the same page:
 //! `fixtures/listing-cases.json` is the shared test table.
 
-/// 1 row of a listing: a file or a folder.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct ListEntry {
-    /// The file name, not a path.
-    pub name: String,
-    /// True for a folder.
-    pub dir: bool,
-    /// Bytes. 0 for a folder.
-    pub size: u64,
-    /// Milliseconds since the Unix epoch, or `None` if not known.
-    pub modified: Option<i64>,
-}
-
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+
+use crate::list_entry::ListEntry;
 
 /// Every byte except the unreserved ones: the same set as the TS side.
 const NAME: &AsciiSet = &NON_ALPHANUMERIC

@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use crate::proxy::Upstream;
 use crate::site::Site;
+use crate::upstream::Upstream;
 
 /// What a provider shares: the place its requests are answered from.
 #[derive(Debug, Clone)]

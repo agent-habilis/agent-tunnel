@@ -14,11 +14,12 @@ use habilis_network_iroh_webrtc_transport::iroh::protocol::{AcceptError, Protoco
 use tokio::io::{AsyncBufRead, AsyncReadExt as _, AsyncSeekExt as _, BufReader};
 use tokio::sync::broadcast;
 
-use crate::encoding::{self, Coding};
+use crate::coding::Coding;
+use crate::encoding;
 use crate::origin::Origin;
 use crate::path;
-use crate::proxy::{ReplyBody, Upstream};
 use crate::site::{Answer, Site};
+use crate::upstream::{ReplyBody, Upstream};
 
 /// The handler of the HTTP protocol: each stream of a viewer's connection is
 /// 1 request to the origin.

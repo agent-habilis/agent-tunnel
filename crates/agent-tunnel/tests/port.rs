@@ -8,7 +8,8 @@
 
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
-use agent_tunnel::proxy::{Target, Upstream};
+use agent_tunnel::target::Target;
+use agent_tunnel::upstream::Upstream;
 use agent_tunnel_proto::{HTTP_ALPN, RequestHead, ResponseHead, encode_head, read_head};
 use anyhow::Result;
 use habilis_network_iroh_webrtc_transport::IceConfig;
