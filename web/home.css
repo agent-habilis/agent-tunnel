@@ -12,16 +12,26 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
   .sitebar-links { display: none; }
 }
 
-/* The emoji stand in for the SF Symbols, which agent-tunnel cannot ship. */
-.i-badge { font-size: 22px; line-height: 1; }
-.brand-badge { font-size: 18px; }
-.on-solid { background: var(--bg); }
+/* Icons: Lucide (web/icons/) in place of the SF Symbols of visage, which
+   agent-tunnel cannot ship. The same mask classes: they take the text colour. */
+.i-tram { --i: url("/icons/tram-front.svg"); }
+.i-network { --i: url("/icons/network.svg"); }
+.i-lock { --i: url("/icons/lock.svg"); }
+.i-globe { --i: url("/icons/globe.svg"); }
+.i-folders { --i: url("/icons/folder-tree.svg"); }
+.i-devices { --i: url("/icons/monitor-smartphone.svg"); }
+.i-reload { --i: url("/icons/refresh-cw.svg"); }
+.i-film { --i: url("/icons/film.svg"); }
+.i-earth { --i: url("/icons/earth.svg"); }
+.i-copy { --i: url("/icons/copy.svg"); }
+.i-arrow { --i: url("/icons/arrow-up-right.svg"); }
+.on-solid { background: var(--bg); color: var(--green); }
 
 /* Hero. */
 .hero { display: grid; align-content: space-between; gap: var(--space-6); container-type: inline-size; }
 .hero .poster { font-size: clamp(3.5rem, 13cqi, 7.5rem); line-height: 0.95; }
 .hero .lead { font-size: var(--size-title3); line-height: 1.35; color: var(--text-quiet); max-width: 34ch; }
-.hero-mark { font-size: 4rem; line-height: 1; }
+.hero-mark { width: 72px; height: 72px; font-size: 36px; background: var(--blue); color: var(--label); }
 
 /* The share controls. */
 .hint { max-width: 60ch; }

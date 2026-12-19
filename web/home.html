@@ -33,7 +33,7 @@
       <header class="sitebar">
         <nav class="sitebar-box" aria-label="Main">
           <a class="sitebar-name" href="#overview"
-            ><span class="i-badge brand-badge" aria-hidden="true">🚇</span>agent-tunnel</a
+            ><span class="i-badge brand-badge" aria-hidden="true"><span class="i i-tram"></span></span>agent-tunnel</a
           >
           <span class="sitebar-links row row--tight">
             <a class="pill" href="#overview">Overview</a>
@@ -48,7 +48,7 @@
         <section class="card span-12 hero" id="overview" aria-labelledby="h-hero">
           <div class="row row--between row--top">
             <span class="badge" data-hue="green"><span class="dot" data-hue="green"></span>Peer to peer</span>
-            <span class="hero-mark" aria-hidden="true">🚇</span>
+            <span class="i-badge i-badge--lg hero-mark" aria-hidden="true"><span class="i i-tram"></span></span>
           </div>
           <div class="stack stack--loose">
             <h1 class="poster" id="h-hero">agent-<br />tunnel</h1>
@@ -81,7 +81,7 @@
                   <input id="link" class="mono" type="text" readonly aria-label="Viewer link" />
                   <button id="copy" type="button" class="btn">Copy</button>
                 </span>
-                <a id="open" class="btn btn--primary" target="_blank" rel="noopener">Open ↗</a>
+                <a id="open" class="btn btn--primary" target="_blank" rel="noopener">Open<span class="i i-arrow"></span></a>
               </div>
               <p id="mode" class="quiet hint"></p>
               <p class="quiet hint">Keep this tab open: it is the server. A viewer can be on any machine.</p>
@@ -101,21 +101,21 @@
               <span>Install the binary</span>
               <span class="field field--block"
                 ><span class="mono">cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel</span
-                ><button class="btn" type="button" data-copy="cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel">Copy</button></span
+                ><button class="icon-btn" type="button" data-copy="cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel" aria-label="Copy the command"><span class="i i-copy"></span></button></span
               >
             </li>
             <li>
               <span>Share a folder of static files</span>
               <span class="field field--block"
                 ><span class="mono">agent-tunnel folder ./site</span
-                ><button class="btn" type="button" data-copy="agent-tunnel folder ./site">Copy</button></span
+                ><button class="icon-btn" type="button" data-copy="agent-tunnel folder ./site" aria-label="Copy the command"><span class="i i-copy"></span></button></span
               >
             </li>
             <li>
               <span>Or share a local HTTP server</span>
               <span class="field field--block"
                 ><span class="mono">agent-tunnel port 3000</span
-                ><button class="btn" type="button" data-copy="agent-tunnel port 3000">Copy</button></span
+                ><button class="icon-btn" type="button" data-copy="agent-tunnel port 3000" aria-label="Copy the command"><span class="i i-copy"></span></button></span
               >
             </li>
           </ol>
@@ -127,56 +127,56 @@
         </div>
 
         <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="purple" aria-hidden="true">🕸️</span>
+          <span class="i-badge" data-hue="purple" aria-hidden="true"><span class="i i-network"></span></span>
           <div class="stack stack--sm">
             <h3 class="h3">Peer to peer</h3>
             <p>The bytes go from the provider to the viewer. The web server sends only the app.</p>
           </div>
         </section>
         <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="indigo" aria-hidden="true">🔐</span>
+          <span class="i-badge" data-hue="indigo" aria-hidden="true"><span class="i i-lock"></span></span>
           <div class="stack stack--sm">
             <h3 class="h3">Encrypted</h3>
             <p>Every tunnel runs over QUIC with TLS 1.3, inside a WebRTC data channel.</p>
           </div>
         </section>
         <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="blue" aria-hidden="true">🌐</span>
+          <span class="i-badge" data-hue="blue" aria-hidden="true"><span class="i i-globe"></span></span>
           <div class="stack stack--sm">
             <h3 class="h3">No install to view</h3>
             <p>A viewer needs only a browser. The address bar follows the pages of the shared site.</p>
           </div>
         </section>
         <section class="card card--solid feature span-3 md-3" data-hue="green">
-          <span class="i-badge on-solid" aria-hidden="true">🗂️</span>
+          <span class="i-badge on-solid" aria-hidden="true"><span class="i i-folders"></span></span>
           <div class="stack stack--sm">
             <h3 class="h3">Folder or port</h3>
             <p>Share a folder of static files, or put a local HTTP server behind a link.</p>
           </div>
         </section>
         <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="teal" aria-hidden="true">🖥️</span>
+          <span class="i-badge" data-hue="teal" aria-hidden="true"><span class="i i-devices"></span></span>
           <div class="stack stack--sm">
             <h3 class="h3">Terminal or tab</h3>
             <p>The provider is the <code>agent-tunnel</code> binary, or this browser tab.</p>
           </div>
         </section>
         <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="orange" aria-hidden="true">🔄</span>
+          <span class="i-badge" data-hue="orange" aria-hidden="true"><span class="i i-reload"></span></span>
           <div class="stack stack--sm">
             <h3 class="h3">Live reload</h3>
             <p>An edit on disk reloads the open pages, from the binary or a live folder in this tab. A CSS edit swaps the styles in place.</p>
           </div>
         </section>
         <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="pink" aria-hidden="true">🎞️</span>
+          <span class="i-badge" data-hue="pink" aria-hidden="true"><span class="i i-film"></span></span>
           <div class="stack stack--sm">
             <h3 class="h3">Media</h3>
             <p>Byte ranges get a 206, so audio and video seek. A folder with no index gets a file listing.</p>
           </div>
         </section>
         <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="cyan" aria-hidden="true">🌍</span>
+          <span class="i-badge" data-hue="cyan" aria-hidden="true"><span class="i i-earth"></span></span>
           <div class="stack stack--sm">
             <h3 class="h3">Multi-machine</h3>
             <p>Same host, the local network, or across the public internet, with a relay as the fallback.</p>
@@ -185,7 +185,7 @@
 
         <footer class="card span-12 row row--wrap row--between site-footer">
           <div class="row">
-            <span class="i-badge brand-badge" aria-hidden="true">🚇</span>
+            <span class="i-badge brand-badge" aria-hidden="true"><span class="i i-tram"></span></span>
             <span class="stack stack--tight"><span class="strong">agent-tunnel</span><span class="label quiet">Part of agent-habilis █🫈</span></span>
           </div>
           <nav class="foot-links" aria-label="Links">

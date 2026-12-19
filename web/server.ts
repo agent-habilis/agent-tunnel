@@ -85,6 +85,15 @@ const text = (name: string) => Bun.file(path.join(WEB, name)).text()
 const sampleFiles = [...new Bun.Glob('**/*').scanSync({ cwd: SAMPLE, dot: true })].sort()
 const isSampleFile = new Set(sampleFiles)
 
+const SVG = { 'content-type': 'image/svg+xml', ...NO_CACHE }
+/** The icons of the home page (web/icons/, Lucide), at `/icons/<name>.svg`. */
+const icons: Record<string, Asset> = Object.fromEntries(
+  await Promise.all(
+    [...new Bun.Glob('*.svg').scanSync({ cwd: path.join(WEB, 'icons') })].map(
+      async (name) => [`/icons/${name}`, asset(await text(`icons/${name}`), SVG)] as const,
+    ),
+  ),
+)
 const HTML = { 'content-type': 'text/html; charset=utf-8', ...NO_CACHE }
 const JS = { 'content-type': 'text/javascript; charset=utf-8', ...NO_CACHE }
 const CSS = { 'content-type': 'text/css; charset=utf-8', ...NO_CACHE }
@@ -95,6 +104,7 @@ const APP: Record<string, Asset> = {
   '/home.css': asset(await text('home.css'), CSS),
   '/visage.css': asset(await text('visage/system.css'), CSS),
   '/bar.css': asset(await text('bar.css'), CSS),
+  ...icons,
   '/shell.js': asset(shellJs, JS),
   '/shell.css': asset(await text('shell.css'), CSS),
   // The worker lives at `/sw.js` and controls `/app/`.
