@@ -4,8 +4,8 @@
  */
 import { component } from 'visage-dom'
 
-import { HabilisLogo } from '../../components/habilis-logo/index.tsx'
 import { Picker } from '../../components/picker/index.tsx'
+import { SiteFooter } from '../../components/site-footer/index.tsx'
 import { copy } from '../../components/toast/index.tsx'
 
 const HINT =
@@ -30,14 +30,6 @@ const FEATURES = [
   },
   { icon: 'film', title: 'Media', text: 'Byte ranges get a 206, so audio and video seek. A folder with no index gets a file listing.' },
   { icon: 'earth', title: 'Multi-machine', text: 'Same host, the local network, or across the public internet, with a relay as the fallback.' },
-] as const
-
-const SIBLINGS = [
-  ['agent-gossip', 'https://agent-gossip.com'],
-  ['agent-graph', 'https://github.com/agent-habilis/agent-graph'],
-  ['agent-inject', 'https://github.com/agent-habilis/agent-inject'],
-  ['agent-share', 'https://github.com/agent-habilis/agent-share'],
-  ['habilis-network', 'https://github.com/agent-habilis/habilis-network'],
 ] as const
 
 const hidden = { 'aria-hidden': 'true' }
@@ -117,22 +109,7 @@ export const HomePage = component(function* () {
         </section>
       ))}
 
-      <footer class="card span-12 row row--wrap row--between site-footer">
-        <a class="row habilis-link" href="https://agent-habilis.com" target="_blank" rel="noopener noreferrer">
-          <HabilisLogo />
-          <span class="stack stack--tight">
-            <span class="strong">agent-habilis</span>
-            <span class="label quiet">primitives for agents</span>
-          </span>
-        </a>
-        <nav class="foot-links" attrs={{ 'aria-label': 'agent-habilis' }}>
-          {SIBLINGS.map(([name, href]) => (
-            <a class="btn btn--sm" href={href} target="_blank" rel="noopener noreferrer">
-              {name}
-            </a>
-          ))}
-        </nav>
-      </footer>
+      <SiteFooter class="span-12" />
     </main>
   )
 })

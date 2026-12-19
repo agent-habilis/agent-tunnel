@@ -5,6 +5,7 @@
  */
 import { component, keyed } from 'visage-dom'
 
+import { SiteFooter } from '../../components/site-footer/index.tsx'
 import { HIDDEN_IP, viewers as connected } from '../../connections.ts'
 import { formatBytes, formatRate, formatRtt } from '../../utils/format.ts'
 import { Picker } from '../../components/picker/index.tsx'
@@ -266,6 +267,7 @@ export const SharePage = component(function* () {
     return (
       <main class="bento dashboard" id="app">
         {current ? <Sharing current={current} /> : <Idle />}
+        <SiteFooter class="span-12" />
       </main>
     )
   }
