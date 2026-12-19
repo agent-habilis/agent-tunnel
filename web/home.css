@@ -168,10 +168,13 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
    while it is hovered or focused. The tip ends at the button's right edge, so
    a value at the right of a card keeps it in the card. */
 /* In a value cell (visage's .kv dd clips for its ellipsis): the tip shows
-   outside it, and the value keeps the ellipsis. */
-.info-cell, .kv dd.info-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); overflow: visible; }
-.info-cell > :not(.info-tip) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.info-tip { position: relative; display: inline-flex; }
+   outside it. The cell stays a line of text, so the button sits on it by
+   `vertical-align: middle`: its middle on the middle of the x-height, where a
+   lowercase word looks centred, not on the middle of the line box. */
+.info-cell, .kv dd.info-cell { overflow: visible; }
+.info-tip { position: relative; display: inline-block; vertical-align: middle; }
+.info-tip:not(:last-child) { margin-inline-end: var(--space-1); }
+.info-tip:not(:first-child) { margin-inline-start: var(--space-1); }
 .info-btn {
   -webkit-appearance: none; appearance: none;
   display: inline-grid; place-items: center;
