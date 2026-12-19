@@ -16,7 +16,7 @@ export default {
     await viewer.goto(link);
     await sampleRenders(viewer);
     const bar = await barSays(viewer, "connected");
-    assert(bar.detail.startsWith("WebRTC direct"), `the viewer is on WebRTC (got ${bar.detail})`);
+    assert(bar.detail === "WebRTC", `the viewer is on WebRTC (got ${bar.detail})`);
 
     const providerBar = await until("the provider bar counts 1 viewer", async () => {
       const text = await provider.evaluate<string>(

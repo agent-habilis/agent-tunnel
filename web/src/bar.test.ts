@@ -1,17 +1,19 @@
 import { expect, test } from 'bun:test'
 
-import { labelOf, pathText, toneOf, viewersText } from './bar.ts'
+import { labelOf, pathText, pingText, toneOf, viewersText } from './bar.ts'
 
-test('the path shows the transport and the RTT', () => {
-  expect(pathText('webrtc', 24.2)).toBe('WebRTC direct · 24 ms')
-})
-
-test('the path hides an unknown RTT', () => {
-  expect(pathText('relay', null)).toBe('relay')
+test('the path names the transport', () => {
+  expect(pathText('webrtc')).toBe('WebRTC')
+  expect(pathText('relay')).toBe('relay')
 })
 
 test('the path is a dash before the connection is up', () => {
-  expect(pathText(null, null)).toBe('—')
+  expect(pathText(null)).toBe('—')
+})
+
+test('the ping is the round trip, or a dash when it is not known', () => {
+  expect(pingText(24.2)).toBe('24 ms')
+  expect(pingText(null)).toBe('—')
 })
 
 test('the viewer count has its plural', () => {

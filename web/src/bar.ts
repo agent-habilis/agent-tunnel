@@ -3,7 +3,7 @@
  * a circle that floats in the bottom-left corner, over the shared site, as the
  * badge of the project: its symbol in white on a fill. The fill says the state: green connected, yellow (re)connecting, red
  * disconnected. It breathes while it connects, and while bytes move. A click opens it into a glass panel with the details:
- * Status `connected`, Path `WebRTC direct · 24 ms`, Rate `340 KB/s`.
+ * Status `connected`, Path `WebRTC`, Ping `24 ms`, Rate `340 KB/s`.
  */
 import { formatRate, formatRtt, transportLabel } from './format.ts'
 
@@ -23,6 +23,8 @@ export type BarModel = {
   detail: string
   /** The name of that row. Default: `Path`. */
   detailName?: string
+  /** The round trip to the provider, `24 ms`. No ping, no row: a provider has a viewer per tunnel. */
+  ping?: string
   bytesPerSecond: number
 }
 
@@ -60,6 +62,7 @@ export function mountBar(root: HTMLElement): BarView {
         <dl>
           <div class="state"><dt>Status</dt><dd class="state-text"></dd></div>
           <div><dt class="detail-name">Path</dt><dd class="detail"></dd></div>
+          <div class="ping-row" hidden><dt>Ping</dt><dd class="ping"></dd></div>
           <div><dt>Rate</dt><dd class="rate"></dd></div>
         </dl>
       </div></div>
@@ -70,6 +73,8 @@ export function mountBar(root: HTMLElement): BarView {
   const detailName = pick('.detail-name')
   const detail = pick('.detail')
   const rate = pick('.rate')
+  const pingRow = pick('.ping-row')
+  const ping = pick('.ping')
 
   const panel = pick('.status-panel')
   // The name of the project, next to the badge when open: a link to the web app's home.
@@ -119,15 +124,20 @@ export function mountBar(root: HTMLElement): BarView {
       detailName.textContent = model.detailName ?? 'Path'
       detail.textContent = model.detail
       rate.textContent = formatRate(model.bytesPerSecond)
+      pingRow.hidden = model.ping === undefined
+      ping.textContent = model.ping ?? ''
     },
   }
 }
 
-/** `WebRTC direct · 24 ms`, without the RTT when it is not known. */
-export function pathText(transport: string | null, rttMs: number | null): string {
-  if (transport === null) return '—'
-  const label = transportLabel(transport)
-  return rttMs === null ? label : `${label} · ${formatRtt(rttMs)}`
+/** `WebRTC`, `relay`, or a dash before the connection is up. */
+export function pathText(transport: string | null): string {
+  return transport === null ? '—' : transportLabel(transport)
+}
+
+/** `24 ms`, or a dash when the round trip is not known. */
+export function pingText(rttMs: number | null): string {
+  return rttMs === null ? '—' : formatRtt(rttMs)
 }
 
 export function viewersText(viewers: number): string {
