@@ -22,6 +22,9 @@
       "visage-dom": [
         "./vendor/visage-dom/src/index.ts"
       ],
+      "visage-dom/hydrate": [
+        "./vendor/visage-dom/src/dom/hydrate.ts"
+      ],
       "visage-dom/*": [
         "./vendor/visage-dom/src/*/index.ts"
       ]
