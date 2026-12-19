@@ -2,23 +2,39 @@
  * An (i) button with a word more about what it sits next to, in visage's
  * tooltip: any text, next to any value or label. `id` names the tip (the
  * button's `aria-describedby`), `label` is what the button says to a screen
- * reader, and the children are the tip. The tip shows while the button is hovered or focused (home.css): a
- * tap focuses it, as Safari does not on its own, and a tap elsewhere or Escape
- * hides it. The text is always in the page, as the button's description.
+ * reader, and the children are the tip. The text is always in the page, as the
+ * button's description.
+ *
+ * A press opens it and a press again closes it, as does a press anywhere
+ * else, Escape, or the focus leaving. A mouse also opens it on hover
+ * (home.css, only where the device can hover: iOS keeps a tapped element
+ * hovered, and the tip would never close).
  */
-import { component, type Child } from 'visage-dom'
+import { component, signal, type Child } from 'visage-dom'
 
-export const InfoTip = component<{ id: string; label: string; children?: Child | Child[] }>(function* (props) {
+export const InfoTip = component<{ id: string; label: string; children?: Child | Child[] }>(function* (props, ctx) {
+  const open = signal(false)
+  let root: HTMLElement | null = null
+  // A press outside closes it. `pointerdown`, not `click`: iOS sends no click
+  // for a tap on what is not a control.
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (open.peek() && root && !root.contains(event.target as Node)) open.value = false
+    },
+    { signal: ctx.aborted },
+  )
   yield () => (
-    <span class="info-tip">
+    <span class="info-tip" ref={(element) => (root = element)} dataset={{ open: String(open.value) }}>
       <button
         type="button"
         class="info-btn"
-        attrs={{ 'aria-label': props.label, 'aria-describedby': props.id }}
-        onclick={(event: MouseEvent) => (event.currentTarget as HTMLButtonElement).focus()}
+        attrs={{ 'aria-label': props.label, 'aria-describedby': props.id, 'aria-expanded': String(open.value) }}
+        onclick={() => (open.value = !open.peek())}
         onkeydown={(event: KeyboardEvent) => {
-          if (event.key === 'Escape') (event.currentTarget as HTMLButtonElement).blur()
+          if (event.key === 'Escape') open.value = false
         }}
+        onblur={() => (open.value = false)}
       >
         <span class="i i-info"></span>
       </button>

@@ -177,6 +177,10 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
    lowercase word looks centred, not on the middle of the line box. */
 .info-cell, .kv dd.info-cell { overflow: visible; }
 .info-tip { position: relative; display: inline-block; vertical-align: middle; }
+/* In a value cell the tip hangs from the cell's right edge, not the button's:
+   the button may sit left of the value, and the tip would leave the card. */
+.info-cell { position: relative; }
+.info-cell .info-tip { position: static; }
 .info-tip:not(:last-child) { margin-inline-end: var(--space-1); }
 .info-tip:not(:first-child) { margin-inline-start: var(--space-1); }
 .info-btn {
@@ -187,6 +191,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
   font-size: 15px;
 }
 /* The hit area of a touch: 44pt, around the 20px of the symbol. */
+.info-btn { position: relative; }
 .info-btn::after { content: ''; position: absolute; inset: -12px; }
 .info-btn:hover, .info-btn:focus-visible { color: color-mix(in srgb, var(--blue) 70%, var(--label)); }
 .info-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -197,9 +202,12 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
   opacity: 0; visibility: hidden; translate: 0 4px; pointer-events: none;
   transition: opacity 0.15s ease, translate 0.15s ease, visibility 0s linear 0.15s;
 }
-.info-tip:hover .info-tip-text, .info-btn:focus + .info-tip-text {
+.info-tip[data-open='true'] .info-tip-text {
   opacity: 1; visibility: visible; translate: 0 0;
   transition: opacity 0.15s ease, translate 0.15s ease;
+}
+@media (hover: hover) {
+  .info-tip:hover .info-tip-text { opacity: 1; visibility: visible; translate: 0 0; transition: opacity 0.15s ease, translate 0.15s ease; }
 }
 @media (prefers-reduced-motion: reduce) { .info-tip-text { transition: none; translate: none; } }
 .dashboard .sharing-state { color: var(--green); font-weight: var(--weight-strong); }
