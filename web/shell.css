@@ -8,9 +8,9 @@ body {
   height: 100%;
 }
 
-/* No zoom on a double tap, as an app: pinch still zooms. On every element,
-   as a browser looks only up to the nearest scroller. The shared site's frame
-   gets the same rule from viewer.ts. */
+/* No zoom on a double tap of the status, as an app: pinch still zooms. On
+   every element, as a browser looks only up to the nearest scroller. The
+   shared site is the user's page, and keeps its own. */
 *,
 *::before,
 *::after {

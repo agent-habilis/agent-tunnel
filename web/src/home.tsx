@@ -14,8 +14,10 @@ import { StopDialog } from './components/stop-dialog/index.tsx'
 import { ToastView } from './components/toast/index.tsx'
 import { showView } from './screen.ts'
 import { prepare } from './state.ts'
+import { noDoubleTapZoom } from './utils/no-zoom.ts'
 
 prepare()
+noDoubleTapZoom()
 showView()
 // Back and Forward move between the 2 screens with no load: a share runs on.
 window.addEventListener('popstate', () => showView())
