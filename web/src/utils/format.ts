@@ -2,16 +2,21 @@
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
 
-/** `1.2 MB`. Decimal units, 1 decimal below 10, none above. */
+/**
+ * `1.2 MB`. Decimal units, never 3 digits: from 100 of a unit, the next one
+ * (`123.4 KB` is `0.1 MB`). 1 decimal below 10, none above.
+ */
 export function formatBytes(bytes: number): string {
   let value = bytes
   let unit = 0
-  while (value >= 1000 && unit < UNITS.length - 1) {
+  for (;;) {
+    const digits = value >= 10 || (unit === 0 && value >= 1) || value === 0 ? 0 : 1
+    const text = value.toFixed(digits)
+    // Rounding can make 3 digits (99.6 → 100): that is the next unit too.
+    if (Number(text) < 100 || unit === UNITS.length - 1) return `${text} ${UNITS[unit]}`
     value /= 1000
     unit += 1
   }
-  const digits = unit === 0 || value >= 10 ? 0 : 1
-  return `${value.toFixed(digits)} ${UNITS[unit]}`
 }
 
 export function formatRate(bytesPerSecond: number): string {
