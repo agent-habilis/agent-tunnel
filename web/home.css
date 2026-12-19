@@ -247,3 +247,8 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 }
 @media (prefers-reduced-motion: reduce) { .connection { animation: none; } }
 
+/* A short window, as the outer screen of the iPhone Duo in landscape (368pt
+   tall): the site bar scrolls away rather than keep a fifth of it. */
+@media (max-height: 480px) {
+  .sitebar { position: static; }
+}
