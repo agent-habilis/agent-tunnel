@@ -28,11 +28,8 @@ async function sampleSource(): Promise<FileSource> {
   return snapshotSource(entries)
 }
 
-/**
- * `landing`: the landing page's picker, with the ids the end-to-end tests click.
- * `hint`: a line under the buttons, or none.
- */
-export const Picker = component<{ landing?: boolean; hint?: string }>(function* (props) {
+/** `landing`: the landing page's picker, with the ids the end-to-end tests click. */
+export const Picker = component<{ landing?: boolean }>(function* (props) {
   const reload = signal(true)
 
   const pick = (kind: Kind) => {
@@ -102,7 +99,6 @@ export const Picker = component<{ landing?: boolean; hint?: string }>(function* 
           ></button>
           <span class="quiet">Reload the viewers' pages when a file of a live folder changes</span>
         </div>
-        {props.hint ? <p class="quiet hint">{props.hint}</p> : null}
       </div>
     )
   }

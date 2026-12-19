@@ -7,9 +7,6 @@ import { component } from 'visage-dom'
 import { Picker } from '../../components/picker/index.tsx'
 import { copy } from '../../components/toast/index.tsx'
 
-const HINT =
-  'A live folder reads each file when a viewer asks for it, so your edits show on their next request. A folder is a snapshot of the files when you pick them.'
-
 const STEPS = [
   { label: 'Install the binary', command: 'cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel' },
   { label: 'Share a folder of static files', command: 'agent-tunnel folder ./site' },
@@ -52,7 +49,7 @@ export const HomePage = component(function* () {
             Share a folder as a website, from this tab. Viewers load it peer to peer, straight from your browser. No server
             stores a byte.
           </p>
-          <Picker landing hint={HINT} />
+          <Picker landing />
         </div>
       </section>
 
