@@ -91,17 +91,21 @@ export async function share(
   options: ShareOptions,
   onStarted: (apply: () => void) => Promise<void>,
 ): Promise<void> {
+  // Before the pick resolves: a Cancel while the folder is read drops it.
+  const mine = ++attempt
+  endProgress = options.progress.end
   let source: FileSource
   try {
     source = await picked
   } catch (error) {
+    options.progress.end()
+    if (mine === attempt) phase.value = 'idle'
     if (error instanceof DOMException && error.name === 'AbortError') return
     options.report(`Could not open ${what}: ${String(error)}`)
     return
   }
-  const mine = ++attempt
+  if (mine !== attempt) return
   options.report('')
-  endProgress = options.progress.end
   options.progress.start('Starting the share…')
   phase.value = 'starting'
   try {

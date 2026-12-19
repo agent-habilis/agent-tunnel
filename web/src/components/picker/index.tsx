@@ -40,7 +40,11 @@ export const Picker = component<{ landing?: boolean; hint: string }>(function* (
       kind === 'live'
         ? pickLiveFolder().then(liveSource)
         : kind === 'snapshot'
-          ? pickFolderFiles().then((files) => snapshotSource(pickedEntries(files)))
+          ? pickFolderFiles(() => {
+              // The dialog closed on a pick; the files are still on their way.
+              phase.value = 'starting'
+              startProgress('Reading the folder…')
+            }).then((files) => snapshotSource(pickedEntries(files)))
           : sampleSource()
     void share(
       picked,
