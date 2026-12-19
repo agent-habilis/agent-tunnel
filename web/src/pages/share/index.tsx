@@ -111,10 +111,10 @@ const StatusCard = component<{ current: Session }>(function* (props) {
             <dd id="st-uptime">{uptimeText(uptimeMs.value)}</dd>
             <dt>Mode</dt>
             <dd id="st-mode" class="info-cell">
-              <span>{current.live ? (current.watching ? 'live, reloads' : 'live') : 'snapshot'}</span>
               <InfoTip id="mode" label="About this mode">
                 {modeText(current)}
               </InfoTip>
+              <span>{current.live ? (current.watching ? 'live, reloads' : 'live') : 'snapshot'}</span>
             </dd>
           </dl>
         </div>
