@@ -13,7 +13,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 
 import { negotiate, type Coding } from './src/encoding.ts'
-import { frameUrlFor, shellPath, shellRoute, siteRequest } from './src/route.ts'
+import { frameUrlFor, SHARE_PATH, shellPath, shellRoute, siteRequest } from './src/route.ts'
 
 const PORT = Number(process.env.PORT ?? 3000)
 const WEB = import.meta.dir
@@ -100,6 +100,8 @@ const CSS = { 'content-type': 'text/css; charset=utf-8', ...NO_CACHE }
 
 const APP: Record<string, Asset> = {
   '/app/': asset(await page('home.html'), HTML),
+  // The sharer dashboard: the same page as home, which shows it at this address.
+  [SHARE_PATH]: asset(await page('home.html'), HTML),
   '/home.js': asset(homeJs, JS),
   '/home.css': asset(await text('home.css'), CSS),
   '/visage.css': asset(await text('visage/system.css'), CSS),
@@ -131,6 +133,8 @@ const server = Bun.serve({
       case '/':
       case '/app':
         return Response.redirect('/app/', 302)
+      case '/app/share':
+        return Response.redirect(SHARE_PATH, 302)
       case '/sample/manifest.json':
         return Response.json(sampleFiles, { headers: NO_CACHE })
     }
