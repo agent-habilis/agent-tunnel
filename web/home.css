@@ -247,6 +247,46 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 }
 @media (prefers-reduced-motion: reduce) { .connection { animation: none; } }
 
+/* ---------------------------------------------------------------- foldables
+   iPhone Duo (Safari 27.1, Viewport Segments API) and other foldables. The
+   media features match only when the browser reports the fold: on a flat
+   screen, none of this applies. */
+
+/* Held like a book: 2 segments side by side, with the crease between them.
+   The cards flow down the left column, then the right, with a gap as wide as
+   the crease and the page's margin on each side of it, so none sits across
+   the fold. */
+@media (horizontal-viewport-segments: 2) {
+  /* The grid that holds the cards: the dashboard's sits in another. */
+  .bento:not(:has(> .bento)) {
+    --crease: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+    display: block;
+    columns: 2;
+    column-gap: calc(var(--crease) + 2 * var(--margin));
+  }
+  .bento:not(:has(> .bento)) > * { break-inside: avoid; margin-bottom: var(--gap); }
+  /* The site bar's section links would sit on the crease: the brand and GitHub stay, at its ends. */
+  .sitebar-links { display: none; }
+  /* The toast in the middle of the right segment; the dialog in the left one. */
+  .toast-host {
+    left: calc(env(viewport-segment-left 1 0) + env(viewport-segment-width 1 0) / 2);
+    max-width: calc(env(viewport-segment-width 1 0) - 2 * var(--margin));
+  }
+  .stop-dialog {
+    inset-inline: env(viewport-segment-left 0 0) calc(100vw - env(viewport-segment-right 0 0));
+    max-width: calc(env(viewport-segment-width 0 0) - 2 * var(--margin));
+  }
+}
+
+/* Held like a laptop: 2 segments stacked. The dialog in the top one, the
+   screen, not across the crease. */
+@media (vertical-viewport-segments: 2) {
+  .stop-dialog {
+    inset-block: env(viewport-segment-top 0 0) calc(100dvh - env(viewport-segment-bottom 0 0));
+    max-height: calc(env(viewport-segment-height 0 0) - 2 * var(--space-3));
+  }
+}
+
 /* A short window, as the outer screen of the iPhone Duo in landscape (368pt
    tall): the site bar scrolls away rather than keep a fifth of it. */
 @media (max-height: 480px) {
