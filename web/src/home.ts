@@ -22,7 +22,15 @@ const live = document.querySelector<HTMLButtonElement>('#share-live')!
 const snapshot = document.querySelector<HTMLButtonElement>('#share-snapshot')!
 const sample = document.querySelector<HTMLButtonElement>('#share-sample')!
 const status = document.querySelector<HTMLElement>('#status')!
-const reload = document.querySelector<HTMLInputElement>('#reload')!
+const reload = document.querySelector<HTMLButtonElement>('#reload')!
+// A switch: `aria-checked` is its state.
+reload.addEventListener('click', () =>
+  reload.setAttribute('aria-checked', String(reload.getAttribute('aria-checked') !== 'true')),
+)
+// The install commands: each Copy button copies its command.
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+  button.addEventListener('click', () => void navigator.clipboard.writeText(button.dataset.copy!))
+}
 
 if (!canPickLive()) {
   live.hidden = true
@@ -50,7 +58,7 @@ async function share(picked: Promise<FileSource>, what: string): Promise<void> {
     await wasmReady
     const provider = await startProvider(source)
     // On by default: the viewers reload as from `agent-tunnel folder`.
-    const watching = reload.checked && source.watch !== undefined
+    const watching = reload.getAttribute('aria-checked') === 'true' && source.watch !== undefined
     if (watching) source.watch!((paths) => provider.notify(paths))
     showServing(provider, source.live, watching, what)
   } catch (error) {

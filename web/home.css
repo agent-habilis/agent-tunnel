@@ -1,65 +1,53 @@
-/* The home page at `/app/`, in the layout of agent-gossip.com: the shared
-   shell (nav, sidebar, footer, page width) from its styles/shell.css, then the
-   page styles from its landing.css. The look is primitive (web/primitive/). */
+/* The home page at `/app/`, on the visage design system (web/visage/), laid
+   out as its public site page (ideas/spikes/opus/11-agent-gossip-site.html):
+   these are that page's own styles, with the content of agent-tunnel. */
 
-/* Shell. */
-body { max-width: calc(160ch + var(--pageMargin) * 2); margin-inline: auto; }
+html { scroll-behavior: smooth; scroll-padding-top: 96px; }
+.site { --pad: 28px; }
+@media (max-width: 639px) { .site { --pad: 20px; } }
 
-.site-nav { margin-bottom: var(--pageMargin); }
-.site-nav a { text-decoration: none; }
-.nav-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--lineHeight); }
-.brand { color: var(--foreground-color); }
-.brand:hover, .brand[aria-current] { color: var(--accent-color); }
-
-/* The sidebar stays in view while the content scrolls. */
-.sidebar { position: sticky; top: var(--lineHeight); align-self: start; }
-.sidebar ul { list-style: none; padding: 0; }
-:is(.sidebar, .site-footer) a { text-decoration: none; color: var(--foreground-color); }
-:is(.sidebar, .site-footer) a:hover { color: var(--accent-color); }
-.site-footer h6 { margin-bottom: var(--baseline); }
-.site-footer { margin-top: calc(var(--lineHeight) * 2); }
-
-/* Page. */
-main section { margin-bottom: calc(var(--lineHeight) * 3); scroll-margin-top: var(--lineHeight); }
-/* Each card spans its title and body rows of the grid, so titles and bodies
-   line up across a row of cards. */
-.features { row-gap: calc(var(--lineHeight) * 2); }
-.features > [data-span] {
-  display: grid;
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-  row-gap: 0;
+/* The site bar: the links fold away when the capsule gets narrow. */
+.sitebar { container-type: inline-size; }
+@container (max-width: 520px) {
+  .sitebar-links { display: none; }
 }
-/* No text smaller than normal in the content. */
-main :is(small, figcaption, h6, code, pre, kbd) { font-size: 1rem; }
-.actions { display: flex; flex-wrap: wrap; gap: var(--baseline); }
-.hero-brand { display: block; margin-bottom: var(--lineHeight); }
-.mark { font-size: 8rem; line-height: calc(var(--lineHeight) * 6); text-align: right; }
-.install pre { padding: var(--baseline) var(--lineHeight); border-radius: var(--radius); background: var(--field-background); }
-.install pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The emoji stand in for the SF Symbols, which agent-tunnel cannot ship. */
+.i-badge { font-size: 22px; line-height: 1; }
+.brand-badge { font-size: 18px; }
+.on-solid { background: var(--bg); }
+
+/* Hero. */
+.hero { display: grid; align-content: space-between; gap: var(--space-6); container-type: inline-size; }
+.hero .poster { font-size: clamp(3.5rem, 13cqi, 7.5rem); line-height: 0.95; }
+.hero .lead { font-size: var(--size-title3); line-height: 1.35; color: var(--text-quiet); max-width: 34ch; }
+.hero-mark { font-size: 4rem; line-height: 1; }
 
 /* The share controls. */
-#reload-row { margin-bottom: var(--lineHeight); }
-#reload-row[hidden] { display: none; }
-.hint { color: var(--muted-color); }
+.hint { max-width: 60ch; }
 #status:empty { display: none; }
-#status { color: var(--accent-color); }
-.link-row { display: flex; flex-wrap: wrap; gap: var(--baseline); margin-bottom: var(--lineHeight); }
-#link { flex: 1; width: auto; min-width: 12ch; font-family: var(--monoFont); }
+#status { color: var(--yellow); }
+#reload-row[hidden], .btn[hidden] { display: none; }
+.link-row .field { min-width: min(100%, 24rem); }
+.field input { all: unset; flex: 1; min-width: 0; font: inherit; }
+
+/* Install steps. */
+.steps { display: grid; gap: var(--space-4); }
+.steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; }
+.steps > li > .field { grid-column: 2; }
+
+/* Features. */
+.card--solid.feature p { color: var(--text-quiet); }
+.section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-7) var(--space-2) var(--space-2); }
+@media (max-width: 639px) {
+  .feature { min-height: 0; gap: var(--space-5); }
+}
+
+.site-footer { margin-top: var(--space-6); gap: var(--space-4); }
+.foot-links { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 /* While it shares, the status bar runs across the top of the page, as on the
    shell page. `display: flex` in bar.css would show it hidden. */
 #bar[hidden] { display: none; }
-#bar { position: fixed; inset: 0 0 auto; z-index: 1; }
-body:has(#bar:not([hidden])) { padding-top: calc(var(--pageMargin) + var(--bar-height)); }
-
-@media only screen and (max-width: 768px) {
-  .site-nav { row-gap: calc(var(--lineHeight) * 3); margin-bottom: calc(var(--lineHeight) * 3); }
-  /* The page is short and the sections are one scroll apart, so the anchor list only costs a screen. */
-  .sidebar { display: none; }
-  .mark { display: block; order: -1; font-size: 5rem; line-height: calc(var(--lineHeight) * 2); text-align: left; margin-bottom: var(--lineHeight); }
-  .p-grid > * { min-width: 0; }
-}
-
-/* `display: inline-block` in primitive would show a hidden button. */
-.p-button[hidden] { display: none; }
+#bar { position: fixed; inset: 0 0 auto; z-index: 30; }
+body:has(#bar:not([hidden])) .site { padding-top: var(--bar-height); }

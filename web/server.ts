@@ -81,14 +81,6 @@ const [shellJs, homeJs, swJs, binary] = await Promise.all([
 const page = async (name: string) =>
   (await Bun.file(path.join(WEB, name)).text()).replace('{{WASM_PATH}}', binary.path)
 const text = (name: string) => Bun.file(path.join(WEB, name)).text()
-/** primitive, its `@import`s inlined: 1 request, not 9. */
-const primitive = async () => {
-  const index = await text('primitive/primitive.css')
-  const parts = await Promise.all(
-    [...index.matchAll(/@import "\.\/([\w-]+\.css)";/g)].map((match) => text(`primitive/${match[1]}`)),
-  )
-  return [index.replace(/@import .*\n/g, ''), ...parts].join('\n')
-}
 // `dot`: a hidden file keeps its folder in the snapshot, as a pick does.
 const sampleFiles = [...new Bun.Glob('**/*').scanSync({ cwd: SAMPLE, dot: true })].sort()
 const isSampleFile = new Set(sampleFiles)
@@ -101,7 +93,7 @@ const APP: Record<string, Asset> = {
   '/app/': asset(await page('home.html'), HTML),
   '/home.js': asset(homeJs, JS),
   '/home.css': asset(await text('home.css'), CSS),
-  '/primitive.css': asset(await primitive(), CSS),
+  '/visage.css': asset(await text('visage/system.css'), CSS),
   '/bar.css': asset(await text('bar.css'), CSS),
   '/shell.js': asset(shellJs, JS),
   '/shell.css': asset(await text('shell.css'), CSS),
