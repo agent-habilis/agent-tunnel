@@ -22,8 +22,8 @@ use habilis_network_iroh_webrtc_transport::{
 };
 use js_sys::{Function, Promise, Reflect, Uint8Array};
 use tokio::sync::broadcast;
-use wasm_bindgen::JsCast as _;
-use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
+use wasm_bindgen::JsValue;
+use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 
 use crate::{err, online_builder, rtt_ms_of, transport_of};
@@ -41,7 +41,7 @@ pub struct Provider {
     ticket: String,
     /// Open HTTP connections: 1 per viewer tab.
     viewers: Rc<Cell<u32>>,
-    /// Response body bytes sent since the last [`Provider::take_bytes_sent`].
+    /// Response body bytes sent since the last [`Provider::drain_bytes_sent`].
     bytes_sent: Rc<Cell<f64>>,
     /// The changes for [`Provider::notify`], to every viewer.
     changes: broadcast::Sender<Change>,
@@ -82,20 +82,20 @@ impl Provider {
         let hub = BrowserHubTransport::new(local);
         let handle = WebRtcHandle::new(Arc::clone(&hub));
 
-        let endpoint = online_builder(key, relay_ladder())
-            .alpns(vec![SIGNAL_ALPN.to_vec(), HTTP_ALPN.to_vec()])
-            .add_custom_transport(handle.transport())
-            .path_selector(handle.path_selector())
+        let builder = online_builder(key, relay_ladder())
+            .alpns(vec![SIGNAL_ALPN.to_vec(), HTTP_ALPN.to_vec()]);
+        let transport = handle.transport();
+        let selector = handle.path_selector();
+        let endpoint = builder
+            .add_custom_transport(transport)
+            .path_selector(selector)
             .bind()
             .await
             .map_err(|error| err("bind the provider endpoint", &error))?;
         endpoint.online().await;
 
-        let ticket = Ticket {
-            id: local,
-            relay: endpoint.addr().relay_urls().next().cloned(),
-        }
-        .encode();
+        let relay = endpoint.addr().relay_urls().next().cloned();
+        let ticket = Ticket { id: local, relay }.encode();
 
         let (changes, _) = broadcast::channel(BACKLOG);
         let counters = Counters::default();
@@ -131,10 +131,11 @@ impl Provider {
         self.viewers.get()
     }
 
-    /// Response body bytes sent since the last call.
+    /// Response body bytes sent since the last call, which starts the count
+    /// again from 0.
     #[wasm_bindgen(js_name = takeBytesSent)]
     #[must_use]
-    pub fn take_bytes_sent(&self) -> f64 {
+    pub fn drain_bytes_sent(&self) -> f64 {
         self.bytes_sent.replace(0.0)
     }
 
@@ -368,6 +369,8 @@ async fn exchange(
     mut recv: RecvStream,
     tally: &Tally,
 ) -> Result<(), JsValue> {
+    use wasm_bindgen::JsCast as _;
+
     let request: RequestHead = read_head(&mut recv)
         .await
         .map_err(|error| err("read the request", &error))?;
@@ -405,6 +408,8 @@ async fn exchange(
 /// Copy a `ReadableStream<Uint8Array>` onto the QUIC stream. QUIC flow
 /// control paces the reads.
 async fn pump(stream: &JsValue, send: &mut SendStream, tally: &Tally) -> Result<(), JsValue> {
+    use wasm_bindgen::JsCast as _;
+
     let reader = call0(stream, "getReader")?;
     loop {
         let chunk = JsFuture::from(call0(&reader, "read")?.dyn_into::<Promise>()?).await?;
@@ -421,6 +426,8 @@ async fn pump(stream: &JsValue, send: &mut SendStream, tally: &Tally) -> Result<
 }
 
 fn call0(target: &JsValue, method: &str) -> Result<JsValue, JsValue> {
+    use wasm_bindgen::JsCast as _;
+
     let function: Function = Reflect::get(target, &JsValue::from_str(method))?.dyn_into()?;
     function.call0(target)
 }

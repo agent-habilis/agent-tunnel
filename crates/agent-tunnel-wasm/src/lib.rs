@@ -17,6 +17,22 @@
 //!
 //! If the JSEP round fails, the HTTP connection goes over the relay instead,
 //! and [`Tunnel::transport`] says `relay`.
+//!
+//! A page loads the module that `wasm-bindgen` makes, then dials a provider
+//! by the hash of its link, and reads 1 response:
+//!
+//! ```js
+//! import init, { Tunnel } from './agent_tunnel_wasm.js'
+//!
+//! await init()
+//! const tunnel = await Tunnel.connect(hash)
+//! const response = await tunnel.fetch('GET', '/index.html', '[]', undefined)
+//! const status = response.status
+//! for (let chunk = await response.read(); chunk; chunk = await response.read()) {
+//!   // each chunk is a Uint8Array of the body, decoded
+//! }
+//! tunnel.close()
+//! ```
 
 mod events;
 mod negotiate;
@@ -32,7 +48,7 @@ use agent_tunnel_proto::{
 pub use events::TunnelEvents;
 use habilis_network_iroh_webrtc_transport::iroh::address_lookup::{PkarrPublisher, PkarrResolver};
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
-    Builder, Connection, Path, QuicTransportConfig, presets,
+    Builder, Connection, IdleTimeout, Path, QuicTransportConfig, presets,
 };
 use habilis_network_iroh_webrtc_transport::iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl, SecretKey, TransportAddr,
@@ -42,7 +58,8 @@ use habilis_network_iroh_webrtc_transport::{
 };
 pub use provider::Provider;
 pub use response::TunnelResponse;
-use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
+use wasm_bindgen::JsValue;
+use wasm_bindgen::prelude::wasm_bindgen;
 
 /// An endpoint builder with every lookup that a browser has: pkarr publish
 /// and resolve over HTTPS. UDP, mDNS, DHT and DNS do not exist in a browser.
@@ -63,17 +80,29 @@ pub(crate) fn online_builder(key: SecretKey, relays: Vec<RelayUrl>) -> Builder {
 /// default idle timeout is 30 s; a keep-alive every 2 s lets a 10 s timeout
 /// fire only on a dead path.
 fn data_transport_config() -> QuicTransportConfig {
+    let idle: IdleTimeout = Duration::from_secs(10)
+        .try_into()
+        .expect("10 s is far below the QUIC varint bound of 2^62 ms");
     QuicTransportConfig::builder()
         .keep_alive_interval(Duration::from_secs(2))
-        .max_idle_timeout(Some(
-            Duration::from_secs(10)
-                .try_into()
-                .expect("10 s is a valid idle timeout"),
-        ))
+        .max_idle_timeout(Some(idle))
         .build()
 }
 
-/// A JS error with the step that failed: "dial the provider: timed out".
+/// The builder of the data endpoint: no relay, and only the WebRTC transport
+/// of `handle`, so the connection has no other path to settle on.
+fn data_builder(key: SecretKey, handle: &WebRtcHandle) -> Builder {
+    let builder = Endpoint::builder(presets::Minimal)
+        .secret_key(key)
+        .relay_mode(RelayMode::Disabled)
+        .transport_config(data_transport_config());
+    let transport = handle.transport();
+    let selector = handle.path_selector();
+    builder
+        .add_custom_transport(transport)
+        .path_selector(selector)
+}
+
 /// The transport that carries a connection's traffic now: `webrtc`, `relay`,
 /// `ip`, or `none`. For the viewer's tunnel and each of the provider's viewers.
 pub(crate) fn transport_of(connection: &Connection) -> String {
@@ -81,13 +110,14 @@ pub(crate) fn transport_of(connection: &Connection) -> String {
     let Some(selected) = paths.iter().find(Path::is_selected) else {
         return "none".to_owned();
     };
-    match selected.remote_addr() {
-        TransportAddr::Custom(custom) if custom.id() == WEBRTC_TRANSPORT_ID => "webrtc".into(),
-        TransportAddr::Custom(custom) => format!("custom({})", custom.id()),
-        TransportAddr::Ip(_) => "ip".into(),
-        TransportAddr::Relay(_) => "relay".into(),
-        other => format!("{other:?}"),
-    }
+    let label = match selected.remote_addr() {
+        TransportAddr::Custom(custom) if custom.id() == WEBRTC_TRANSPORT_ID => "webrtc",
+        TransportAddr::Custom(custom) => return format!("custom({})", custom.id()),
+        TransportAddr::Ip(_) => "ip",
+        TransportAddr::Relay(_) => "relay",
+        other => return format!("{other:?}"),
+    };
+    label.to_owned()
 }
 
 /// The QUIC round-trip time of a connection on its selected path, in ms.
@@ -98,6 +128,7 @@ pub(crate) fn rtt_ms_of(connection: &Connection) -> Option<f64> {
     Some(rtt.as_secs_f64() * 1000.0)
 }
 
+/// A JS error with the step that failed: "dial the provider: timed out".
 pub(crate) fn err(step: &str, error: &impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&format!("{step}: {error}"))
 }
@@ -149,12 +180,7 @@ impl Tunnel {
         let (connection, data, webrtc_peer) =
             match negotiate::negotiate(&signal, &ticket, local, &hub).await {
                 Ok(remote) => {
-                    let data = Endpoint::builder(presets::Minimal)
-                        .secret_key(key)
-                        .relay_mode(RelayMode::Disabled)
-                        .transport_config(data_transport_config())
-                        .add_custom_transport(handle.transport())
-                        .path_selector(handle.path_selector())
+                    let data = data_builder(key, &handle)
                         .bind()
                         .await
                         .map_err(|error| err("bind the data endpoint", &error))?;
