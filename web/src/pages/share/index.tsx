@@ -94,7 +94,7 @@ const StatusCard = component<{ current: Session }>(function* (props) {
   yield () => {
     const current = props.current
     return (
-      <section class="card span-4 md-6" attrs={{ 'aria-labelledby': 'h-status' }}>
+      <section class="card span-4 md-3" attrs={{ 'aria-labelledby': 'h-status' }}>
         <div class="stack">
           <h2 class="h3" id="h-status">
             Status
@@ -124,7 +124,7 @@ const UploadCard = component(function* () {
     const values = samples.value
     const top = Math.max(...values, 1)
     return (
-      <section class="card span-8 md-6 upload" attrs={{ 'aria-labelledby': 'h-upload' }}>
+      <section class="card span-8 md-3 upload" attrs={{ 'aria-labelledby': 'h-upload' }}>
         <div class="stack">
           <div class="row row--between row--top">
             <div>
