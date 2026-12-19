@@ -5,6 +5,7 @@
  */
 import { component, keyed } from 'visage-dom'
 
+import { InfoTip } from '../../components/info-tip/index.tsx'
 import { HIDDEN_IP, viewers as connected } from '../../connections.ts'
 import { formatBytes, formatRate, formatRtt } from '../../utils/format.ts'
 import { Picker } from '../../components/picker/index.tsx'
@@ -81,9 +82,6 @@ const LinkCard = component<{ current: Session }>(function* (props) {
               {stopping ? 'Stopping…' : 'Stop sharing'}
             </button>
           </div>
-          <p id="mode" class="quiet hint">
-            {modeText(current)}
-          </p>
           <p class="quiet hint">Keep this tab open: it is the server. A viewer can be on any machine.</p>
         </div>
       </section>
@@ -112,7 +110,12 @@ const StatusCard = component<{ current: Session }>(function* (props) {
             <dt>Uptime</dt>
             <dd id="st-uptime">{uptimeText(uptimeMs.value)}</dd>
             <dt>Mode</dt>
-            <dd id="st-mode">{current.live ? (current.watching ? 'live, reloads' : 'live') : 'snapshot'}</dd>
+            <dd id="st-mode" class="info-cell">
+              <span>{current.live ? (current.watching ? 'live, reloads' : 'live') : 'snapshot'}</span>
+              <InfoTip id="mode" label="About this mode">
+                {modeText(current)}
+              </InfoTip>
+            </dd>
           </dl>
         </div>
       </section>

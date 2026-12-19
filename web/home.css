@@ -37,6 +37,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 /* Icons: Lucide (web/icons/) in place of the SF Symbols of visage, which
    agent-tunnel cannot ship. The same mask classes: they take the text colour. */
 .i-tram { --i: url("/icons/tram-front.svg"); }
+.i-info { --i: url("/icons/info.svg"); }
 .i-network { --i: url("/icons/network.svg"); }
 .i-lock { --i: url("/icons/lock.svg"); }
 .i-globe { --i: url("/icons/globe.svg"); }
@@ -162,6 +163,38 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .dashboard .kv dd, #up-rate, #up-sent { font-variant-numeric: tabular-nums; }
 /* The Status rows at the body's line height, no extra gap between them. */
 .dashboard .kv { row-gap: var(--space-1); }
+
+/* InfoTip (components/info-tip): an (i) button, and visage's tooltip over it
+   while it is hovered or focused. The tip ends at the button's right edge, so
+   a value at the right of a card keeps it in the card. */
+/* In a value cell (visage's .kv dd clips for its ellipsis): the tip shows
+   outside it, and the value keeps the ellipsis. */
+.info-cell, .kv dd.info-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); overflow: visible; }
+.info-cell > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.info-tip { position: relative; display: inline-flex; }
+.info-btn {
+  -webkit-appearance: none; appearance: none;
+  display: inline-grid; place-items: center;
+  width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--text-faint); cursor: pointer;
+  font-size: 15px;
+}
+/* The hit area of a touch: 44pt, around the 20px of the symbol. */
+.info-btn::after { content: ''; position: absolute; inset: -12px; }
+.info-btn:hover, .info-btn:focus-visible { color: var(--text-strong); }
+.info-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.info-tip-text {
+  position: absolute; z-index: 30; right: 0; bottom: calc(100% + var(--space-2));
+  width: max-content; max-width: min(260px, 70vw);
+  text-align: left; white-space: normal; line-height: 1.35;
+  opacity: 0; visibility: hidden; translate: 0 4px; pointer-events: none;
+  transition: opacity 0.15s ease, translate 0.15s ease, visibility 0s linear 0.15s;
+}
+.info-tip:hover .info-tip-text, .info-btn:focus + .info-tip-text {
+  opacity: 1; visibility: visible; translate: 0 0;
+  transition: opacity 0.15s ease, translate 0.15s ease;
+}
+@media (prefers-reduced-motion: reduce) { .info-tip-text { transition: none; translate: none; } }
 .dashboard .sharing-state { color: var(--green); font-weight: var(--weight-strong); }
 /* As tall as the Status card beside it. */
 .upload .bars { height: 75px; }
