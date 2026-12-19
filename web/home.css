@@ -164,7 +164,9 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .activity-error { color: var(--orange); }
 @keyframes activity-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .activity-row { animation: none; } }
-@media (max-width: 639px) { .activity-row { grid-template-columns: 3.5rem minmax(0, 1fr) 2.5rem; } .activity-row > :last-child { display: none; } }
+/* The rows size to their list, not the window: a column beside a fold is narrow too. */
+.activity { container-type: inline-size; }
+@container (max-width: 540px) { .activity-row { grid-template-columns: 3.5rem minmax(0, 1fr) 2.5rem; } .activity-row > :last-child { display: none; } }
 
 /* The confirm of Stop sharing: visage's dialog, in the glass of the site bar
    and of the floating status (no edge line), over the dimmed page. It scales
@@ -231,14 +233,17 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .connection-who, .connection-where, .connection-speed { display: grid; }
 .connection-who > span, .connection-where > span, .connection-speed > span { overflow: hidden; text-overflow: ellipsis; }
 .connection-since { text-align: right; }
-@media (max-width: 999px) {
+/* Sized by the list, not the window, as the Activity rows. */
+.connections { container-type: inline-size; }
+@container (max-width: 860px) {
   .connection { grid-template-columns: minmax(8rem, 1.2fr) minmax(8rem, 1.2fr) 6.5rem; }
   .connection-page, .connection-since { display: none; }
   /* The last column shown, as Since is on a wide screen: to the right. */
   .connection-speed { text-align: right; }
 }
-@media (max-width: 639px) {
+@container (max-width: 540px) {
   .connection { grid-template-columns: minmax(0, 1fr) 6rem; }
   .connection-where { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .connection { animation: none; } }
+
