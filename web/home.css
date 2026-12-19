@@ -60,8 +60,8 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 /* The number is a circle that fits its 28px column: .num pads it to 33px,
    which pushed it past the column, off centre, toward the text. */
 .steps > li::before { width: 28px; min-width: 0; padding: 0; justify-self: center; }
-/* The numbers in the accent, tinted as visage's tinted button: blue digits on a blue fill. */
-.steps > li::before { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+/* The numbers in the accent: blue digits on a white circle. */
+.steps > li::before { background: var(--label); color: var(--accent); }
 
 /* Features. */
 .card--solid.feature p { color: var(--text-quiet); }
