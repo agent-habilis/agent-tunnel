@@ -49,6 +49,9 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 #reload-row[hidden], .btn[hidden] { display: none; }
 .link-row .field { min-width: min(100%, 24rem); }
 .field input { all: unset; flex: 1; min-width: 0; font: inherit; }
+/* visage clips the text of a field (overflow: hidden, for the ellipsis) at
+   line-height 1, which cuts the descenders of g, j, p, y. Room below the line. */
+.field .mono { line-height: 1.4; }
 
 /* Install steps. */
 .steps { display: grid; gap: var(--space-4); }
