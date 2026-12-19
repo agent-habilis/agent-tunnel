@@ -139,7 +139,7 @@ impl Provider {
     /// if it has one yet.
     #[must_use]
     pub fn ticket(&self) -> Ticket {
-        let home: EndpointAddr = Endpoint::addr(&self.endpoint);
+        let home: EndpointAddr = self.endpoint.addr();
         Ticket {
             id: self.endpoint.id(),
             relay: home.relay_urls().next().cloned(),

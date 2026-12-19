@@ -13,6 +13,7 @@ abbrev_name|crates/agent-tunnel/tests/port.rs|1|iroh's Endpoint::addr
 abbrev_name|crates/agent-tunnel/tests/reload.rs|1|iroh's Endpoint::addr
 abbrev_name|crates/agent-tunnel/tests/serve.rs|3|iroh's Endpoint::addr
 # Endpoint::addr is iroh's name: a method of a crate outside our control.
+abbrev_name|crates/agent-tunnel/src/provider.rs|1|Endpoint::addr is the name iroh gives the method; the ticket reads the home relay from it.
 abbrev_name|crates/agent-tunnel-wasm/src/provider.rs|1|Endpoint::addr is the name iroh gives the method; this crate only calls it.
 # Provider::notify crosses into JS: wasm-bindgen takes a JS array as a Vec, never as an impl IntoIterator.
 pub_vec_param|crates/agent-tunnel-wasm/src/provider.rs|1|notify is called from JS: wasm-bindgen hands a JS array over as a Vec, and the Vec becomes the Change it sends.
