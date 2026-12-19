@@ -5,7 +5,7 @@
  */
 import { component, keyed } from 'visage-dom'
 
-import { HIDDEN_IP, HISTORY, viewers as connected } from '../../connections.ts'
+import { HIDDEN_IP, viewers as connected } from '../../connections.ts'
 import { formatBytes, formatRate, formatRtt } from '../../utils/format.ts'
 import { Picker } from '../../components/picker/index.tsx'
 import { changeScreen } from '../../screen.ts'
@@ -177,7 +177,6 @@ const ConnectionsCard = component(function* () {
                 list,
                 (viewer) => viewer.id,
                 (viewer) => {
-                  const top = Math.max(...viewer.history, 1)
                   return (
                     <li class="connection">
                       <span class="connection-who">
@@ -197,15 +196,9 @@ const ConnectionsCard = component(function* () {
                         )}
                         <span class="quiet">{viewer.path}</span>
                       </span>
-                      <span class="connection-ping">{viewer.pingMs === null ? '—' : formatRtt(viewer.pingMs)}</span>
-                      <span class="connection-rate">
+                      <span class="connection-speed">
                         <span>{formatRate(viewer.rate)}</span>
-                        <span class="ticks" attrs={{ 'aria-hidden': 'true' }}>
-                          {Array.from({ length: HISTORY }, (_, index) => {
-                            const value = viewer.history[index - (HISTORY - viewer.history.length)] ?? 0
-                            return <i style={{ '--v': `${Math.max(8, (value / top) * 100)}%` }}></i>
-                          })}
-                        </span>
+                        <span class="quiet">{viewer.pingMs === null ? '—' : formatRtt(viewer.pingMs)}</span>
                       </span>
                       <span class="connection-page mono">{viewer.page ?? '—'}</span>
                       <span class="connection-since quiet">{uptimeText(now - viewer.openedMs)}</span>

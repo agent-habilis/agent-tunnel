@@ -1,7 +1,7 @@
 /**
  * The viewers of the share, 1 row per connection (a viewer tab), for the
  * dashboard: a friendly name, what it runs, its address and path, its ping,
- * its upload with a short history, the page it opened last, and since when.
+ * its upload, the page it opened last, and since when.
  *
  * The provider gives the connections (`connectionsJson`) and their WebRTC
  * peer connections (`peerConnection`), whose stats have the address and the
@@ -31,15 +31,11 @@ export type Viewer = {
   pingMs: number | null
   /** Bytes per second now. */
   rate: number
-  /** Bytes per second, a sample a second, oldest first. */
-  history: readonly number[]
   /** The last page it opened, `/gallery/`. */
   page: string | null
   openedMs: number
 }
 
-/** The samples of a viewer's upload history. */
-export const HISTORY = 12
 /** How often the WebRTC stats are read: they change seldom, and cost a promise each. */
 const STATS_EVERY_S = 3
 
@@ -52,14 +48,13 @@ type Raw = { id: number; remote: string; openedMs: number; bytes: number; transp
 type Where = { ip: string | null; network: string | null }
 
 const lastBytes = new Map<number, number>()
-const histories = new Map<number, number[]>()
 const agents = new Map<number, string>()
 const pages = new Map<number, string>()
 const wheres = new Map<number, Where>()
 let ticks = 0
 
 export function resetViewers(): void {
-  for (const map of [lastBytes, histories, agents, pages, wheres]) map.clear()
+  for (const map of [lastBytes, agents, pages, wheres]) map.clear()
   ticks = 0
   viewers.value = []
 }
@@ -111,7 +106,7 @@ function pathText(transport: string, where: Where | undefined): string {
 export function sampleViewers(provider: Provider): void {
   const raw = JSON.parse(provider.connectionsJson()) as Raw[]
   const open = new Set(raw.map((one) => one.id))
-  for (const map of [lastBytes, histories, wheres]) for (const id of map.keys()) if (!open.has(id)) map.delete(id)
+  for (const map of [lastBytes, wheres]) for (const id of map.keys()) if (!open.has(id)) map.delete(id)
   if (ticks++ % STATS_EVERY_S === 0) {
     for (const one of raw) {
       const peer = one.transport === 'webrtc' ? provider.peerConnection(one.id) : undefined
@@ -121,8 +116,6 @@ export function sampleViewers(provider: Provider): void {
   viewers.value = raw.map((one) => {
     const rate = Math.max(0, one.bytes - (lastBytes.get(one.id) ?? one.bytes))
     lastBytes.set(one.id, one.bytes)
-    const history = [...(histories.get(one.id) ?? []), rate].slice(-HISTORY)
-    histories.set(one.id, history)
     const where = wheres.get(one.id)
     return {
       id: one.id,
@@ -132,7 +125,6 @@ export function sampleViewers(provider: Provider): void {
       path: pathText(one.transport, where),
       pingMs: one.rttMs,
       rate,
-      history,
       page: pages.get(one.id) ?? null,
       openedMs: one.openedMs,
     }

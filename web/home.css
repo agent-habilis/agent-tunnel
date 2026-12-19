@@ -204,7 +204,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .connections { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .connection {
   display: grid;
-  grid-template-columns: minmax(9rem, 1.3fr) minmax(9rem, 1.3fr) 4.5rem minmax(9rem, 1fr) minmax(6rem, 1fr) 5.5rem;
+  grid-template-columns: minmax(9rem, 1.3fr) minmax(9rem, 1.3fr) 6.5rem minmax(6rem, 1fr) 5.5rem;
   gap: var(--space-3);
   align-items: center;
   min-height: 52px;
@@ -215,17 +215,15 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 }
 .connection:nth-child(odd) { background: var(--fill3); }
 .connection > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.connection-who, .connection-where { display: grid; }
-.connection-who > span, .connection-where > span { overflow: hidden; text-overflow: ellipsis; }
-.connection-rate { display: flex; align-items: center; gap: var(--space-3); }
-.connection-rate .ticks { flex: 1; --hue: var(--blue); }
+.connection-who, .connection-where, .connection-speed { display: grid; }
+.connection-who > span, .connection-where > span, .connection-speed > span { overflow: hidden; text-overflow: ellipsis; }
 .connection-since { text-align: right; }
 @media (max-width: 999px) {
-  .connection { grid-template-columns: minmax(8rem, 1.2fr) minmax(8rem, 1.2fr) 4rem minmax(8rem, 1fr); }
+  .connection { grid-template-columns: minmax(8rem, 1.2fr) minmax(8rem, 1.2fr) 6.5rem; }
   .connection-page, .connection-since { display: none; }
 }
 @media (max-width: 639px) {
-  .connection { grid-template-columns: minmax(0, 1fr) 3.5rem minmax(7rem, auto); }
+  .connection { grid-template-columns: minmax(0, 1fr) 6rem; }
   .connection-where { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .connection { animation: none; } }
