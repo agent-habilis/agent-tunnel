@@ -52,7 +52,7 @@ export const HomePage = component(function* () {
         </div>
         <div class="stack stack--loose">
           <div class="lead">
-            Share a folder or a single file from this tab. Viewers load it peer to peer, straight from your browser. No
+            Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No
             server stores a byte.
           </div>
           <Picker landing />
