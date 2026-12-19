@@ -154,18 +154,25 @@ async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement): Promise<v
 }
 
 /**
- * A link to a PDF opens in a tab of its own, on every platform alike: iOS
- * draws a PDF in a frame as an image of its first page, and a tab gives every
- * browser its full PDF viewer. This tab stays the tunnel: the worker answers
- * the new tab through it. In the click, so the tab is allowed.
+ * The files a browser shows best as a page of its own: a PDF (iOS draws one
+ * in a frame as an image of its first page), a video or a sound (the
+ * browser's own player, full screen on iOS), and plain text (reflowed to the
+ * screen, not zoomed into a frame).
  */
-function openPdfsInTab(view: Window): void {
+const OWN_TAB = /\.(pdf|mp4|m4v|mov|webm|ogv|mp3|m4a|aac|wav|oga|ogg|opus|flac|txt|csv|tsv|json|log|md)$/i
+
+/**
+ * A link to one of {@link OWN_TAB} opens in a tab of its own, on every
+ * platform alike. This tab stays the tunnel: the worker answers the new tab
+ * through it. In the click, so the tab is allowed.
+ */
+function openFilesInTab(view: Window): void {
   view.document.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0) return
     const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
     if (!link || link.hasAttribute('download')) return
     const url = new URL(link.href, view.location.href)
-    if (url.origin !== location.origin || !url.pathname.toLowerCase().endsWith('.pdf')) return
+    if (url.origin !== location.origin || !OWN_TAB.test(url.pathname)) return
     event.preventDefault()
     view.open(url.href, '_blank', 'noopener')
   })
@@ -179,7 +186,7 @@ function openPdfsInTab(view: Window): void {
 function followFrame(frame: HTMLIFrameElement): void {
   const view = frame.contentWindow
   if (!view) return
-  openPdfsInTab(view)
+  openFilesInTab(view)
   const sync = () => {
     const link = shellLinkFor(new URL(view.location.href))
     if (link && link !== location.pathname + location.search + location.hash) history.replaceState(null, '', link)
