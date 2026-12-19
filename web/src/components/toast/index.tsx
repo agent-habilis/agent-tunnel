@@ -4,7 +4,7 @@
  * whatever it says. A copy says Copied for 2.5 s; a share being started says
  * so, with a spinner and Cancel, until the share is up or cancelled.
  */
-import { component, signal } from 'visage-dom'
+import { component, flushSync, signal } from 'visage-dom'
 
 import { cancelStart } from '../../state.ts'
 
@@ -15,13 +15,19 @@ const shown = signal(false)
 let hideTimer: ReturnType<typeof setTimeout> | undefined
 
 /**
- * Show `next`. Out of sight, the content goes in hidden and rises on the next
- * frame, so the rise is the transition's; in sight, it changes in place.
+ * Show `next`. Out of sight, the content goes in hidden, its style is taken,
+ * and then it is shown, so the rise is the transition's; in sight, it changes
+ * in place. No frame is awaited: Safari runs none while its folder sheet holds
+ * the window, and the toast would rise only once the window came back.
  */
 function show(next: Content, hideAfterMs?: number): void {
   clearTimeout(hideTimer)
   content.value = next
-  if (!shown.peek()) requestAnimationFrame(() => (shown.value = true))
+  if (!shown.peek()) {
+    flushSync()
+    document.querySelector('.toast-host')?.getBoundingClientRect()
+    shown.value = true
+  }
   if (hideAfterMs !== undefined) hideTimer = setTimeout(hide, hideAfterMs)
 }
 
