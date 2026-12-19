@@ -197,8 +197,8 @@ const ConnectionsCard = component(function* () {
                         )}
                       </span>
                       <span class="connection-speed">
-                        <span>{formatRate(viewer.rate)}</span>
-                        <span class="quiet">{viewer.pingMs === null ? '—' : formatRtt(viewer.pingMs)}</span>
+                        <span>{viewer.pingMs === null ? '—' : formatRtt(viewer.pingMs)}</span>
+                        <span class="quiet">{formatRate(viewer.rate)}</span>
                       </span>
                       <span class="connection-page mono">{viewer.page ?? '—'}</span>
                       <span class="connection-since quiet">{uptimeText(now - viewer.openedMs)}</span>
