@@ -93,12 +93,18 @@ pub fn negotiate(accept: Option<&str>, offer: &[Coding]) -> Option<Coding> {
 }
 
 /// A q-value of RFC 9110 §12.4.2 in thousandths, or `None` if it is not one.
-fn qvalue(text: &str) -> Option<u16> {
+pub(crate) fn qvalue(text: &str) -> Option<u16> {
     let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
-    if fraction.len() > 3 || !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
+    if fraction.len() > 3 {
         return None;
     }
-    let thousandths: u16 = format!("{fraction:0<3}").parse().ok()?;
+    let mut thousandths: u16 = 0;
+    for (byte, place) in fraction.bytes().zip([100, 10, 1]) {
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        thousandths += u16::from(byte - b'0') * place;
+    }
     match whole {
         "0" => Some(thousandths),
         "1" if thousandths == 0 => Some(1000),
