@@ -8,7 +8,24 @@
 //! - the provider writes a framed [`ResponseHead`], then the response body,
 //!   then finishes its half.
 //!
-//! The end of a stream delimits the body, so a body needs no length.
+//! The end of a stream delimits the body, so a body needs no length. A head
+//! is framed as its JSON length, then its JSON:
+//!
+//! ```
+//! use agent_tunnel_proto::{HEAD_PREFIX_LEN, RequestHead, decode_head, encode_head, head_len};
+//!
+//! let head = RequestHead {
+//!     method: "GET".into(),
+//!     path: "/index.html".into(),
+//!     headers: vec![],
+//! };
+//! let framed = encode_head(&head)?;
+//! let (prefix, json) = framed.split_at(HEAD_PREFIX_LEN);
+//! assert_eq!(head_len(prefix.try_into()?)?, json.len());
+//! let read: RequestHead = decode_head(json)?;
+//! assert_eq!(read, head);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 //!
 //! A folder provider also opens 1 unidirectional stream per connection, and
 //! pushes a framed [`Change`] on it when files change on disk.

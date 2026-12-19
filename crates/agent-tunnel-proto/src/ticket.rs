@@ -111,7 +111,7 @@ mod tests {
     use anyhow::{Context as _, Result};
     use habilis_network_iroh_webrtc_transport::iroh_base::SecretKey;
 
-    use super::*;
+    use super::{EndpointId, ProtoError, Ticket};
 
     fn id() -> EndpointId {
         SecretKey::from_bytes(&[7; 32]).public()
@@ -123,7 +123,11 @@ mod tests {
             id: id(),
             relay: Some("https://relay.example.com./".parse()?),
         };
-        assert_eq!(Ticket::decode(&ticket.encode())?, ticket);
+        assert_eq!(
+            Ticket::decode(&ticket.encode())?,
+            ticket,
+            "the viewer reads the same id and relay from the link"
+        );
         Ok(())
     }
 
@@ -133,7 +137,11 @@ mod tests {
             id: id(),
             relay: None,
         };
-        assert_eq!(Ticket::decode(&ticket.encode())?, ticket);
+        assert_eq!(
+            Ticket::decode(&ticket.encode())?,
+            ticket,
+            "a link with no relay reads back with none"
+        );
         Ok(())
     }
 
@@ -144,7 +152,10 @@ mod tests {
             relay: Some("https://relay.example.com./".parse()?),
         }
         .encode();
-        assert!(encoded.chars().all(|char| char.is_ascii_alphanumeric()));
+        assert!(
+            encoded.chars().all(|char| char.is_ascii_alphanumeric()),
+            "{encoded} needs no escape in a URL path"
+        );
         Ok(())
     }
 
@@ -157,10 +168,11 @@ mod tests {
         .encode();
         let last = encoded.pop().context("a ticket is never empty")?;
         encoded.push(if last == '2' { '3' } else { '2' });
-        assert!(matches!(
-            Ticket::decode(&encoded),
-            Err(ProtoError::Ticket("is not valid Base58Check"))
-        ));
+        let refused = Ticket::decode(&encoded);
+        assert!(
+            matches!(refused, Err(ProtoError::Ticket("is not valid Base58Check"))),
+            "a typo in a pasted link is caught, got {refused:?}"
+        );
         Ok(())
     }
 
@@ -170,12 +182,16 @@ mod tests {
         payload.extend_from_slice(id().as_bytes());
         payload.extend_from_slice(&0u16.to_le_bytes());
         let encoded = bs58::encode(payload).with_check().into_string();
-        assert!(matches!(
-            Ticket::decode(&encoded),
-            Err(ProtoError::TicketVersion {
-                found: 9,
-                expected: 1
-            })
-        ));
+        let refused = Ticket::decode(&encoded);
+        assert!(
+            matches!(
+                refused,
+                Err(ProtoError::TicketVersion {
+                    found: 9,
+                    expected: 1
+                })
+            ),
+            "a link from a newer build names its version, got {refused:?}"
+        );
     }
 }

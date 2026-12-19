@@ -52,15 +52,16 @@ pub struct ResponseHead {
 /// The encoded head is longer than [`MAX_HEAD_LEN`].
 pub fn encode_head<T: Serialize>(head: &T) -> Result<Vec<u8>, ProtoError> {
     let json = serde_json::to_vec(head)?;
-    let len = u32::try_from(json.len())
+    let len = json.len();
+    let prefix: u32 = u32::try_from(len)
         .ok()
-        .filter(|&len| len as usize <= MAX_HEAD_LEN)
+        .filter(|_| len <= MAX_HEAD_LEN)
         .ok_or(ProtoError::HeadTooLong {
-            len: json.len(),
+            len,
             max: MAX_HEAD_LEN,
         })?;
-    let mut framed = Vec::with_capacity(HEAD_PREFIX_LEN + json.len());
-    framed.extend_from_slice(&len.to_le_bytes());
+    let mut framed = Vec::with_capacity(HEAD_PREFIX_LEN + len);
+    framed.extend_from_slice(&prefix.to_le_bytes());
     framed.extend_from_slice(&json);
     Ok(framed)
 }
@@ -105,7 +106,10 @@ pub fn decode_head<T: DeserializeOwned>(json: &[u8]) -> Result<T, ProtoError> {
 mod tests {
     use anyhow::Result;
 
-    use super::*;
+    use super::{
+        HEAD_PREFIX_LEN, MAX_HEAD_LEN, ProtoError, RequestHead, ResponseHead, decode_head,
+        encode_head, head_len,
+    };
 
     fn split(framed: &[u8]) -> Result<([u8; HEAD_PREFIX_LEN], &[u8])> {
         let (prefix, json) = framed.split_at(HEAD_PREFIX_LEN);
@@ -115,8 +119,8 @@ mod tests {
     #[test]
     fn request_head_round_trips() -> Result<()> {
         let head = RequestHead {
-            method: "GET".into(),
-            path: "/css/site.css?v=2".into(),
+            method: String::from("GET"),
+            path: String::from("/css/site.css?v=2"),
             headers: vec![
                 ("accept".into(), "text/css".into()),
                 ("accept".into(), "*/*".into()),
@@ -124,8 +128,16 @@ mod tests {
         };
         let framed = encode_head(&head)?;
         let (prefix, json) = split(&framed)?;
-        assert_eq!(head_len(prefix)?, json.len());
-        assert_eq!(decode_head::<RequestHead>(json)?, head);
+        assert_eq!(
+            head_len(prefix)?,
+            json.len(),
+            "the prefix announces the length of the JSON"
+        );
+        assert_eq!(
+            decode_head::<RequestHead>(json)?,
+            head,
+            "the provider reads back the same method, path and headers"
+        );
         Ok(())
     }
 
@@ -137,17 +149,22 @@ mod tests {
         };
         let framed = encode_head(&head)?;
         let (_, json) = split(&framed)?;
-        assert_eq!(decode_head::<ResponseHead>(json)?, head);
+        assert_eq!(
+            decode_head::<ResponseHead>(json)?,
+            head,
+            "the provider reads back the same status and headers"
+        );
         Ok(())
     }
 
     #[test]
     fn a_prefix_over_the_limit_is_refused() -> Result<()> {
         let prefix = u32::try_from(MAX_HEAD_LEN + 1)?.to_le_bytes();
-        assert!(matches!(
-            head_len(prefix),
-            Err(ProtoError::HeadTooLong { len, .. }) if len == MAX_HEAD_LEN + 1
-        ));
+        let refused = head_len(prefix);
+        assert!(
+            matches!(&refused, Err(ProtoError::HeadTooLong { len, .. }) if *len == MAX_HEAD_LEN + 1),
+            "a prefix of 1 byte over the limit is refused, got {refused:?}"
+        );
         Ok(())
     }
 
@@ -158,17 +175,19 @@ mod tests {
             path: "/".repeat(MAX_HEAD_LEN),
             headers: vec![],
         };
-        assert!(matches!(
-            encode_head(&head),
-            Err(ProtoError::HeadTooLong { .. })
-        ));
+        let refused = encode_head(&head);
+        assert!(
+            matches!(refused, Err(ProtoError::HeadTooLong { .. })),
+            "a head larger than 64 KiB never goes on the wire, got {refused:?}"
+        );
     }
 
     #[test]
     fn malformed_json_is_refused() {
-        assert!(matches!(
-            decode_head::<RequestHead>(b"{\"method\":"),
-            Err(ProtoError::HeadDecode(_))
-        ));
+        let refused = decode_head::<RequestHead>(b"{\"method\":");
+        assert!(
+            matches!(refused, Err(ProtoError::HeadDecode(_))),
+            "a cut-off JSON head is refused, got {refused:?}"
+        );
     }
 }
