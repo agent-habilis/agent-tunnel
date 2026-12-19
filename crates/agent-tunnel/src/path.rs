@@ -24,6 +24,8 @@ pub async fn settled_label(connection: &Connection) -> String {
     }
 }
 
+/// The kind of the connection's selected path now: `webrtc`, `relay`, `ip`,
+/// or `none` while no path is selected.
 #[must_use]
 pub fn selected_label(connection: &Connection) -> String {
     let paths = connection.paths();

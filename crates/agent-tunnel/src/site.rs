@@ -22,21 +22,34 @@ pub const MODE_HEADER: &str = "x-agent-tunnel-mode";
 pub enum Answer {
     /// Send these bytes of this file. `body` is false for `HEAD`.
     File {
+        /// The status and the headers.
         head: ResponseHead,
+        /// The file on disk.
         path: PathBuf,
+        /// The byte range of the file to send: all of it, or the range asked
+        /// for.
         bytes: Range<u64>,
+        /// False for `HEAD`: the head alone.
         body: bool,
     },
     /// Send this head and this short body.
-    Fixed { head: ResponseHead, body: Vec<u8> },
+    Fixed {
+        /// The status and the headers.
+        head: ResponseHead,
+        /// The whole body.
+        body: Vec<u8>,
+    },
 }
 
+/// A folder of static files, served by the rules of a static web server.
 #[derive(Debug, Clone)]
 pub struct Site {
     root: PathBuf,
 }
 
 impl Site {
+    /// The site of the folder at `root`.
+    ///
     /// # Errors
     /// The folder does not exist or is not a directory.
     pub fn open(root: &Path) -> io::Result<Self> {
@@ -50,11 +63,14 @@ impl Site {
         Ok(Self { root })
     }
 
+    /// The folder, canonical.
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
     }
 
+    /// What `request` resolves to: a file, a listing, a redirect or a
+    /// refusal.
     pub async fn answer(&self, request: &RequestHead) -> Answer {
         let body = match request.method.as_str() {
             "GET" => true,

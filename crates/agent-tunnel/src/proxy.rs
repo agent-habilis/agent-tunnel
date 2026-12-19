@@ -26,7 +26,9 @@ use crate::encoding::{self, Coding};
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Target {
+    /// A host name or an IP address, without brackets for IPv6.
     pub host: String,
+    /// The TCP port.
     pub port: u16,
 }
 
@@ -84,17 +86,23 @@ pub struct Upstream {
 /// The response to send down the tunnel.
 #[non_exhaustive]
 pub struct Reply {
+    /// The status and the headers.
     pub head: ResponseHead,
+    /// The bytes that follow the head.
     pub body: ReplyBody,
 }
 
+/// The body of a [`Reply`].
 #[non_exhaustive]
 pub enum ReplyBody {
     /// A body that the provider makes, such as a 502 page.
     Fixed(Vec<u8>),
     /// The server's body, to send in `coding`.
     Stream {
+        /// The body as the server sends it.
         reader: Box<dyn tokio::io::AsyncBufRead + Send + Unpin>,
+        /// The coding to compress it with on the way out, or `None` to send
+        /// it as it is.
         coding: Option<Coding>,
     },
 }
@@ -140,12 +148,14 @@ fn is_hop_header(name: &str) -> bool {
 }
 
 impl Upstream {
+    /// A client of the server at `target`.
     #[must_use]
     pub fn new(target: Target) -> Self {
         let client = Client::builder(TokioExecutor::new()).build_http();
         Self { target, client }
     }
 
+    /// Where the server listens.
     #[must_use]
     pub fn target(&self) -> &Target {
         &self.target

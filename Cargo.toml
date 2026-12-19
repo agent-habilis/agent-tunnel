@@ -33,6 +33,8 @@ unreachable_pub = "warn"
 unused_qualifications = "warn"
 missing_debug_implementations = "warn"
 non_ascii_idents = "deny"
+# Every public item states its contract, as in agent-gossip.
+missing_docs = "warn"
 # `///` documents an item, `//` holds a note: a `///` on a statement, an
 # expression or a match arm is an error.
 unused_doc_comments = "deny"

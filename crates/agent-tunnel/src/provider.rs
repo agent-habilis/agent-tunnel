@@ -29,22 +29,31 @@ pub enum Reach {
     Local,
     /// The internet: home on these relays, and publish to and resolve from
     /// pkarr and DNS.
-    Internet { relays: Vec<RelayUrl> },
+    Internet {
+        /// The relays to home on, in order of preference.
+        relays: Vec<RelayUrl>,
+    },
 }
 
 #[expect(
     clippy::exhaustive_structs,
     reason = "the options of `Provider::spawn`: the binary and the tests build them field by field"
 )]
+/// What [`Provider::spawn`] starts with.
 #[derive(Debug)]
 pub struct ProviderOpts {
+    /// What to share.
     pub origin: Origin,
     /// Changes on disk to push to each viewer: see [`crate::watch`].
     pub changes: Option<broadcast::Sender<Change>>,
+    /// Where the provider can be reached from.
     pub reach: Reach,
+    /// The ICE servers for the WebRTC data channels.
     pub ice: IceConfig,
 }
 
+/// A running provider: an endpoint that answers viewers from an origin until
+/// it shuts down.
 #[derive(Debug)]
 pub struct Provider {
     endpoint: Endpoint,
@@ -108,11 +117,14 @@ impl Provider {
         })
     }
 
+    /// The iroh endpoint that viewers dial.
     #[must_use]
     pub fn endpoint(&self) -> &Endpoint {
         &self.endpoint
     }
 
+    /// The ticket of the link: the endpoint id and the relay it is homed on,
+    /// if it has one yet.
     #[must_use]
     pub fn ticket(&self) -> Ticket {
         Ticket {

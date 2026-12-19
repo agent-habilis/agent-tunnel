@@ -1,3 +1,5 @@
+//! The `content-type` of a file.
+
 use std::path::Path;
 
 /// The `content-type` for a file, from its extension only.

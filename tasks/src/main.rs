@@ -1,3 +1,5 @@
+//! `cargo task`: the build, the checks and the gate of this repository.
+
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};

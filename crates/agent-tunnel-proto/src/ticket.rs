@@ -16,7 +16,9 @@ use crate::ProtoError;
 )]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ticket {
+    /// The endpoint id of the provider.
     pub id: EndpointId,
+    /// The relay to meet the provider on, if it has one.
     pub relay: Option<RelayUrl>,
 }
 

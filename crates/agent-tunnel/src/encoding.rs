@@ -4,14 +4,18 @@
 
 use agent_tunnel_proto::{Headers, RequestHead, ResponseHead};
 
+/// A content coding that a response can be compressed with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Coding {
+    /// Brotli, `br`.
     Br,
+    /// gzip.
     Gzip,
 }
 
 impl Coding {
+    /// The name of the coding in `accept-encoding` and `content-encoding`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {

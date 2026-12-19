@@ -27,6 +27,8 @@ const JSEP_DEADLINE: Duration = Duration::from_secs(20);
 
 const SIGNAL_FAILED: u32 = 1;
 
+/// The handler of the signaling protocol: a browser trades its WebRTC offer
+/// and answer over a relayed connection, before the data channel opens.
 #[derive(Debug, Clone)]
 pub struct SignalAcceptor {
     handle: WebRtcHandle,
@@ -35,6 +37,8 @@ pub struct SignalAcceptor {
 }
 
 impl SignalAcceptor {
+    /// A handler that opens sessions on `handle` for the endpoint `local`,
+    /// with the ICE servers of `ice`.
     #[must_use]
     pub fn new(handle: WebRtcHandle, local: EndpointId, ice: IceConfig) -> Self {
         Self { handle, local, ice }

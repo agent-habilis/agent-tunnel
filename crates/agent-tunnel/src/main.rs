@@ -1,3 +1,6 @@
+//! The `agent-tunnel` command: share a folder or a local port, and print
+//! the link.
+
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;

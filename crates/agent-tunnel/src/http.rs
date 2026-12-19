@@ -20,6 +20,8 @@ use crate::path;
 use crate::proxy::{ReplyBody, Upstream};
 use crate::site::{Answer, Site};
 
+/// The handler of the HTTP protocol: each stream of a viewer's connection is
+/// 1 request to the origin.
 #[derive(Debug, Clone)]
 pub struct HttpAcceptor {
     origin: Origin,
@@ -30,6 +32,8 @@ pub struct HttpAcceptor {
 }
 
 impl HttpAcceptor {
+    /// A handler that answers from `origin`, and pushes `changes` to each
+    /// viewer.
     #[must_use]
     pub fn new(
         origin: Origin,
