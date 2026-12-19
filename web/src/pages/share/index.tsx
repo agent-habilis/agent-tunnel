@@ -184,6 +184,7 @@ const ConnectionsCard = component(function* () {
                         <span class="quiet">{viewer.agent ?? '—'}</span>
                       </span>
                       <span class="connection-where">
+                        <span>{viewer.path}</span>
                         {viewer.ip === HIDDEN_IP ? (
                           <span
                             class="quiet"
@@ -192,9 +193,8 @@ const ConnectionsCard = component(function* () {
                             {HIDDEN_IP}
                           </span>
                         ) : (
-                          <span class="mono">{viewer.ip ?? '—'}</span>
+                          <span class="mono quiet">{viewer.ip ?? '—'}</span>
                         )}
-                        <span class="quiet">{viewer.path}</span>
                       </span>
                       <span class="connection-speed">
                         <span>{formatRate(viewer.rate)}</span>
