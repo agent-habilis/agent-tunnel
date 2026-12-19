@@ -104,6 +104,8 @@ fn a_qvalue_is_at_most_1000() {
                 "no q-value outweighs a coding sent with no q, which weighs 1000"
             );
         }
-        None => kani::cover!(true, "not a q-value"),
+        None => {
+            kani::cover!(true, "not a q-value");
+        }
     }
 }
