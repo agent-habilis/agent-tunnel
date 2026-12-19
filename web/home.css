@@ -8,6 +8,15 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 
 /* The site bar: the links fold away when the capsule gets narrow. */
 .sitebar { container-type: inline-size; }
+
+/* 12px from the top, as on every other screen. visage adds the top safe area,
+   but in a Safari tab that is not 0 only when iPadOS folds its toolbar into
+   the small address pill, and the bar then drops by about 40pt: the page never
+   goes under the clock in a tab. On the home screen it does, so keep it there. */
+.sitebar { padding-top: var(--space-3); }
+@media (display-mode: standalone) {
+  .sitebar { padding-top: calc(var(--space-3) + env(safe-area-inset-top)); }
+}
 @container (max-width: 520px) {
   .sitebar-links { display: none; }
 }
