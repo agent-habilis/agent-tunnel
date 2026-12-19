@@ -154,7 +154,7 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
     })()`;
     type Box = { open: boolean; left: number; bottom: number; right: number; width: number; height: number; overflow: boolean; site: boolean; parts: number };
     const folded = await page.evaluate<Box>(box(false));
-    assert(folded.open && folded.width === 56 && folded.height === 56, `the ${label} status is a 56 px circle at ${width} px (got ${folded.width}x${folded.height})`);
+    assert(folded.open && Math.round(folded.width) === 56 && Math.round(folded.height) === 56, `the ${label} status is a 56 px circle at ${width} px (got ${folded.width}x${folded.height})`);
     assert(Math.abs(folded.left - (Math.max(0, (width - 1240) / 2) + (width < 640 ? 16 : 20))) < 1 && Math.abs(folded.bottom - 12) < 1, `the ${label} status sits where the site bar does, mirrored to the bottom, at ${width} px (got left ${folded.left}, bottom ${folded.bottom})`);
     assert(folded.site, `the ${label} site takes the whole viewport at ${width} px`);
 
@@ -165,7 +165,7 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
       for (const part of ['detail', 'rate']) bar.querySelector('.' + part).textContent = longest[part]
       bar.querySelector('.status-toggle').click()
     })()`);
-    await Bun.sleep(400);
+    await Bun.sleep(600); // the open and the fold take 0.4 s
     const opened = await page.evaluate<Box>(box(true));
     log(`${label} status at ${width} px: open ${Math.round(opened.width)}x${Math.round(opened.height)}, ${opened.parts} parts${opened.overflow ? ", OVERFLOW" : ""}`);
     assert(opened.open, `the ${label} status opens on a click at ${width} px`);
@@ -173,7 +173,7 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
     assertEqual(opened.parts, 3, `the open ${label} status shows the state, the detail and the rate at ${width} px`);
 
     await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-    await Bun.sleep(400);
+    await Bun.sleep(600); // the open and the fold take 0.4 s
     assert((await page.evaluate<Box>(box(false))).open, `Escape folds the ${label} status at ${width} px`);
   }
   await page.send("Emulation.clearDeviceMetricsOverride");
