@@ -73,6 +73,7 @@ async function start({ hash, path }: ShellRoute): Promise<void> {
     for (const resolve of waiting) resolve(open)
     waiting = []
     model.state = 'connected'
+    model.trying = false
     sample()
     if (first) {
       frame.addEventListener('load', followFrame)
@@ -87,6 +88,7 @@ async function start({ hash, path }: ShellRoute): Promise<void> {
     open.close()
     tunnel = null
     model.state = 'disconnected'
+    model.trying = true
     model.detail = 'reconnecting…'
     bar.update(model)
   }
@@ -102,9 +104,11 @@ async function connect(hash: string, first: boolean): Promise<Tunnel> {
     }
     const waitMs = retryDelayMs(attempt)
     model.state = first ? 'connecting' : 'disconnected'
+    model.trying = false
     model.detail = retryText(waitMs)
     bar.update(model)
     await wait.sleep(waitMs)
+    model.trying = true
     model.detail = first ? pathText(null, null) : 'reconnecting…'
     bar.update(model)
   }

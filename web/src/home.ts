@@ -104,6 +104,7 @@ function showServing(provider: Provider, isLive: boolean, watching: boolean, wha
       state: 'connected',
       label: 'sharing',
       detail: viewersText(provider.viewers),
+      detailName: 'Viewers',
       bytesPerSecond: (provider.takeBytesSent() * 1000) / SAMPLE_MS,
     })
   update()

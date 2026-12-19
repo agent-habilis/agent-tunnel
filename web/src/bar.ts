@@ -1,7 +1,9 @@
 /**
- * The status bar, for a viewer and for a provider:
- * `● connected │ WebRTC direct · 24 ms │ 340 KB/s`
- * `● sharing │ 2 viewers │ 340 KB/s`
+ * The connection status, for a viewer and for a provider: a tunnel symbol in
+ * a glass circle that floats in the bottom-left corner, over the shared site.
+ * Its colour says the state: green connected, yellow (re)connecting, red
+ * disconnected. A click opens it into a glass panel with the details:
+ * `● connected`, `WebRTC direct · 24 ms`, `340 KB/s`.
  */
 import { formatRate, formatRtt, transportLabel } from './format.ts'
 
@@ -11,33 +13,78 @@ export const SAMPLE_MS = 1000
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected'
 
 export type BarModel = {
-  /** The dot colour. */
+  /** The state. `data-state` of the bar, for the tests too. */
   state: ConnectionState
-  /** The word after the dot. Default: `state`. */
+  /** Disconnected, and a try to connect again is under way: yellow, not red. */
+  trying?: boolean
+  /** The word after the dot. Default: `reconnecting` while it tries again, or `state`. */
   label?: string
-  /** The middle cell. */
+  /** The first detail row: the path, or the viewers of a provider. */
   detail: string
+  /** The name of that row. Default: `Path`. */
+  detailName?: string
   bytesPerSecond: number
 }
 
 export type BarView = { update(model: BarModel): void }
 
+/** The colour of the symbol: what the state means to the person who looks. */
+export type Tone = 'ok' | 'wait' | 'down'
+
+export function toneOf(model: Pick<BarModel, 'state' | 'trying'>): Tone {
+  if (model.state === 'connected') return 'ok'
+  if (model.state === 'connecting' || model.trying) return 'wait'
+  return 'down'
+}
+
+export function labelOf(model: Pick<BarModel, 'state' | 'trying' | 'label'>): string {
+  if (model.label) return model.label
+  return model.state === 'disconnected' && model.trying ? 'reconnecting' : model.state
+}
+
+/** A tunnel: an arch over a road. Drawn here, so the bar needs no file. */
+const TUNNEL_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M3 20V11a9 9 0 0 1 18 0v9" /><path d="M8.5 20v-5.5a3.5 3.5 0 0 1 7 0V20" /><path d="M1.5 20h21" /></svg>`
+
 export function mountBar(root: HTMLElement): BarView {
   root.innerHTML = `
-    <span class="state"><span class="dot"></span><span class="state-text"></span></span>
-    <span class="sep sep-detail">│</span>
-    <span class="detail"></span>
-    <span class="sep sep-rate">│</span>
-    <span class="rate"></span>`
-  const pick = (selector: string) => root.querySelector<HTMLElement>(selector)!
+    <button class="status-toggle" type="button" aria-expanded="false" aria-controls="status-panel">${TUNNEL_ICON}</button>
+    <div class="status-panel" id="status-panel">
+      <p class="state"><span class="dot"></span><span class="state-text"></span></p>
+      <dl>
+        <div><dt class="detail-name">Path</dt><dd class="detail"></dd></div>
+        <div><dt>Rate</dt><dd class="rate"></dd></div>
+      </dl>
+    </div>`
+  const pick = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!
+  const toggle = pick<HTMLButtonElement>('.status-toggle')
   const stateText = pick('.state-text')
+  const detailName = pick('.detail-name')
   const detail = pick('.detail')
   const rate = pick('.rate')
 
+  const setOpen = (open: boolean) => {
+    root.dataset.open = String(open)
+    toggle.setAttribute('aria-expanded', String(open))
+  }
+  setOpen(false)
+  toggle.addEventListener('click', () => setOpen(root.dataset.open !== 'true'))
+  // A click anywhere else, or Escape, folds it back.
+  document.addEventListener('click', (event) => {
+    if (!root.contains(event.target as Node)) setOpen(false)
+  })
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') setOpen(false)
+  })
+
   return {
     update(model) {
+      const label = labelOf(model)
       root.dataset.state = model.state
-      stateText.textContent = model.label ?? model.state
+      root.dataset.tone = toneOf(model)
+      toggle.setAttribute('aria-label', `Connection: ${label}. Show the details`)
+      stateText.textContent = label
+      detailName.textContent = model.detailName ?? 'Path'
       detail.textContent = model.detail
       rate.textContent = formatRate(model.bytesPerSecond)
     },

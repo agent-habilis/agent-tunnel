@@ -58,9 +58,3 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 
 .site-footer { margin-top: var(--space-6); gap: var(--space-4); }
 .foot-links { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-
-/* While it shares, the status bar runs across the top of the page, as on the
-   shell page. `display: flex` in bar.css would show it hidden. */
-#bar[hidden] { display: none; }
-#bar { position: fixed; inset: 0 0 auto; z-index: 30; }
-body:has(#bar:not([hidden])) .site { padding-top: var(--bar-height); }

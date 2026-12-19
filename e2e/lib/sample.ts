@@ -130,42 +130,51 @@ export async function checkListing(page: Page, log: Log) {
 }
 
 /**
- * The status bar on a narrow screen: at each width it must not overflow, and it drops its parts
- * in a fixed order: the rate, then the path detail. The dot and the state word always stay. The
- * bar never shows the hash.
- *
- * Each width is on one side of a breakpoint in `web/bar.css`, and the bar holds its longest
- * texts, so the check fails if a breakpoint is too low.
+ * The status: a 44 px glass circle in the bottom-left corner, over the shared site, which takes
+ * the whole viewport. A click opens it into a panel with the state, the path or viewers, and the
+ * rate; Escape folds it back. At each width, with its longest texts, the open panel stays on
+ * screen, shows every part, and does not overflow.
  */
 export async function checkBarLayout(page: Page, label: string, log: Log) {
-  const longest = { state: "disconnected", detail: "WebRTC direct · 999 ms", rate: "999 KB/s" };
-  const expected: [width: number, visible: string[]][] = [
-    [1024, ["state", "detail", "rate"]],
-    [440, ["state", "detail", "rate"]],
-    [439, ["state", "detail"]],
-    [340, ["state", "detail"]],
-    [339, ["state"]],
-    [320, ["state"]],
-  ];
-  for (const [width, visible] of expected) {
+  const longest = { state: "reconnecting", detail: "WebRTC direct · 999 ms", rate: "999 KB/s" };
+  for (const width of [1024, 390, 320]) {
     await page.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: true });
-    const seen = await page.evaluate<{ overflow: boolean; visible: string[] }>(`(() => {
+    const box = (open: boolean) => `(() => {
+      const bar = document.querySelector('#bar')
+      const r = bar.getBoundingClientRect()
+      const site = document.querySelector('#site')?.getBoundingClientRect()
+      const shown = (part) => { const e = bar.querySelector(part); const b = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && b.width > 0 && b.right <= r.right + 0.5 }
+      return {
+        open: bar.dataset.open === ${open ? "'true'" : "'false'"},
+        left: r.left, bottom: innerHeight - r.bottom, right: innerWidth - r.right, width: r.width, height: r.height,
+        overflow: bar.scrollWidth > bar.clientWidth,
+        site: site ? [site.width, site.height].join('x') === [innerWidth, innerHeight].join('x') : true,
+        parts: ['.state-text', '.detail', '.rate'].filter(shown).length,
+      }
+    })()`;
+    type Box = { open: boolean; left: number; bottom: number; right: number; width: number; height: number; overflow: boolean; site: boolean; parts: number };
+    const folded = await page.evaluate<Box>(box(false));
+    assert(folded.open && folded.width === 44 && folded.height === 44, `the ${label} status is a 44 px circle at ${width} px (got ${folded.width}x${folded.height})`);
+    assert(folded.left > 0 && folded.left < 40 && folded.bottom > 0 && folded.bottom < 40, `the ${label} status sits in the bottom-left corner at ${width} px`);
+    assert(folded.site, `the ${label} site takes the whole viewport at ${width} px`);
+
+    await page.evaluate(`(() => {
       const bar = document.querySelector('#bar')
       const longest = ${JSON.stringify(longest)}
       bar.querySelector('.state-text').textContent = longest.state
       for (const part of ['detail', 'rate']) bar.querySelector('.' + part).textContent = longest[part]
-      const shown = (selector) => {
-        const part = bar.querySelector(selector)
-        return part !== null && getComputedStyle(part).display !== 'none'
-      }
-      return {
-        overflow: bar.scrollWidth > bar.clientWidth,
-        visible: ['state', 'hash', 'detail', 'rate'].filter((part) => shown('.' + part)),
-      }
+      bar.querySelector('.status-toggle').click()
     })()`);
-    log(`${label} bar at ${width} px: ${seen.visible.join(", ")}${seen.overflow ? ", OVERFLOW" : ""}`);
-    assert(!seen.overflow, `the ${label} bar fits at ${width} px`);
-    assertEqual(seen.visible, visible, `the ${label} bar at ${width} px shows ${visible.join(", ")}`);
+    await Bun.sleep(400);
+    const opened = await page.evaluate<Box>(box(true));
+    log(`${label} status at ${width} px: open ${Math.round(opened.width)}x${Math.round(opened.height)}, ${opened.parts} parts${opened.overflow ? ", OVERFLOW" : ""}`);
+    assert(opened.open, `the ${label} status opens on a click at ${width} px`);
+    assert(opened.right >= 0 && !opened.overflow, `the open ${label} status fits at ${width} px`);
+    assertEqual(opened.parts, 3, `the open ${label} status shows the state, the detail and the rate at ${width} px`);
+
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await Bun.sleep(400);
+    assert((await page.evaluate<Box>(box(false))).open, `Escape folds the ${label} status at ${width} px`);
   }
   await page.send("Emulation.clearDeviceMetricsOverride");
 }

@@ -1,69 +1,153 @@
-/* The status bar, on the shell page and on the home page while it shares. */
+/* The connection status, on the shell page and on the home page while it shares: a
+   glass circle in the bottom-left corner that opens into a panel (src/bar.ts). */
 :root {
-  --bar-height: 28px;
-  --bar-bg: #16181d;
-  --bar-fg: #c9ced8;
-  --bar-dim: #6b7280;
-  --ok: #3fb950;
-  --wait: #d29922;
-  --down: #f85149;
-  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  /* The status: glass as in visage (system.css, "glass"), on its dark
+     palette, with the HIG system tints for the states. */
+  --status-green: rgb(48 209 88);
+  --status-yellow: rgb(255 214 0);
+  --status-red: rgb(255 66 69);
+  --status-glass: color-mix(in srgb, rgb(28 28 30) 64%, transparent);
+  --status-blur: blur(24px) saturate(180%);
+  --status-edge: inset 0 0 0 0.5px rgb(235 235 245 / 0.18), inset 0 1px 0 rgb(235 235 245 / 0.18);
+  --status-shadow: 0 8px 32px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.3);
+  --status-size: 44px;
+  --status-margin: 16px;
 }
 
+
+#bar[hidden] {
+  display: none;
+}
+
+/* Folded: a glass circle in the bottom-left corner. Open: a glass panel that
+   grows from that corner, the symbol still in its place. */
 #bar {
+  position: fixed;
+  /* Over the site bar of the home page too. */
+  z-index: 40;
+  left: calc(var(--status-margin) + env(safe-area-inset-left));
+  bottom: calc(var(--status-margin) + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column-reverse;
+  width: var(--status-size);
+  max-width: calc(100vw - 2 * var(--status-margin));
+  min-height: var(--status-size);
+  border-radius: calc(var(--status-size) / 2);
+  overflow: hidden;
+  background: var(--status-glass);
+  -webkit-backdrop-filter: var(--status-blur);
+  backdrop-filter: var(--status-blur);
+  box-shadow: var(--status-edge), var(--status-shadow);
+  color: rgb(255 255 255);
+  font: 15px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  transition:
+    width 0.25s cubic-bezier(0.3, 0, 0, 1),
+    border-radius 0.25s cubic-bezier(0.3, 0, 0, 1);
+}
+
+#bar[data-tone='ok'] { --tone: var(--status-green); }
+#bar[data-tone='wait'] { --tone: var(--status-yellow); }
+#bar[data-tone='down'] { --tone: var(--status-red); }
+
+#bar[data-open='true'] {
+  width: 280px;
+  border-radius: 22px;
+}
+
+.status-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--status-size);
+  height: var(--status-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tone, var(--status-yellow));
+  cursor: pointer;
+  transition: color 0.3s;
+}
+
+.status-toggle svg {
+  width: 24px;
+  height: 24px;
+}
+
+.status-toggle:focus-visible {
+  outline: 3px solid var(--tone, var(--status-yellow));
+  outline-offset: -3px;
+}
+
+/* A connecting tunnel breathes: it is not stuck. */
+#bar[data-tone='wait'] .status-toggle svg {
+  animation: status-breathe 1.4s ease-in-out infinite;
+}
+
+@keyframes status-breathe {
+  50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #bar,
+  .status-toggle { transition: none; }
+  #bar[data-tone='wait'] .status-toggle svg { animation: none; }
+}
+
+.status-panel {
+  display: none;
+  padding: 16px 18px 4px;
+}
+
+#bar[data-open='true'] .status-panel {
+  display: block;
+}
+
+.status-panel .state {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: var(--bar-height);
-  padding: 0 12px;
-  background: var(--bar-bg);
-  color: var(--bar-fg);
-  font: 12px/1 var(--mono);
-  white-space: nowrap;
-  overflow: hidden;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 17px;
+  font-weight: 600;
 }
 
-#bar .state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-#bar .dot {
-  width: 8px;
-  height: 8px;
+.status-panel .dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: var(--wait);
+  background: var(--tone, var(--status-yellow));
 }
 
-#bar[data-state='connected'] .dot {
-  background: var(--ok);
+.status-panel dl {
+  margin: 0;
 }
 
-#bar[data-state='disconnected'] .dot {
-  background: var(--down);
+.status-panel dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 0.5px solid rgb(84 84 88 / 0.6);
 }
 
-#bar .sep {
-  color: var(--bar-dim);
+.status-panel dt {
+  color: rgb(235 235 245 / 0.6);
 }
 
-/*
- * A narrow bar drops its parts: the rate, then the path detail. Each
- * breakpoint is the bar's width with its longest texts (`disconnected`,
- * `WebRTC direct · 999 ms`, `999 KB/s`), measured in Chrome, plus a margin;
- * `scripts/bar-checks.ts` tests both sides of each one.
- */
-@media (max-width: 439px) {
-  #bar .rate,
-  #bar .sep-rate {
-    display: none;
-  }
+.status-panel dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 339px) {
-  #bar .detail,
-  #bar .sep-detail {
-    display: none;
+@media (prefers-reduced-transparency: reduce) {
+  #bar {
+    background: rgb(28 28 30);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
