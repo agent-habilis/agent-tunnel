@@ -1,0 +1,84 @@
+name: release
+
+# The binaries of a release, on its GitHub Release. auto-release.yml calls
+# it; pushing a `v*` tag by hand runs it too, as a fallback.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  verify-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TAG }}
+      - name: Verify tag matches Cargo.toml version
+        run: |
+          tag="${TAG#v}"
+          # The workspace manifest holds the version (`[workspace.package]`).
+          manifest=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          if [ "$tag" != "$manifest" ]; then
+            echo "Tag v$tag does not match Cargo.toml version $manifest" >&2
+            exit 1
+          fi
+
+  create-release:
+    needs: verify-version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the GitHub Release (idempotent)
+        run: gh release view "$TAG" --repo "$GITHUB_REPOSITORY" || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  upload:
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Both Linux rows build on a runner of their own arch, so the C in
+          # the graph (`aws-lc-sys`, `ring`) goes through the image's own gcc,
+          # with no cross-compile. The cost is a glibc floor: built against
+          # the runner's 2.39, they need Ubuntu 24.04 / Debian 13 or newer.
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+          - target: aarch64-apple-darwin
+            os: macos-26
+          # The runner is Apple silicon, so this one cross-compiles.
+          - target: x86_64-apple-darwin
+            os: macos-26
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TAG }}
+      # The toolchain comes from rust-toolchain.toml; the action adds the target.
+      - uses: taiki-e/upload-rust-binary-action@v1
+        with:
+          bin: agent-tunnel
+          # The root manifest is a workspace, so the action cannot derive the
+          # package from `./Cargo.toml`.
+          manifest-path: crates/agent-tunnel/Cargo.toml
+          target: ${{ matrix.target }}
+          ref: refs/tags/${{ env.TAG }}
+          archive: $bin-$tag-$target
+          token: ${{ secrets.GITHUB_TOKEN }}
+          # An `<archive>.sha256` beside each archive, for a package manager.
+          checksum: sha256
