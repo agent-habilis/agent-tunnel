@@ -50,11 +50,13 @@ export function mountBar(root: HTMLElement): BarView {
   root.innerHTML = `
     <button class="status-toggle" type="button" aria-expanded="false" aria-controls="status-panel">${TUNNEL_ICON}</button>
     <div class="status-panel" id="status-panel">
-      <p class="state"><span class="dot"></span><span class="state-text"></span></p>
-      <dl>
-        <div><dt class="detail-name">Path</dt><dd class="detail"></dd></div>
-        <div><dt>Rate</dt><dd class="rate"></dd></div>
-      </dl>
+      <div class="status-clip"><div class="status-body">
+        <p class="state"><span class="dot"></span><span class="state-text"></span></p>
+        <dl>
+          <div><dt class="detail-name">Path</dt><dd class="detail"></dd></div>
+          <div><dt>Rate</dt><dd class="rate"></dd></div>
+        </dl>
+      </div></div>
     </div>`
   const pick = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!
   const toggle = pick<HTMLButtonElement>('.status-toggle')
@@ -63,9 +65,12 @@ export function mountBar(root: HTMLElement): BarView {
   const detail = pick('.detail')
   const rate = pick('.rate')
 
+  const panel = pick('.status-panel')
   const setOpen = (open: boolean) => {
     root.dataset.open = String(open)
     toggle.setAttribute('aria-expanded', String(open))
+    // Folded, the panel is still laid out (its height animates from 0), so keep it from focus and screen readers.
+    panel.inert = !open
   }
   setOpen(false)
   toggle.addEventListener('click', () => setOpen(root.dataset.open !== 'true'))

@@ -12,6 +12,8 @@
   /* The site bar is 56px high, its 32px brand badge 12px from its top and
      bottom: the same badge and the same glass around it, on every side. */
   --status-size: 56px;
+  /* One motion for the whole open: the width, the height, the corners. */
+  --status-motion: 0.4s cubic-bezier(0.32, 0.72, 0, 1);
   --status-inset: 12px;
   /* As the site bar of visage: 12px from the edge it floats on (--space-3), on
      the page margin at the side (--margin: 20px, 16px under 640px). */
@@ -49,8 +51,8 @@
   color: rgb(255 255 255);
   font: 15px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   transition:
-    width 0.25s cubic-bezier(0.3, 0, 0, 1),
-    border-radius 0.25s cubic-bezier(0.3, 0, 0, 1);
+    width var(--status-motion),
+    border-radius var(--status-motion);
 }
 
 #bar[data-tone='ok'] { --tone: var(--status-green); }
@@ -110,17 +112,40 @@
 
 @media (prefers-reduced-motion: reduce) {
   #bar,
-  .status-toggle { transition: none; }
+  .status-toggle,
+  .status-panel,
+  .status-body { transition: none !important; }
   #bar[data-tone='wait'] .status-toggle { animation: none; }
 }
 
 .status-panel {
-  display: none;
-  padding: 16px 18px 4px;
+  /* The height grows from 0 with the grid rows (0fr to 1fr), as no browser
+     animates height: auto. The content keeps its open width, so it does not
+     wrap again while the box grows, and it fades in. */
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--status-motion);
 }
 
 #bar[data-open='true'] .status-panel {
-  display: block;
+  grid-template-rows: 1fr;
+}
+
+.status-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.status-body {
+  width: 280px;
+  padding: 16px 18px 4px;
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+
+#bar[data-open='true'] .status-body {
+  opacity: 1;
+  transition: opacity 0.25s ease-in 0.1s;
 }
 
 .status-panel .state {
