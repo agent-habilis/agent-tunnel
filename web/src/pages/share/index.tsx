@@ -38,7 +38,7 @@ const Idle = component(function* () {
             Share a folder
           </h1>
         </div>
-        <Picker hint="Keep this tab open while you share: it is the server." />
+        <Picker />
       </div>
     </section>
   )
