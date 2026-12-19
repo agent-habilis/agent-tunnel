@@ -15,7 +15,7 @@ test('a rate is bytes per second', () => {
 })
 
 test('transports read as words', () => {
-  expect(transportLabel('webrtc')).toBe('WebRTC direct')
+  expect(transportLabel('webrtc')).toBe('WebRTC')
   expect(transportLabel('relay')).toBe('relay')
   expect(transportLabel('none')).toBe('none')
 })

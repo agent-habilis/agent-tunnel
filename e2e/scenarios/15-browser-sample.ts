@@ -16,14 +16,16 @@ export default {
     await viewer.goto(link);
     await sampleRenders(viewer);
     const bar = await barSays(viewer, "connected");
-    assert(bar.detail.startsWith("WebRTC direct"), `the viewer is on WebRTC (got ${bar.detail})`);
+    assert(bar.detail === "WebRTC", `the viewer is on WebRTC (got ${bar.detail})`);
 
     const providerBar = await until("the provider bar counts 1 viewer", async () => {
-      const text = await provider.evaluate<string>(`document.querySelector('#bar')?.textContent?.replace(/\\s+/g, ' ').trim() ?? ''`);
+      const text = await provider.evaluate<string>(
+        `[...document.querySelectorAll('#bar .state-text, #bar .detail, #bar .rate')].map((part) => part.textContent).join(' │ ')`,
+      );
       return text.includes("1 viewer") && text;
     });
     ctx.log(`provider bar: ${providerBar}`);
-    assert(providerBar.startsWith("sharing"), "the provider bar says sharing");
+    assert(providerBar.startsWith("connected"), "the provider bar says connected");
     await checkBarLayout(provider, "provider", (m) => ctx.log(m));
   },
 } satisfies Scenario;

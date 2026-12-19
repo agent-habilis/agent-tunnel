@@ -8,9 +8,14 @@ import { gzipReply } from './encoding.ts'
 import { answer } from './site.ts'
 import type { FileSource } from './sources.ts'
 
-export function startProvider(source: FileSource): Promise<Provider> {
+/** 1 request this tab answered: what the sharer dashboard lists. */
+export type Served = { method: string; path: string; status: number; at: number }
+
+export function startProvider(source: FileSource, onServed: (served: Served) => void = () => {}): Promise<Provider> {
   return Provider.start(async (method: string, path: string, headersJson: string) => {
     const headers: [string, string][] = JSON.parse(headersJson)
-    return gzipReply(method, headers, await answer(source, method, path, headers))
+    const reply = gzipReply(method, headers, await answer(source, method, path, headers))
+    onServed({ method, path, status: reply.status, at: Date.now() })
+    return reply
   })
 }

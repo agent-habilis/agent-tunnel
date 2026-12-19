@@ -10,7 +10,7 @@ export default {
     const { page } = await viewSample(ctx);
     const bar = await barSays(page, "connected");
     ctx.log(`bar: ${bar.detail}`);
-    assert(bar.detail.startsWith("WebRTC direct"), `the bar shows the WebRTC path (got ${bar.detail})`);
+    assert(bar.detail === "WebRTC", `the bar shows the WebRTC path (got ${bar.detail})`);
 
     ctx.log("a large file moves: the bar shows its rate");
     const big = frameFetch(page, "video/test-pattern.mp4");

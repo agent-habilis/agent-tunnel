@@ -1,80 +1,181 @@
-body {
-  background: #0f1115;
-  color: #e6e8ee;
-  font: 15px/1.5 system-ui, -apple-system, sans-serif;
+/* The home page at `/app/`, on the visage design system (web/visage/), laid
+   out as its public site page (ideas/spikes/opus/11-agent-gossip-site.html):
+   these are that page's own styles, with the content of agent-tunnel. */
+
+html { scroll-behavior: smooth; scroll-padding-top: 96px; }
+.site { --pad: 28px; }
+@media (max-width: 639px) { .site { --pad: 20px; } }
+
+/* The site bar: the links fold away when the capsule gets narrow. */
+.sitebar { container-type: inline-size; }
+
+/* 12px from the top, as on every other screen. visage adds the top safe area,
+   but in a Safari tab that is not 0 only when iPadOS folds its toolbar into
+   the small address pill, and the bar then drops by about 40pt: the page never
+   goes under the clock in a tab. On the home screen it does, so keep it there. */
+.sitebar { padding-top: var(--space-3); }
+@media (display-mode: standalone) {
+  .sitebar { padding-top: calc(var(--space-3) + env(safe-area-inset-top)); }
+}
+@container (max-width: 520px) {
+  .sitebar-links { display: none; }
 }
 
-main {
-  width: min(640px, 100% - 32px);
-  margin: 12vh auto 0;
+/* Icons: Lucide (web/icons/) in place of the SF Symbols of visage, which
+   agent-tunnel cannot ship. The same mask classes: they take the text colour. */
+.i-tram { --i: url("/icons/tram-front.svg"); }
+.i-network { --i: url("/icons/network.svg"); }
+.i-lock { --i: url("/icons/lock.svg"); }
+.i-globe { --i: url("/icons/globe.svg"); }
+.i-folders { --i: url("/icons/folder-tree.svg"); }
+.i-devices { --i: url("/icons/monitor-smartphone.svg"); }
+.i-reload { --i: url("/icons/refresh-cw.svg"); }
+.i-film { --i: url("/icons/film.svg"); }
+.i-earth { --i: url("/icons/earth.svg"); }
+.i-copy { --i: url("/icons/copy.svg"); }
+.i-arrow { --i: url("/icons/arrow-up-right.svg"); }
+.i-check { --i: url("/icons/check.svg"); }
+.i-alert { --i: url("/icons/circle-alert.svg"); }
+
+/* White on blue, as the brand badge (visage draws a symbol on a hue in black). */
+.feature .i-badge[data-hue] { color: var(--label); }
+
+/* Hero. */
+.hero { display: grid; align-content: space-between; gap: var(--space-6); container-type: inline-size; }
+.hero .poster { font-size: clamp(3.5rem, 13cqi, 7.5rem); line-height: 0.95; }
+.hero .lead { font-size: var(--size-title3); line-height: 1.35; color: var(--text-quiet); max-width: 34ch; }
+.hero-mark { width: 72px; height: 72px; font-size: 36px; background: var(--blue); color: var(--label); }
+
+/* The share controls. */
+.hint { max-width: 60ch; }
+/* The status line keeps its place, so Reaching a relay… shifts nothing. */
+.share-status { min-height: 1.5em; }
+.share-status { color: var(--yellow); }
+#reload-row[hidden], .btn[hidden] { display: none; }
+.link-row .field { min-width: min(100%, 24rem); }
+.field input { all: unset; flex: 1; min-width: 0; font: inherit; }
+/* The copy buttons, inverted: white, the symbol or word in the colour of the card. */
+.field > .icon-btn, .field > .btn { background: var(--label); color: var(--surface-card); }
+@media (hover: hover) {
+  .field > .icon-btn:hover, .field > .btn:hover { background: color-mix(in srgb, var(--label) 85%, var(--surface-card)); color: var(--surface-card); }
+}
+/* visage clips the text of a field (overflow: hidden, for the ellipsis) at
+   line-height 1, which cuts the descenders of g, j, p, y. Room below the line. */
+.field .mono { line-height: 1.4; }
+
+/* Install steps. */
+.steps { display: grid; gap: var(--space-4); }
+.steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; }
+.steps > li > .field { grid-column: 1 / -1; }
+/* The number is a circle that fits its 28px column: .num pads it to 33px,
+   which pushed it past the column, off centre, toward the text. */
+.steps > li::before { width: 28px; min-width: 0; padding: 0; justify-self: center; }
+
+/* Features. */
+.section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-7) var(--space-2) var(--space-2); }
+@media (max-width: 639px) {
+  .feature { min-height: 0; gap: var(--space-5); }
 }
 
-h1 {
-  margin: 0 0 8px;
-  font: 600 28px/1.2 var(--mono);
-}
+.site-footer { margin-top: var(--space-6); gap: var(--space-4); }
+/* The footer is no box: it sits on the page, under the content. */
+.site-footer { background: transparent; border-radius: 0; padding-inline: var(--space-2); }
+.site-footer .label { color: var(--text-faint); }
+.foot-links { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-.lead {
-  margin: 0 0 28px;
-  color: var(--bar-fg);
+/* The toast of a copy: visage's toast, at the bottom centre, over the page.
+   It rises from below the screen and sinks back, its opacity on the same
+   curve as its place, so it fades in as it rises and out as it sinks. The
+   movement and the fade are on the toast itself, not on the host: under an
+   ancestor with opacity below 1 the glass blurs only that group, not the page,
+   and would change as it moves. */
+.toast-host {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  max-width: min(560px, calc(100vw - 2 * var(--margin)));
+  transform: translateX(-50%);
+  pointer-events: none;
 }
-
-.hint {
-  color: #8b93a1;
-  font-size: 13px;
+.toast-host .toast {
+  --toast-motion: 0.5s cubic-bezier(0.32, 0.72, 0, 1);
+  max-width: 100%;
+  padding: 6px var(--space-4);
+  opacity: 0;
+  /* Hidden: its own height and its gap from the edge below its place, off the screen. */
+  transform: translateY(calc(100% + var(--space-3) + env(safe-area-inset-bottom)));
+  transition: opacity var(--toast-motion), transform var(--toast-motion);
 }
+.toast-host[data-shown='true'] .toast { opacity: 1; transform: none; }
+.toast[data-ok='false'] > .i { color: var(--orange); }
+@media (prefers-reduced-motion: reduce) { .toast-host .toast { transition: opacity 0.2s; transform: none; } }
 
-.actions,
-.link-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 
-button,
-#open {
-  padding: 8px 14px;
-  border: 1px solid var(--ok);
-  border-radius: 6px;
-  background: var(--ok);
-  color: #0f1115;
-  font: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-button.secondary,
-#open {
-  background: transparent;
-  color: #e6e8ee;
-  border-color: #3a3f4b;
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-#link {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid #3a3f4b;
-  border-radius: 6px;
-  background: var(--bar-bg);
-  color: #e6e8ee;
-  font: 13px var(--mono);
-}
-
-#status {
-  min-height: 1.5em;
-  color: var(--wait);
-}
-
-#reload-row {
-  display: flex;
+/* The sharer dashboard (/app/share/). visage's grid shows a hidden box: hide it. */
+/* The view: set in the head before the first paint, so nothing flashes. */
+:root[data-view='app'] #main,
+:root[data-view='landing'] #app,
+:root[data-view='app'] .sitebar-links { display: none; }
+#app-idle[hidden], #serving[hidden] { display: none; }
+/* A change of screen cross-fades, as an app's does. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.25s; }
+/* Figures that change every second keep their width: no jitter. */
+.dashboard .kv dd, #up-rate, #up-sent { font-variant-numeric: tabular-nums; }
+.dashboard { padding-top: var(--space-2); }
+.dashboard .sharing-state { color: var(--green); font-weight: var(--weight-strong); }
+.upload .bars { height: 120px; }
+.upload .bar { --hue: var(--blue); }
+.activity { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.activity-row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) 3rem auto;
+  gap: var(--space-3);
   align-items: center;
-  gap: 6px;
-  margin-top: 12px;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  animation: activity-in 0.35s ease-out;
+}
+.activity-row:nth-child(odd) { background: var(--fill3); }
+.activity-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); }
+.activity-status { color: var(--green); font-variant-numeric: tabular-nums; }
+.activity-error { color: var(--orange); }
+@keyframes activity-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .activity-row { animation: none; } }
+@media (max-width: 639px) { .activity-row { grid-template-columns: 3.5rem minmax(0, 1fr) 2.5rem; } .activity-row > :last-child { display: none; } }
+
+/* The confirm of Stop sharing: visage's dialog, in the glass of the site bar
+   and of the floating status (no edge line), over the dimmed page. It scales
+   and fades in, and fades out, as an iOS alert. */
+.stop-dialog {
+  margin: auto;
+  border: 0;
+  color: var(--text);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  justify-items: start;
+}
+.stop-dialog:not([open]) { display: none; }
+.stop-dialog .i-badge[data-hue] { color: var(--label); }
+.stop-dialog .dialog-actions { width: 100%; }
+/* The page behind blurs as under the site bar's glass (visage --glass-blur),
+   written out: a ::backdrop does not take variables from the page everywhere. */
+.stop-dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+.stop-dialog[open] { animation: dialog-in 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+.stop-dialog[open]::backdrop { animation: backdrop-in 0.3s ease-out; }
+.stop-dialog[data-closing] { animation: dialog-out 0.18s ease-in forwards; }
+.stop-dialog[data-closing]::backdrop { animation: backdrop-out 0.18s ease-in forwards; }
+@keyframes dialog-in { from { opacity: 0; transform: scale(1.08); } }
+@keyframes dialog-out { to { opacity: 0; transform: scale(0.96); } }
+@keyframes backdrop-in { from { opacity: 0; } }
+@keyframes backdrop-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .stop-dialog[open], .stop-dialog[open]::backdrop, .stop-dialog[data-closing], .stop-dialog[data-closing]::backdrop { animation: none; }
 }

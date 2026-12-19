@@ -21,6 +21,8 @@ export default {
     const stopped = await share();
     let started = Date.now();
     await stopped.provider.evaluate(`document.querySelector('#stop').click()`);
+    // Stop sharing asks first.
+    await stopped.provider.evaluate(`document.querySelector('#stop-confirm').click()`);
     await barSays(stopped.viewer, "disconnected", 5_000);
     ctx.log(`Stop sharing: seen in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 

@@ -38,7 +38,7 @@ test('every file that starts the app goes out compressed as the browser accepts'
   const home = await (await fetch(`${BASE}/app/`)).text()
   const wasm = home.match(/\/wasm\/[^"']+\.wasm/)?.[0]
   expect(wasm).toBeDefined()
-  const paths = ['/app/', '/home.js', '/home.css', '/shell.js', '/shell.css', '/sw.js', '/app/7g2fmCKyZdoZAM/', wasm!]
+  const paths = ['/app/', '/home.js', '/home.css', '/visage.css', '/bar.css', '/shell.js', '/shell.css', '/sw.js', '/app/7g2fmCKyZdoZAM/', wasm!]
   for (const pathname of paths) {
     const plain = await raw(pathname, 'identity')
     expect(plain.response.headers.get('content-encoding'), pathname).toBeNull()

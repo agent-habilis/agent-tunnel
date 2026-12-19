@@ -13,7 +13,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 
 import { negotiate, type Coding } from './src/encoding.ts'
-import { frameUrlFor, shellPath, shellRoute, siteRequest } from './src/route.ts'
+import { frameUrlFor, SHARE_PATH, shellPath, shellRoute, siteRequest } from './src/route.ts'
 
 const PORT = Number(process.env.PORT ?? 3000)
 const WEB = import.meta.dir
@@ -85,14 +85,47 @@ const text = (name: string) => Bun.file(path.join(WEB, name)).text()
 const sampleFiles = [...new Bun.Glob('**/*').scanSync({ cwd: SAMPLE, dot: true })].sort()
 const isSampleFile = new Set(sampleFiles)
 
+const SVG = { 'content-type': 'image/svg+xml', ...NO_CACHE }
+/** The icons of the home page (web/icons/, Lucide), at `/icons/<name>.svg`. */
+const icons: Record<string, Asset> = Object.fromEntries(
+  await Promise.all(
+    [...new Bun.Glob('*.svg').scanSync({ cwd: path.join(WEB, 'icons') })].map(
+      async (name) => [`/icons/${name}`, asset(await text(`icons/${name}`), SVG)] as const,
+    ),
+  ),
+)
+/**
+ * home.css with each `url("/icons/<name>.svg")` inlined as a data URL. An
+ * icon is a CSS mask, and a mask that has to be fetched again (the icons are
+ * no-cache) draws nothing until the answer comes: a restyle, as a dialog or a
+ * change of screen, made the icons blink. Inlined, they are in memory.
+ */
+async function homeCss(): Promise<string> {
+  const css = await text('home.css')
+  const names = [...new Set([...css.matchAll(/url\("\/icons\/([\w-]+\.svg)"\)/g)].map((match) => match[1]!))]
+  const inlined = new Map(
+    await Promise.all(
+      names.map(async (name) => {
+        const svg = (await text(`icons/${name}`)).replace(/<!--.*?-->/gs, '').replace(/\s+/g, ' ').trim()
+        return [name, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`] as const
+      }),
+    ),
+  )
+  return css.replace(/url\("\/icons\/([\w-]+\.svg)"\)/g, (_, name: string) => inlined.get(name)!)
+}
 const HTML = { 'content-type': 'text/html; charset=utf-8', ...NO_CACHE }
 const JS = { 'content-type': 'text/javascript; charset=utf-8', ...NO_CACHE }
 const CSS = { 'content-type': 'text/css; charset=utf-8', ...NO_CACHE }
 
 const APP: Record<string, Asset> = {
   '/app/': asset(await page('home.html'), HTML),
+  // The sharer dashboard: the same page as home, which shows it at this address.
+  [SHARE_PATH]: asset(await page('home.html'), HTML),
   '/home.js': asset(homeJs, JS),
-  '/home.css': asset(await text('home.css'), CSS),
+  '/home.css': asset(await homeCss(), CSS),
+  '/visage.css': asset(await text('visage/system.css'), CSS),
+  '/bar.css': asset(await text('bar.css'), CSS),
+  ...icons,
   '/shell.js': asset(shellJs, JS),
   '/shell.css': asset(await text('shell.css'), CSS),
   // The worker lives at `/sw.js` and controls `/app/`.
@@ -119,6 +152,8 @@ const server = Bun.serve({
       case '/':
       case '/app':
         return Response.redirect('/app/', 302)
+      case '/app/share':
+        return Response.redirect(SHARE_PATH, 302)
       case '/sample/manifest.json':
         return Response.json(sampleFiles, { headers: NO_CACHE })
     }
