@@ -7,6 +7,7 @@ import { Tunnel, type TunnelEvents } from '../../crates/agent-tunnel-wasm/dist/a
 
 import { mountBar, pathText, SAMPLE_MS, type BarModel } from './bar.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './messages.ts'
+import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './reconnect.ts'
 import { reloadPlan, swapStylesheets } from './reload.ts'
 import { newFrameId, shellLinkFor, shellRoute, sitePath, type ShellRoute } from './route.ts'
 import { loadWasm } from './wasm.ts'
@@ -37,21 +38,76 @@ if (route) {
   })
 }
 
+/** The open tunnel, or `null` while the shell connects again. */
+let tunnel: Tunnel | null = null
+/** The requests that came while there was no tunnel: they go out on the next one. */
+let waiting: ((tunnel: Tunnel) => void)[] = []
+
+function currentTunnel(): Promise<Tunnel> {
+  return tunnel ? Promise.resolve(tunnel) : new Promise((resolve) => waiting.push(resolve))
+}
+
+const wait = new Wait()
+// Back online, or back in view (a laptop that slept): try now, not at the end of the backoff.
+window.addEventListener('online', () => wait.wake())
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') wait.wake()
+})
+
 async function start({ hash, path }: ShellRoute): Promise<void> {
-  const [, tunnel] = await Promise.all([registerWorker(), loadWasm().then(() => Tunnel.connect(hash))])
+  await Promise.all([registerWorker(), loadWasm()])
 
   navigator.serviceWorker.addEventListener('message', (event) => {
     if (isFetchRequest(event.data) && event.data.hash === hash && event.ports[0]) {
-      void answer(tunnel, event.data, event.ports[0])
+      const port = event.ports[0]
+      const request = event.data
+      void currentTunnel().then((open) => answer(open, request, port))
     }
   })
+  setInterval(sample, SAMPLE_MS)
 
-  model.state = 'connected'
-  sample(tunnel)
-  setInterval(() => sample(tunnel), SAMPLE_MS)
-  frame.addEventListener('load', followFrame)
-  frame.src = sitePath(hash, frameId, path + location.search + location.hash)
-  void reloadOnChange(tunnel)
+  // Never give up: each lost connection is followed by a new one.
+  for (let first = true; ; first = false) {
+    const open = await connect(hash, first)
+    tunnel = open
+    for (const resolve of waiting) resolve(open)
+    waiting = []
+    model.state = 'connected'
+    sample()
+    if (first) {
+      frame.addEventListener('load', followFrame)
+      frame.src = sitePath(hash, frameId, path + location.search + location.hash)
+    } else {
+      // The page may have missed changes, or requests, while the tunnel was down.
+      frame.contentWindow?.location.reload()
+    }
+    void reloadOnChange(open)
+
+    while (!open.closed) await new Promise((resolve) => setTimeout(resolve, CLOSED_POLL_MS))
+    open.close()
+    tunnel = null
+    model.state = 'disconnected'
+    model.detail = 'reconnecting…'
+    bar.update(model)
+  }
+}
+
+/** A tunnel to `hash`, tried until 1 opens. `first`: the shell has not been connected yet. */
+async function connect(hash: string, first: boolean): Promise<Tunnel> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await withTimeout(Tunnel.connect(hash), CONNECT_TIMEOUT_MS, (late) => late.close())
+    } catch (error) {
+      console.warn('agent-tunnel: no connection, trying again', error)
+    }
+    const waitMs = retryDelayMs(attempt)
+    model.state = first ? 'connecting' : 'disconnected'
+    model.detail = retryText(waitMs)
+    bar.update(model)
+    await wait.sleep(waitMs)
+    model.detail = first ? pathText(null, null) : 'reconnecting…'
+    bar.update(model)
+  }
 }
 
 /**
@@ -121,13 +177,8 @@ async function registerWorker(): Promise<void> {
 /** Response body bytes from the wire, before decoding, since the last sample. */
 let bytesSinceSample = 0
 
-function sample(tunnel: Tunnel): void {
-  if (tunnel.closed) {
-    model.state = 'disconnected'
-    model.detail = pathText(null, null)
-  } else {
-    model.detail = pathText(tunnel.transport, tunnel.rttMs ?? null)
-  }
+function sample(): void {
+  if (tunnel && !tunnel.closed) model.detail = pathText(tunnel.transport, tunnel.rttMs ?? null)
   model.bytesPerSecond = (bytesSinceSample * 1000) / SAMPLE_MS
   bytesSinceSample = 0
   bar.update(model)
