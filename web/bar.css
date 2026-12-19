@@ -14,6 +14,8 @@
   --status-size: 56px;
   /* One motion for the whole open: the width, the height, the corners. */
   --status-motion: 0.4s cubic-bezier(0.32, 0.72, 0, 1);
+  /* The colours of a change of state. */
+  --status-tint: 0.45s ease;
   --status-inset: 12px;
   /* As the site bar of visage: 12px from the edge it floats on (--space-3), on
      the page margin at the side (--margin: 20px, 16px under 640px). */
@@ -92,9 +94,31 @@
   width: calc(var(--status-size) - 2 * var(--status-inset));
   height: calc(var(--status-size) - 2 * var(--status-inset));
   border-radius: 50%;
+  position: relative;
   background: var(--tone, var(--status-yellow));
   color: rgb(255 255 255);
-  transition: background-color 0.3s;
+  transition:
+    background-color var(--status-tint),
+    color var(--status-tint);
+}
+
+/* While it connects, a ring of the state colour breathes out of the badge into
+   the glass. It fades in and out with the state, so it never starts or stops
+   at once. */
+.status-badge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 var(--tone, var(--status-yellow));
+  opacity: 0;
+  transition: opacity var(--status-tint);
+  animation: status-breathe 1.6s ease-out infinite;
+  pointer-events: none;
+}
+
+#bar[data-tone='wait'] .status-badge::after {
+  opacity: 1;
 }
 
 /* White on the yellow is too faint: the symbol goes dark there. */
@@ -112,13 +136,30 @@
   outline-offset: 2px;
 }
 
-/* A connecting tunnel breathes: it is not stuck. */
-#bar[data-tone='wait'] .status-badge {
-  animation: status-breathe 1.4s ease-in-out infinite;
+@keyframes status-breathe {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone, var(--status-yellow)) 70%, transparent); }
+  to { box-shadow: 0 0 0 10px transparent; }
 }
 
-@keyframes status-breathe {
-  50% { opacity: 0.6; }
+/* A change of state: the badge pops, as an iOS status does. */
+.status-toggle.status-pop {
+  animation: status-pop 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes status-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+
+/* A change of state: the state row of the panel fades in with its new word. */
+.state.status-fade {
+  animation: status-fade 0.35s ease-out;
+}
+
+@keyframes status-fade {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -126,7 +167,9 @@
   .status-badge,
   .status-panel,
   .status-body { transition: none !important; }
-  #bar[data-tone='wait'] .status-badge { animation: none; }
+  .status-badge::after,
+  .status-toggle.status-pop,
+  .state.status-fade { animation: none; }
 }
 
 .status-panel {
@@ -174,6 +217,7 @@
   height: 10px;
   border-radius: 50%;
   background: var(--tone, var(--status-yellow));
+  transition: background-color var(--status-tint);
 }
 
 .status-panel dl {

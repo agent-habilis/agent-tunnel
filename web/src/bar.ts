@@ -82,11 +82,27 @@ export function mountBar(root: HTMLElement): BarView {
     if (event.key === 'Escape') setOpen(false)
   })
 
+  const stateRow = pick('.state')
+  // Each change of state plays once: the badge pops, the state row fades in. A
+  // class removed and added again on the next frame restarts its animation.
+  const replay = (element: HTMLElement, name: string) => {
+    element.classList.remove(name)
+    void element.offsetWidth
+    element.classList.add(name)
+  }
+  let shownTone: Tone | undefined
+  let shownLabel: string | undefined
+
   return {
     update(model) {
       const label = labelOf(model)
+      const tone = toneOf(model)
+      if (shownTone !== undefined && tone !== shownTone) replay(toggle, 'status-pop')
+      if (shownLabel !== undefined && label !== shownLabel) replay(stateRow, 'status-fade')
+      shownTone = tone
+      shownLabel = label
       root.dataset.state = model.state
-      root.dataset.tone = toneOf(model)
+      root.dataset.tone = tone
       toggle.setAttribute('aria-label', `Connection: ${label}. Show the details`)
       stateText.textContent = label
       detailName.textContent = model.detailName ?? 'Path'
