@@ -9,6 +9,13 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 *, *::before, *::after { touch-action: manipulation; }
 /* A live folder needs showDirectoryPicker; home.html flags a browser without it. */
 :root[data-live='no'] .needs-live { display: none !important; }
+
+/* Floating layers (the site bar, the toast, the dialog, a tooltip) have no
+   drop shadow: the glass and its edge set them off the page. */
+/* An empty shadow, not `none`: visage lists it after the edge, and `none` in
+   a list voids the whole box-shadow, the edge too. */
+:root { --glass-shadow: 0 0 transparent; }
+.tooltip { box-shadow: inset 0 0 0 0.5px var(--label4); }
 /* No text selection, as in an app: a long press or a drag selects nothing.
    A component that needs it turns it on, as the fields do here. */
 html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -239,7 +246,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
   background: var(--glass-fill);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
+  box-shadow: var(--glass-edge);
   justify-items: start;
 }
 .stop-dialog:not([open]) { display: none; }
