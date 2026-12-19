@@ -130,7 +130,7 @@ export async function checkListing(page: Page, log: Log) {
 }
 
 /**
- * The status: a 44 px glass circle in the bottom-left corner, over the shared site, which takes
+ * The status: a 56 px glass circle in the bottom-left corner, over the shared site, which takes
  * the whole viewport. A click opens it into a panel with the state, the path or viewers, and the
  * rate; Escape folds it back. At each width, with its longest texts, the open panel stays on
  * screen, shows every part, and does not overflow.
@@ -154,7 +154,7 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
     })()`;
     type Box = { open: boolean; left: number; bottom: number; right: number; width: number; height: number; overflow: boolean; site: boolean; parts: number };
     const folded = await page.evaluate<Box>(box(false));
-    assert(folded.open && folded.width === 44 && folded.height === 44, `the ${label} status is a 44 px circle at ${width} px (got ${folded.width}x${folded.height})`);
+    assert(folded.open && folded.width === 56 && folded.height === 56, `the ${label} status is a 56 px circle at ${width} px (got ${folded.width}x${folded.height})`);
     assert(folded.left > 0 && folded.left < 40 && folded.bottom > 0 && folded.bottom < 40, `the ${label} status sits in the bottom-left corner at ${width} px`);
     assert(folded.site, `the ${label} site takes the whole viewport at ${width} px`);
 

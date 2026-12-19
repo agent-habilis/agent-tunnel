@@ -9,7 +9,10 @@
   --status-glass: color-mix(in srgb, rgb(28 28 30) 64%, transparent);
   --status-blur: blur(24px) saturate(180%);
   --status-shadow: 0 8px 32px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.3);
-  --status-size: 44px;
+  /* The site bar is 56px high, its 32px brand badge 12px from its top and
+     bottom: the same badge and the same glass around it, on every side. */
+  --status-size: 56px;
+  --status-inset: 12px;
   /* As the site bar of visage: 12px from the edge it floats on (--space-3), on
      the page margin at the side (--margin: 20px, 16px under 640px). */
   --status-edge-gap: 12px;
@@ -54,7 +57,7 @@
 
 #bar[data-open='true'] {
   width: 280px;
-  border-radius: 22px;
+  border-radius: 28px;
 }
 
 .status-toggle {
@@ -68,9 +71,8 @@
   flex: none;
   width: var(--status-size);
   height: var(--status-size);
-  /* The glass shows around the badge, as around the brand badge of the site
-     bar: 6px each side, a 32px badge in the 44px circle. */
-  padding: 6px;
+  /* The glass shows around the badge as around the brand badge of the site bar. */
+  padding: var(--status-inset);
   border: 0;
   border-radius: 50%;
   /* The badge of the project: the symbol in white on a fill, here the colour of the state. */
