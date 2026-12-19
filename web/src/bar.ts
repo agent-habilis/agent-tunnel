@@ -2,7 +2,7 @@
  * The connection status, for a viewer and for a provider: a tunnel symbol in
  * a circle that floats in the bottom-left corner, over the shared site, as the
  * badge of the project: its symbol in white on a fill. The fill says the state: green connected, yellow (re)connecting, red
- * disconnected. A click opens it into a glass panel with the details:
+ * disconnected. It breathes while it connects, and while bytes move. A click opens it into a glass panel with the details:
  * `● connected`, `WebRTC direct · 24 ms`, `340 KB/s`.
  */
 import { formatRate, formatRtt, transportLabel } from './format.ts'
@@ -46,9 +46,15 @@ export function labelOf(model: Pick<BarModel, 'state' | 'trying' | 'label'>): st
 const TUNNEL_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <rect width="16" height="16" x="4" y="3" rx="2" /><path d="M4 11h16" /><path d="M12 3v8" /><path d="m8 19-2 3" /><path d="m18 22-2-3" /><path d="M8 15h.01" /><path d="M16 15h.01" /></svg>`
 
+/** Lucide's arrow-up-right (ISC): the link leaves the page. */
+const ARROW_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10" /><path d="M7 17 17 7" /></svg>`
+
 export function mountBar(root: HTMLElement): BarView {
   root.innerHTML = `
-    <button class="status-toggle" type="button" aria-expanded="false" aria-controls="status-panel"><span class="status-badge">${TUNNEL_ICON}</span></button>
+    <div class="status-foot">
+      <button class="status-toggle" type="button" aria-expanded="false" aria-controls="status-panel"><span class="status-badge">${TUNNEL_ICON}</span></button>
+      <a class="status-name" href="/app/" target="_blank" rel="noopener">agent-tunnel${ARROW_ICON}</a>
+    </div>
     <div class="status-panel" id="status-panel">
       <div class="status-clip"><div class="status-body">
         <p class="state"><span class="dot"></span><span class="state-text"></span></p>
@@ -66,11 +72,14 @@ export function mountBar(root: HTMLElement): BarView {
   const rate = pick('.rate')
 
   const panel = pick('.status-panel')
+  // The name of the project, next to the badge when open: a link to the web app's home.
+  const name = pick('.status-name')
   const setOpen = (open: boolean) => {
     root.dataset.open = String(open)
     toggle.setAttribute('aria-expanded', String(open))
     // Folded, the panel is still laid out (its height animates from 0), so keep it from focus and screen readers.
     panel.inert = !open
+    name.inert = !open
   }
   setOpen(false)
   toggle.addEventListener('click', () => setOpen(root.dataset.open !== 'true'))
@@ -103,6 +112,8 @@ export function mountBar(root: HTMLElement): BarView {
       shownLabel = label
       root.dataset.state = model.state
       root.dataset.tone = tone
+      // Bytes moving on a live tunnel: the badge breathes, in green.
+      root.dataset.active = String(tone === 'ok' && model.bytesPerSecond > 0)
       toggle.setAttribute('aria-label', `Connection: ${label}. Show the details`)
       stateText.textContent = label
       detailName.textContent = model.detailName ?? 'Path'

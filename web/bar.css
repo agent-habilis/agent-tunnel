@@ -66,6 +66,45 @@
   border-radius: 28px;
 }
 
+.status-foot {
+  /* The open width from the start: the name keeps its place while the box grows. */
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: 280px;
+}
+
+.status-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  /* On the right, as the values above: the panel's padding from the edge. */
+  margin-left: auto;
+  padding-right: 18px;
+  color: rgb(255 255 255);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+
+.status-name svg {
+  width: 16px;
+  height: 16px;
+  color: rgb(235 235 245 / 0.6);
+}
+
+.status-name:hover svg {
+  color: rgb(255 255 255);
+}
+
+#bar[data-open='true'] .status-name {
+  opacity: 1;
+  transition: opacity 0.25s ease-in 0.1s;
+}
+
 .status-toggle {
   /* Safari draws its own button (a bevel and a ring) unless told not to. */
   -webkit-appearance: none;
@@ -97,13 +136,11 @@
   position: relative;
   background: var(--tone, var(--status-yellow));
   color: rgb(255 255 255);
-  transition:
-    background-color var(--status-tint),
-    color var(--status-tint);
+  transition: background-color var(--status-tint);
 }
 
-/* While it connects, a ring of the state colour breathes out of the badge into
-   the glass. It fades in and out with the state, so it never starts or stops
+/* While it connects, and while bytes move, a ring of the state colour breathes
+   out of the badge into the glass. It fades in and out with the state, so it never starts or stops
    at once. */
 .status-badge::after {
   content: '';
@@ -117,13 +154,9 @@
   pointer-events: none;
 }
 
-#bar[data-tone='wait'] .status-badge::after {
+#bar[data-tone='wait'] .status-badge::after,
+#bar[data-active='true'] .status-badge::after {
   opacity: 1;
-}
-
-/* White on the yellow is too faint: the symbol goes dark there. */
-#bar[data-tone='wait'] .status-badge {
-  color: rgb(0 0 0);
 }
 
 .status-toggle svg {
@@ -165,6 +198,7 @@
 @media (prefers-reduced-motion: reduce) {
   #bar,
   .status-badge,
+  .status-name,
   .status-panel,
   .status-body { transition: none !important; }
   .status-badge::after,
@@ -203,7 +237,9 @@
 }
 
 .status-panel .state {
+  /* On the right, as the values of the rows below. */
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
   margin: 0 0 10px;
