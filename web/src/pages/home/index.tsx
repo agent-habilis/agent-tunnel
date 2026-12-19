@@ -38,7 +38,6 @@ const SIBLINGS = [
   ['agent-inject', 'https://github.com/agent-habilis/agent-inject'],
   ['agent-share', 'https://github.com/agent-habilis/agent-share'],
   ['habilis-network', 'https://github.com/agent-habilis/habilis-network'],
-  ['agent-habilis.com', 'https://agent-habilis.com'],
 ] as const
 
 const hidden = { 'aria-hidden': 'true' }
@@ -119,13 +118,13 @@ export const HomePage = component(function* () {
       ))}
 
       <footer class="card span-12 row row--wrap row--between site-footer">
-        <div class="row">
+        <a class="row habilis-link" href="https://agent-habilis.com" target="_blank" rel="noopener noreferrer">
           <HabilisLogo />
           <span class="stack stack--tight">
             <span class="strong">agent-habilis</span>
             <span class="label quiet">primitives for agents</span>
           </span>
-        </div>
+        </a>
         <nav class="foot-links" attrs={{ 'aria-label': 'agent-habilis' }}>
           {SIBLINGS.map(([name, href]) => (
             <a class="btn btn--sm" href={href} target="_blank" rel="noopener noreferrer">
