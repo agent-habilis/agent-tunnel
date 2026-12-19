@@ -21,6 +21,8 @@ pub mod listing;
 pub mod mime;
 pub mod origin;
 pub mod path;
+#[cfg(kani)]
+mod proofs;
 pub mod provider;
 pub mod signal_acceptor;
 pub mod site;

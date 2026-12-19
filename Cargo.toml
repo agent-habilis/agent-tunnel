@@ -27,6 +27,8 @@ serde_json = "1"
 thiserror = "2"
 
 [workspace.lints.rust]
+# `cfg(kani)` gates the Kani proof modules: Kani sets it, cargo does not know it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 rust_2018_idioms = { level = "warn", priority = -1 }
 unsafe_code = "deny"
 unreachable_pub = "warn"

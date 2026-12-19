@@ -33,6 +33,8 @@
 mod change;
 mod head;
 mod headers;
+#[cfg(kani)]
+mod proofs;
 mod proto_error;
 mod relays;
 mod request_head;
