@@ -21,8 +21,11 @@ export type ProcOptions = {
    * How to signal the child, in place of a local signal. A remote child (lib/remote.ts) sits
    * behind a local ssh, which a local signal would only cut off.
    */
-  signal?: (signal: "INT" | "KILL") => void;
+  signal?: (signal: Signal) => void;
 };
+
+/** The signals a scenario sends: stop, kill, and pause (STOP) and resume (CONT). */
+export type Signal = "INT" | "KILL" | "STOP" | "CONT";
 
 export class Proc {
   private readonly proc: Subprocess<"ignore", "pipe", "pipe">;
@@ -89,7 +92,16 @@ export class Proc {
     return this.text.length;
   }
 
-  private send(signal: "INT" | "KILL") {
+  /**
+   * Freeze the child (SIGSTOP), or let it go on (SIGCONT): a provider that hangs, as on a laptop
+   * that sleeps. Its connections stay open, and its peers hear nothing.
+   */
+  pause(paused: boolean) {
+    this.opts.record(`${paused ? "pause" : "resume"} ${this.name}`);
+    this.send(paused ? "STOP" : "CONT");
+  }
+
+  private send(signal: Signal) {
     if (this.opts.signal) this.opts.signal(signal);
     else this.proc.kill(`SIG${signal}`);
   }
