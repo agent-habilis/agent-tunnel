@@ -11,9 +11,9 @@ import { shellPath } from './utils/route.ts'
 import type { FileSource } from './utils/sources.ts'
 import { loadWasm } from './utils/wasm.ts'
 
-/** The bars of the upload graph: 1 per 2 s, the last minute. */
-export const BARS = 30
-export const SECONDS_PER_BAR = 2
+/** The bars of the upload graph: 1 per 4 s, the last minute. */
+export const BARS = 15
+export const SECONDS_PER_BAR = 4
 /** The requests the activity list keeps, newest first. */
 export const SERVED_SHOWN = 10
 
