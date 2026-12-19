@@ -9,6 +9,8 @@ type DirectoryPicker = (options: { mode: 'read' }) => Promise<DirectoryHandle>
 
 /** The live picker exists only in Chromium. */
 export function canPickLive(): boolean {
+  // On the server, which renders the pages: as in Chromium, the browser most have.
+  if (typeof window === 'undefined') return true
   return typeof (window as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function'
 }
 

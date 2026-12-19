@@ -27,27 +27,17 @@ function setStatus(patch: Partial<BarModel>): void {
   status.value = { ...status.peek(), ...patch }
 }
 
-export const route = shellRoute(location.pathname)
-
 /**
  * 1 frame id per tab, kept across a refresh: the history entries from before
  * the refresh name it, so Back after a refresh still finds this shell.
  * `sessionStorage` is per tab, so another tab gets its own id.
  */
-function tabFrameId(): string {
-  const key = `agent-tunnel-frame:${route?.hash}`
+function tabFrameId(hash: string): string {
+  const key = `agent-tunnel-frame:${hash}`
   const id = sessionStorage.getItem(key) ?? newFrameId()
   sessionStorage.setItem(key, id)
   return id
 }
-
-const frameId = tabFrameId()
-
-// Answered at once, even before the tunnel is up: the worker asks every
-// shell of a hash, and a slow answer holds up the requests of the other tabs.
-navigator.serviceWorker.addEventListener('message', (event) => {
-  if (isOwnerQuery(event.data)) event.ports[0]?.postMessage(event.data.frame === frameId)
-})
 
 /** The open tunnel, or `null` while the shell connects again. */
 let tunnel: Tunnel | null = null
@@ -59,25 +49,35 @@ function currentTunnel(): Promise<Tunnel> {
 }
 
 const wait = new Wait()
-// Back online, or back in view (a laptop that slept): try now, not at the end of the backoff.
-window.addEventListener('online', () => wait.wake())
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') wait.wake()
-})
-
 let started = false
 
-/** Connect, and show the site in `frame`. Once: the page calls it when its frame exists. */
+/**
+ * Connect, and show the site in `frame`. Once: the page calls it when it
+ * mounts. Nothing runs at import, as the server imports this module to render
+ * the page.
+ */
 export function startViewer(frame: HTMLIFrameElement): void {
+  const route = shellRoute(location.pathname)
   if (started || !route) return
   started = true
-  void run(frame, route.hash, route.path).catch((error: unknown) => {
+  const frameId = tabFrameId(route.hash)
+  // Answered at once, even before the tunnel is up: the worker asks every
+  // shell of a hash, and a slow answer holds up the requests of the other tabs.
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (isOwnerQuery(event.data)) event.ports[0]?.postMessage(event.data.frame === frameId)
+  })
+  // Back online, or back in view (a laptop that slept): try now, not at the end of the backoff.
+  window.addEventListener('online', () => wait.wake())
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') wait.wake()
+  })
+  void run(frame, route.hash, route.path, frameId).catch((error: unknown) => {
     console.error(error)
     setStatus({ state: 'disconnected' })
   })
 }
 
-async function run(frame: HTMLIFrameElement, hash: string, path: string): Promise<void> {
+async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId: string): Promise<void> {
   await Promise.all([registerWorker(), loadWasm()])
 
   navigator.serviceWorker.addEventListener('message', (event) => {

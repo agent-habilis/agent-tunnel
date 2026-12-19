@@ -42,9 +42,16 @@ export const uptimeMs = signal(0)
 export const samples = signal<readonly number[]>(Array(BARS).fill(0))
 export const served = signal<readonly Served[]>([])
 
-// Loaded at once, and awaited only after a pick: an await before a picker
-// spends the user activation.
-const wasmReady = loadWasm()
+let wasmReady: Promise<unknown> | null = null
+
+/**
+ * Start to load the wasm. The page calls it at once, and a share awaits it
+ * only after its pick: an await before a picker spends the user activation.
+ * Not at import, as the server imports this module to render the pages.
+ */
+export function prepare(): void {
+  wasmReady ??= loadWasm()
+}
 
 /** What `share` needs from the place that starts it: the reload switch, and a line to report to. */
 export type ShareOptions = { reload: boolean; report: (message: string) => void }
@@ -73,6 +80,7 @@ export async function share(
   phase.value = 'starting'
   options.report('Reaching a relay…')
   try {
+    prepare()
     await wasmReady
     const provider = await startProvider(source, (request) => {
       served.value = [request, ...served.peek()].slice(0, SERVED_SHOWN)

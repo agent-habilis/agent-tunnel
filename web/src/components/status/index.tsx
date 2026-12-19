@@ -35,15 +35,16 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
   let changes = 0
   let shownTone: string | undefined
   let shownLabel: string | undefined
-  // A click anywhere else, or Escape, folds it back.
-  document.addEventListener(
+  // A click anywhere else, or Escape, folds it back. Not on the server, which renders it.
+  if (typeof document !== 'undefined') document.addEventListener(
     'click',
     (event) => {
       if (root && !root.contains(event.target as Node)) open.value = false
     },
     { signal: ctx.aborted },
   )
-  document.addEventListener('keydown', (event) => event.key === 'Escape' && (open.value = false), { signal: ctx.aborted })
+  if (typeof document !== 'undefined')
+    document.addEventListener('keydown', (event) => event.key === 'Escape' && (open.value = false), { signal: ctx.aborted })
 
   yield () => {
     const model = props.model.value

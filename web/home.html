@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- A public page is read, not operated: it takes the larger of the two HIG scales on every device, as the visage site page does. -->
-<html lang="en" data-scale="ios">
+<html lang="en" data-scale="ios" data-view="{{VIEW}}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -24,201 +24,14 @@
     <link rel="stylesheet" href="/visage.css" />
     <link rel="stylesheet" href="/bar.css" />
     <link rel="stylesheet" href="/home.css" />
-    <!-- The view, before the first paint: the dashboard at /app/share/, else the landing page. -->
-    <script>
-      document.documentElement.dataset.view = location.pathname === '/app/share/' ? 'app' : 'landing'
-    </script>
   </head>
   <body>
+    <!-- The server renders the components into these, at start (ssr.ts, server.ts). -->
     <div id="status-root"></div>
     <a class="skip-link btn btn--primary" href="#main">Skip to content</a>
-
-    <div class="site">
-      <header class="sitebar">
-        <nav class="sitebar-box" aria-label="Main">
-          <a class="sitebar-name" href="#overview"
-            ><span class="i-badge brand-badge" aria-hidden="true"><span class="i i-tram"></span></span>agent-tunnel</a
-          >
-          <span class="sitebar-links row row--tight">
-            <a class="pill" href="#overview">Overview</a>
-            <a class="pill" href="#install">Install</a>
-            <a class="pill" href="#features">Features</a>
-          </span>
-          <a class="btn" href="https://github.com/agent-habilis/agent-tunnel">GitHub</a>
-        </nav>
-      </header>
-
-      <main class="bento" id="main">
-        <section class="card span-12 hero" id="overview" aria-labelledby="h-hero">
-          <div class="row row--between row--top">
-            <span class="badge" data-hue="green"><span class="dot" data-hue="green"></span>Peer to peer</span>
-            <span class="i-badge i-badge--lg hero-mark" aria-hidden="true"><span class="i i-tram"></span></span>
-          </div>
-          <div class="stack stack--loose">
-            <h1 class="poster" id="h-hero">agent-<br />tunnel</h1>
-            <p class="lead">
-              Share a folder as a website, from this tab. Viewers load it peer to peer, straight from your browser. No
-              server stores a byte.
-            </p>
-
-            <!-- The picker (components/picker) renders here; this copy shows until it does, the same. -->
-            <div id="pick-root">
-            <div id="pick" class="stack picker">
-              <div class="row row--wrap">
-                <button id="share-live" type="button" class="btn btn--primary btn--lg" data-share="live">Share a live folder</button>
-                <button id="share-snapshot" type="button" class="btn btn--primary btn--lg" data-share="snapshot">Share a folder</button>
-                <button id="share-sample" type="button" class="btn btn--lg" data-share="sample">Try the sample site</button>
-              </div>
-              <div id="reload-row" class="row reload-row">
-                <button id="reload" class="toggle reload" type="button" role="switch" aria-checked="true" aria-labelledby="reload-label"></button>
-                <span id="reload-label" class="quiet">Reload the viewers' pages when a file of a live folder changes</span>
-              </div>
-              <p class="quiet hint">
-                A live folder reads each file when a viewer asks for it, so your edits show on their next request. A
-                folder is a snapshot of the files when you pick them.
-              </p>
-              <p id="status" class="share-status" role="status"></p>
-            </div>
-            </div>
-
-          </div>
-        </section>
-
-        <section class="card card--spread span-12" id="install" aria-labelledby="h-install">
-          <div>
-            <p class="kicker">From a terminal</p>
-            <h2 class="h2" id="h-install">Install</h2>
-          </div>
-          <p>To share from a terminal, a folder or a local HTTP server:</p>
-          <ol class="steps numbered">
-            <li>
-              <span>Install the binary</span>
-              <span class="field field--block"
-                ><span class="mono">cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel</span
-                ><button class="icon-btn" type="button" data-copy="cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel" aria-label="Copy the command"><span class="i i-copy"></span></button></span
-              >
-            </li>
-            <li>
-              <span>Share a folder of static files</span>
-              <span class="field field--block"
-                ><span class="mono">agent-tunnel folder ./site</span
-                ><button class="icon-btn" type="button" data-copy="agent-tunnel folder ./site" aria-label="Copy the command"><span class="i i-copy"></span></button></span
-              >
-            </li>
-            <li>
-              <span>Or share a local HTTP server</span>
-              <span class="field field--block"
-                ><span class="mono">agent-tunnel port 3000</span
-                ><button class="icon-btn" type="button" data-copy="agent-tunnel port 3000" aria-label="Copy the command"><span class="i i-copy"></span></button></span
-              >
-            </li>
-          </ol>
-          <p class="quiet">Each command prints the link, and runs until ctrl-c.</p>
-        </section>
-
-        <div class="span-12 section-head" id="features">
-          <h2 class="h1">Features</h2>
-        </div>
-
-        <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="blue" aria-hidden="true"><span class="i i-network"></span></span>
-          <div class="stack stack--sm">
-            <h3 class="h3">Peer to peer</h3>
-            <p>The bytes go from the provider to the viewer. The web server sends only the app.</p>
-          </div>
-        </section>
-        <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="blue" aria-hidden="true"><span class="i i-lock"></span></span>
-          <div class="stack stack--sm">
-            <h3 class="h3">Encrypted</h3>
-            <p>Every tunnel runs over QUIC with TLS 1.3, inside a WebRTC data channel.</p>
-          </div>
-        </section>
-        <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="blue" aria-hidden="true"><span class="i i-globe"></span></span>
-          <div class="stack stack--sm">
-            <h3 class="h3">No install to view</h3>
-            <p>A viewer needs only a browser. The address bar follows the pages of the shared site.</p>
-          </div>
-        </section>
-        <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="blue" aria-hidden="true"><span class="i i-folders"></span></span>
-          <div class="stack stack--sm">
-            <h3 class="h3">Folder or port</h3>
-            <p>Share a folder of static files, or put a local HTTP server behind a link.</p>
-          </div>
-        </section>
-        <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="blue" aria-hidden="true"><span class="i i-devices"></span></span>
-          <div class="stack stack--sm">
-            <h3 class="h3">Terminal or tab</h3>
-            <p>The provider is the <code>agent-tunnel</code> binary, or this browser tab.</p>
-          </div>
-        </section>
-        <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="blue" aria-hidden="true"><span class="i i-reload"></span></span>
-          <div class="stack stack--sm">
-            <h3 class="h3">Live reload</h3>
-            <p>An edit on disk reloads the open pages, from the binary or a live folder in this tab. A CSS edit swaps the styles in place.</p>
-          </div>
-        </section>
-        <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="blue" aria-hidden="true"><span class="i i-film"></span></span>
-          <div class="stack stack--sm">
-            <h3 class="h3">Media</h3>
-            <p>Byte ranges get a 206, so audio and video seek. A folder with no index gets a file listing.</p>
-          </div>
-        </section>
-        <section class="card feature span-3 md-3">
-          <span class="i-badge" data-hue="blue" aria-hidden="true"><span class="i i-earth"></span></span>
-          <div class="stack stack--sm">
-            <h3 class="h3">Multi-machine</h3>
-            <p>Same host, the local network, or across the public internet, with a relay as the fallback.</p>
-          </div>
-        </section>
-
-        <footer class="card span-12 row row--wrap row--between site-footer">
-          <div class="row">
-            <span class="i-badge brand-badge" aria-hidden="true"><span class="i i-tram"></span></span>
-            <span class="stack stack--tight"><span class="strong">agent-tunnel</span><span class="label quiet">Part of agent-habilis</span></span>
-          </div>
-          <nav class="foot-links" aria-label="agent-habilis">
-            <a class="btn btn--sm" href="https://agent-gossip.com" target="_blank" rel="noopener noreferrer">agent-gossip</a>
-            <a class="btn btn--sm" href="https://github.com/agent-habilis/agent-graph" target="_blank" rel="noopener noreferrer">agent-graph</a>
-            <a class="btn btn--sm" href="https://github.com/agent-habilis/agent-inject" target="_blank" rel="noopener noreferrer">agent-inject</a>
-            <a class="btn btn--sm" href="https://github.com/agent-habilis/agent-share" target="_blank" rel="noopener noreferrer">agent-share</a>
-            <a class="btn btn--sm" href="https://github.com/agent-habilis/habilis-network" target="_blank" rel="noopener noreferrer">habilis-network</a>
-            <a class="btn btn--sm" href="https://agent-habilis.com" target="_blank" rel="noopener noreferrer">agent-habilis.com</a>
-          </nav>
-        </footer>
-      </main>
-
-      <!-- The sharer dashboard, at /app/share/: the app (pages/share). Its idle card shows until it renders, the same. -->
-      <main class="bento dashboard" id="app">
-        <section class="card span-12" id="app-idle" aria-labelledby="h-idle">
-          <div class="stack stack--loose">
-            <div><p class="kicker">Not sharing</p><h1 class="h1" id="h-idle">Share a folder</h1></div>
-            <div class="stack picker">
-              <div class="row row--wrap">
-                <button type="button" class="btn btn--primary btn--lg" data-share="live">Share a live folder</button>
-                <button type="button" class="btn btn--primary btn--lg" data-share="snapshot">Share a folder</button>
-                <button type="button" class="btn btn--lg" data-share="sample">Try the sample site</button>
-              </div>
-              <div class="row reload-row">
-                <button class="toggle reload" type="button" role="switch" aria-checked="true" aria-labelledby="app-reload-label"></button>
-                <span id="app-reload-label" class="quiet">Reload the viewers' pages when a file of a live folder changes</span>
-              </div>
-              <p class="quiet hint">Keep this tab open while you share: it is the server.</p>
-              <p class="share-status" role="status"></p>
-            </div>
-          </div>
-        </section>
-
-      </main>
-    </div>
-    <!-- Stop sharing asks first (components/stop-dialog), and a copy says so (components/toast). -->
-    <div id="dialog-root"></div>
-    <div id="toast-root"><div class="toast-host" role="status" aria-live="polite" data-shown="false"></div></div>
+    <div class="site" id="site-root">{{APP}}</div>
+    <div id="dialog-root">{{DIALOG}}</div>
+    <div id="toast-root">{{TOAST}}</div>
     <script type="module" src="/home.js"></script>
   </body>
 </html>

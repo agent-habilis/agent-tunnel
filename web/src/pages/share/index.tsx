@@ -202,6 +202,10 @@ const Sharing = component<{ current: Session }>(function* (props) {
 export const SharePage = component(function* () {
   yield () => {
     const current = session.value
-    return current ? <Sharing current={current} /> : <Idle />
+    return (
+      <main class="bento dashboard" id="app">
+        {current ? <Sharing current={current} /> : <Idle />}
+      </main>
+    )
   }
 })
