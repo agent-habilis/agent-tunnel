@@ -3,27 +3,14 @@
  * project in the bottom-left corner, its fill the colour of the state (green
  * connected, yellow (re)connecting, red disconnected), breathing while it
  * connects and while bytes move. A click opens it into a glass panel with the
- * details: Status, Path (or Viewers), Ping, Rate. Styles in bar.css.
+ * details: Status, Path (or Viewers), Ping, Rate, Mode. Styles in bar.css.
  */
-import { component, signal, svg, type ReadonlySignal } from 'visage-dom'
+import { component, signal, type ReadonlySignal } from 'visage-dom'
 
 import { labelOf, toneOf, type BarModel } from '../../utils/bar.ts'
-import { formatRate } from '../../utils/format.ts'
-
-/** SVG is built with visage's `svg` tags: JSX covers HTML elements only. */
-const ICON = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }
-const path = (d: string) => svg.path({ attrs: { d } })
-
-/** The symbol of the project: Lucide's tram-front (ISC, web/icons/). */
-const tunnelIcon = () =>
-  svg.svg(
-    { attrs: ICON },
-    svg.rect({ attrs: { width: '16', height: '16', x: '4', y: '3', rx: '2' } }),
-    ...['M4 11h16', 'M12 3v8', 'm8 19-2 3', 'm18 22-2-3', 'M8 15h.01', 'M16 15h.01'].map(path),
-  )
-
-/** Lucide's arrow-up-right (ISC): the link leaves the page. */
-const arrowIcon = () => svg.svg({ attrs: ICON }, path('M7 7h10v10'), path('M7 17 17 7'))
+import { formatRate, modeText, modeWord } from '../../utils/format.ts'
+import { arrowIcon, tunnelIcon } from '../icons/index.ts'
+import { InfoTip } from '../info-tip/index.tsx'
 
 /** No model, no status: the home page shows it only while it shares. */
 export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(function* (props, ctx) {
@@ -114,6 +101,17 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
                   <dt>Rate</dt>
                   <dd class="rate">{formatRate(model.bytesPerSecond)}</dd>
                 </div>
+                {model.live !== undefined && (
+                  <div class="mode-row">
+                    <dt>Mode</dt>
+                    <dd class="mode info-cell">
+                      <InfoTip id="status-mode" label="About this mode">
+                        {modeText(model.live)}
+                      </InfoTip>
+                      <span>{modeWord(model.live)}</span>
+                    </dd>
+                  </div>
+                )}
               </dl>
             </div>
           </div>

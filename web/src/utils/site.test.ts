@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { contentType } from './mime.ts'
-import { answer, type Reply } from './site.ts'
+import { answer, MODE_HEADER, type Reply } from './site.ts'
 import { fileSource, liveSource, pickedEntries, snapshotSource, type DirectoryHandle } from './sources.ts'
 
 const file = (name: string, text: string) => new File([text], name)
@@ -120,6 +120,11 @@ test('a file share serves the file at the root and at its name, and nothing else
   expect(header(root, 'content-type')).toBe(contentType('report.pdf'))
   expect((await answer(source, 'GET', '/report.pdf')).status).toBe(200)
   expect((await answer(source, 'GET', '/style.css')).status).toBe(404)
+})
+
+test('a file reply says the mode of the share', async () => {
+  expect(header(await answer(site(), 'GET', '/'), MODE_HEADER)).toBe('snapshot')
+  expect(header(await answer(fileSource({ getFile: async () => file('a.txt', 'a') }), 'GET', '/'), MODE_HEADER)).toBe('live')
 })
 
 test('the MIME table matches the native one on a few names', () => {

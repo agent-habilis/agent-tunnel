@@ -25,6 +25,8 @@ export type BarModel = {
   /** A viewer's friendly name, `quiet-otter`, as the sharer's dashboard shows it. No name, no row. */
   name?: string
   bytesPerSecond: number
+  /** Whether the share reads each file at request time, or is a snapshot. Not known (a port share), no row. */
+  live?: boolean
 }
 
 export type BarView = { update(model: BarModel): void }

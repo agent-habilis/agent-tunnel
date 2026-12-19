@@ -7,7 +7,7 @@ import { component, keyed } from 'visage-dom'
 
 import { InfoTip } from '../../components/info-tip/index.tsx'
 import { HIDDEN_IP, viewers as connected } from '../../connections.ts'
-import { formatBytes, formatRate, formatRtt } from '../../utils/format.ts'
+import { formatBytes, formatRate, formatRtt, modeText, modeWord } from '../../utils/format.ts'
 import { Picker } from '../../components/picker/index.tsx'
 import { changeScreen } from '../../screen.ts'
 import { confirmStop } from '../../components/stop-dialog/index.tsx'
@@ -21,11 +21,6 @@ export function uptimeText(ms: number): string {
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes} min ${seconds % 60} s`
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
-}
-
-export function modeText(current: Pick<Session, 'live'>): string {
-  if (!current.live) return 'Snapshot: the files as they were when you picked them.'
-  return 'Live: each request reads the file as it is on disk now.'
 }
 
 const Idle = component(function* () {
@@ -115,9 +110,9 @@ const StatusCard = component<{ current: Session }>(function* (props) {
             <dt>Mode</dt>
             <dd id="st-mode" class="info-cell">
               <InfoTip id="mode" label="About this mode">
-                {modeText(current)}
+                {modeText(current.live)}
               </InfoTip>
-              <span>{current.live ? 'live' : 'snapshot'}</span>
+              <span>{modeWord(current.live)}</span>
             </dd>
           </dl>
         </div>

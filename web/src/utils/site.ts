@@ -7,6 +7,12 @@ import { renderListing } from './listing.ts'
 import { contentType } from './mime.ts'
 import type { FileSource } from './sources.ts'
 
+/**
+ * A file reply says how the share reads it: `live` (at request time) or
+ * `snapshot`. The viewer's status shows it. The native provider sends it too.
+ */
+export const MODE_HEADER = 'x-agent-tunnel-mode'
+
 export type Reply = {
   status: number
   headers: [string, string][]
@@ -48,6 +54,7 @@ export async function answer(
       ...(range ? [['content-range', `bytes ${start}-${end}/${file.size}`] as [string, string]] : []),
       ['accept-ranges', 'bytes'],
       ['cache-control', 'no-cache'],
+      [MODE_HEADER, source.live ? 'live' : 'snapshot'],
     ],
     body: method === 'HEAD' ? null : file.slice(start, end + 1).stream(),
   }

@@ -41,3 +41,13 @@ export function transportLabel(transport: string): string {
 export function formatRtt(ms: number): string {
   return `${Math.round(ms)} ms`
 }
+
+/** The mode of a share, in a word: `live` or `snapshot`. */
+export function modeWord(live: boolean): string {
+  return live ? 'live' : 'snapshot'
+}
+
+/** What the mode means, for its InfoTip. */
+export function modeText(live: boolean): string {
+  return live ? 'Live: each request reads the file as it is on disk now.' : 'Snapshot: the files as they were when you picked them.'
+}

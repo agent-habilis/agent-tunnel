@@ -77,7 +77,6 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 /* Icons: Lucide (web/icons/) in place of the SF Symbols of visage, which
    agent-tunnel cannot ship. The same mask classes: they take the text colour. */
 .i-tram { --i: url("/icons/tram-front.svg"); }
-.i-info { --i: url("/icons/info.svg"); }
 .i-network { --i: url("/icons/network.svg"); }
 .i-lock { --i: url("/icons/lock.svg"); }
 .i-globe { --i: url("/icons/globe.svg"); }
@@ -211,48 +210,6 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 /* The Status rows at the body's line height, no extra gap between them. */
 .dashboard .kv { row-gap: var(--space-1); }
 
-/* InfoTip (components/info-tip): an (i) button, and visage's tooltip over it
-   while it is hovered or focused. The tip ends at the button's right edge, so
-   a value at the right of a card keeps it in the card. */
-/* In a value cell (visage's .kv dd clips for its ellipsis): the tip shows
-   outside it. The cell stays a line of text, so the button sits on it by
-   `vertical-align: middle`: its middle on the middle of the x-height, where a
-   lowercase word looks centred, not on the middle of the line box. */
-.info-cell, .kv dd.info-cell { overflow: visible; }
-.info-tip { position: relative; display: inline-block; vertical-align: middle; }
-/* In a value cell the tip hangs from the cell's right edge, not the button's:
-   the button may sit left of the value, and the tip would leave the card. */
-.info-cell { position: relative; }
-.info-cell .info-tip { position: static; }
-.info-tip:not(:last-child) { margin-inline-end: var(--space-1); }
-.info-tip:not(:first-child) { margin-inline-start: var(--space-1); }
-.info-btn {
-  -webkit-appearance: none; appearance: none;
-  display: inline-grid; place-items: center;
-  width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
-  background: none; color: var(--blue); cursor: pointer;
-  font-size: 15px;
-}
-/* The hit area of a touch: 44pt, around the 20px of the symbol. */
-.info-btn { position: relative; }
-.info-btn::after { content: ''; position: absolute; inset: -12px; }
-.info-btn:hover, .info-btn:focus-visible { color: color-mix(in srgb, var(--blue) 70%, var(--label)); }
-.info-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.info-tip-text {
-  position: absolute; z-index: 30; right: 0; bottom: calc(100% + var(--space-2));
-  width: max-content; max-width: min(260px, 70vw);
-  text-align: left; white-space: normal; line-height: 1.35;
-  opacity: 0; visibility: hidden; translate: 0 4px; pointer-events: none;
-  transition: opacity 0.15s ease, translate 0.15s ease, visibility 0s linear 0.15s;
-}
-.info-tip[data-open='true'] .info-tip-text {
-  opacity: 1; visibility: visible; translate: 0 0;
-  transition: opacity 0.15s ease, translate 0.15s ease;
-}
-@media (hover: hover) {
-  .info-tip:hover .info-tip-text { opacity: 1; visibility: visible; translate: 0 0; transition: opacity 0.15s ease, translate 0.15s ease; }
-}
-@media (prefers-reduced-motion: reduce) { .info-tip-text { transition: none; translate: none; } }
 .dashboard .sharing-state { color: var(--green); font-weight: var(--weight-strong); }
 /* As tall as the Status card beside it. */
 .upload .bars { height: 75px; }

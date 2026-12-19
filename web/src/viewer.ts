@@ -14,6 +14,7 @@ import { viewerName } from './utils/viewer-name.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './utils/messages.ts'
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect.ts'
 import { reloadPlan, swapStylesheets } from './utils/reload.ts'
+import { MODE_HEADER } from './utils/site.ts'
 import { newFrameId, shellLinkFor, shellRoute, sitePath } from './utils/route.ts'
 import { loadWasm } from './utils/wasm.ts'
 
@@ -240,7 +241,11 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
         response.cancel()
       }
     }
-    reply({ type: 'head', status: response.status, headers: JSON.parse(response.headersJson) })
+    const head: [string, string][] = JSON.parse(response.headersJson)
+    reply({ type: 'head', status: response.status, headers: head })
+    // How the share reads its files, for the status: only a file reply says it.
+    const mode = head.find(([name]) => name.toLowerCase() === MODE_HEADER)?.[1]
+    if (mode === 'live' || mode === 'snapshot') setStatus({ live: mode === 'live' })
     let counted = 0
     for (;;) {
       const bytes = await response.read()

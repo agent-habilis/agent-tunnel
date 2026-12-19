@@ -1,23 +1,25 @@
 /**
- * An (i) button with a word more about what it sits next to, in visage's
- * tooltip: any text, next to any value or label. `id` names the tip (the
+ * An (i) button with a word more about what it sits next to, in a tooltip: any text, next to any value or label. `id` names the tip (the
  * button's `aria-describedby`), `label` is what the button says to a screen
  * reader, and the children are the tip. The text is always in the page, as the
  * button's description.
  *
  * A press opens it and a press again closes it, as does a press anywhere
  * else, Escape, or the focus leaving. A mouse also opens it on hover
- * (home.css, only where the device can hover: iOS keeps a tapped element
+ * (info-tip.css, only where the device can hover: iOS keeps a tapped element
  * hovered, and the tip would never close).
  */
 import { component, signal, type Child } from 'visage-dom'
+
+import { infoIcon } from '../icons/index.ts'
 
 export const InfoTip = component<{ id: string; label: string; children?: Child | Child[] }>(function* (props, ctx) {
   const open = signal(false)
   let root: HTMLElement | null = null
   // A press outside closes it. `pointerdown`, not `click`: iOS sends no click
   // for a tap on what is not a control.
-  document.addEventListener(
+  // Not on the server, which renders it.
+  if (typeof document !== 'undefined') document.addEventListener(
     'pointerdown',
     (event) => {
       if (open.peek() && root && !root.contains(event.target as Node)) open.value = false
@@ -36,9 +38,9 @@ export const InfoTip = component<{ id: string; label: string; children?: Child |
         }}
         onblur={() => (open.value = false)}
       >
-        <span class="i i-info"></span>
+        {infoIcon()}
       </button>
-      <span class="tooltip info-tip-text" id={props.id} role="tooltip">
+      <span class="info-tip-text" id={props.id} role="tooltip">
         {props.children}
       </span>
     </span>
