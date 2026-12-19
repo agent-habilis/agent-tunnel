@@ -1,23 +1,48 @@
 /**
- * The toast of a copy: visage's toast, at the bottom centre. It rises from
- * below the screen and sinks back, fading as it moves (home.css).
+ * The toast: visage's toast, at the bottom centre. 1 element, 1 motion: it
+ * rises from below the screen and sinks back, fading as it moves (home.css),
+ * whatever it says. A copy says Copied for 2.5 s; a share being started says
+ * so, with a spinner and Cancel, until the share is up or cancelled.
  */
 import { component, signal } from 'visage-dom'
 
-import { cancelStart, starting } from '../../state.ts'
+import { cancelStart } from '../../state.ts'
 
-type Shown = { ok: boolean; title: string }
+type Content = { kind: 'ok' | 'fail' | 'progress'; title: string }
 
-const current = signal<Shown | null>(null)
+const content = signal<Content | null>(null)
 const shown = signal(false)
 let hideTimer: ReturnType<typeof setTimeout> | undefined
 
-export function toast(ok: boolean, title: string): void {
-  current.value = { ok, title }
-  // The next frame, so the rise plays from the hidden place.
-  requestAnimationFrame(() => (shown.value = true))
+/**
+ * Show `next`. Out of sight, the content goes in hidden and rises on the next
+ * frame, so the rise is the transition's; in sight, it changes in place.
+ */
+function show(next: Content, hideAfterMs?: number): void {
   clearTimeout(hideTimer)
-  hideTimer = setTimeout(() => (shown.value = false), 2500)
+  content.value = next
+  if (!shown.peek()) requestAnimationFrame(() => (shown.value = true))
+  if (hideAfterMs !== undefined) hideTimer = setTimeout(hide, hideAfterMs)
+}
+
+/** Sink out. The content stays, so it sinks as it was. */
+function hide(): void {
+  clearTimeout(hideTimer)
+  shown.value = false
+}
+
+export function toast(ok: boolean, title: string): void {
+  show({ kind: ok ? 'ok' : 'fail', title }, 2500)
+}
+
+/** A share is being started: say so until `endProgress`. */
+export function startProgress(title: string): void {
+  show({ kind: 'progress', title })
+}
+
+/** The share is up, cancelled or failed: the progress toast sinks out. */
+export function endProgress(): void {
+  if (content.peek()?.kind === 'progress') hide()
 }
 
 /** Copy `text`, and say so: Copied, or that the copy failed. */
@@ -30,34 +55,26 @@ export async function copy(text: string): Promise<void> {
   }
 }
 
-/**
- * The host and its toast. The host is a live region: a screen reader reads the
- * toast out. While a share starts, the toast says so, with a spinner and
- * Cancel, and stays until the share is up or cancelled.
- */
+/** The host and its toast. The host is a live region: a screen reader reads the toast out. */
 export const ToastView = component(function* (_props, ctx) {
   ctx.aborted.addEventListener('abort', () => clearTimeout(hideTimer))
   yield () => {
-    const now = current.value
-    const what = starting.value
-    if (what !== null)
-      return (
-        <div class="toast-host" role="status" attrs={{ 'aria-live': 'polite' }} dataset={{ shown: 'true' }}>
-          <div class="toast toast--progress">
-            <span class="spinner" attrs={{ 'aria-hidden': 'true' }}></span>
-            <span>Starting the share…</span>
-            <button type="button" class="btn" id="cancel-start" onclick={cancelStart}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )
+    const now = content.value
     return (
       <div class="toast-host" role="status" attrs={{ 'aria-live': 'polite' }} dataset={{ shown: String(shown.value) }}>
         {now && (
-          <div class="toast" dataset={{ ok: String(now.ok) }}>
-            <span class={`i ${now.ok ? 'i-check' : 'i-alert'}`} attrs={{ 'aria-hidden': 'true' }}></span>
+          <div class={`toast${now.kind === 'progress' ? ' toast--progress' : ''}`} dataset={{ ok: String(now.kind !== 'fail') }}>
+            {now.kind === 'progress' ? (
+              <span class="spinner" attrs={{ 'aria-hidden': 'true' }}></span>
+            ) : (
+              <span class={`i ${now.kind === 'ok' ? 'i-check' : 'i-alert'}`} attrs={{ 'aria-hidden': 'true' }}></span>
+            )}
             <span>{now.title}</span>
+            {now.kind === 'progress' && (
+              <button type="button" class="btn" id="cancel-start" onclick={cancelStart}>
+                Cancel
+              </button>
+            )}
           </div>
         )}
       </div>

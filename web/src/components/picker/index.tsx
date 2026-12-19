@@ -6,6 +6,7 @@
 import { component, signal } from 'visage-dom'
 
 import { canPickLive, pickFolderFiles, pickLiveFolder } from '../../utils/pick.ts'
+import { endProgress, startProgress } from '../toast/index.tsx'
 import { liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
 import { changeScreen, onScreenLink, toDashboard } from '../../screen.ts'
 import { phase, session, share } from '../../state.ts'
@@ -44,7 +45,7 @@ export const Picker = component<{ landing?: boolean; hint: string }>(function* (
     void share(
       picked,
       WHAT[kind],
-      { reload: reload.peek(), report: (message) => (status.value = message) },
+      { reload: reload.peek(), report: (message) => (status.value = message), progress: { start: startProgress, end: endProgress } },
       (apply) =>
         changeScreen(() => {
           toDashboard()

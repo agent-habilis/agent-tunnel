@@ -41,11 +41,10 @@ export const uptimeMs = signal(0)
 /** Bytes per second of each bar, oldest first. */
 export const samples = signal<readonly number[]>(Array(BARS).fill(0))
 export const served = signal<readonly Served[]>([])
-/** What a share being started shares, `the sample site`: the toast shows it, with Cancel. */
-export const starting = signal<string | null>(null)
-
 /** The share being started, so a cancel makes its late provider stop. */
 let attempt = 0
+/** How the share being started says that it is over: its toast sinks out. */
+let endProgress: () => void = () => {}
 
 /**
  * Cancel the share being started: back to idle at once. The provider cannot
@@ -53,10 +52,8 @@ let attempt = 0
  */
 export function cancelStart(): void {
   attempt++
-  batch(() => {
-    starting.value = null
-    phase.value = 'idle'
-  })
+  endProgress()
+  phase.value = 'idle'
 }
 
 let wasmReady: Promise<unknown> | null = null
@@ -70,8 +67,15 @@ export function prepare(): void {
   wasmReady ??= loadWasm()
 }
 
-/** What `share` needs from the place that starts it: the reload switch, and a line to report to. */
-export type ShareOptions = { reload: boolean; report: (message: string) => void }
+/**
+ * What `share` needs from the place that starts it: the reload switch, a line
+ * to report an error to, and a way to say that a share is being started.
+ */
+export type ShareOptions = {
+  reload: boolean
+  report: (message: string) => void
+  progress: { start: (title: string) => void; end: () => void }
+}
 
 let stopSession: () => Promise<void> = async () => {}
 
@@ -84,7 +88,7 @@ export async function share(
   picked: Promise<FileSource>,
   what: string,
   options: ShareOptions,
-  onStarted: (apply: () => void) => void,
+  onStarted: (apply: () => void) => Promise<void>,
 ): Promise<void> {
   let source: FileSource
   try {
@@ -96,10 +100,9 @@ export async function share(
   }
   const mine = ++attempt
   options.report('')
-  batch(() => {
-    phase.value = 'starting'
-    starting.value = what
-  })
+  endProgress = options.progress.end
+  options.progress.start('Starting the share…')
+  phase.value = 'starting'
   try {
     prepare()
     await wasmReady
@@ -126,9 +129,10 @@ export async function share(
       window.removeEventListener('beforeunload', keepOpen)
       await provider.stop()
     }
-    onStarted(() =>
+    // The toast sinks once the screen has changed: during the cross-fade the
+    // old screen is a still image, toast and all, and the 2 would show at once.
+    await onStarted(() =>
       batch(() => {
-        starting.value = null
         resetStats()
         session.value = {
           provider,
@@ -141,12 +145,11 @@ export async function share(
         phase.value = 'sharing'
       }),
     )
+    options.progress.end()
   } catch (error) {
     if (mine !== attempt) return
-    batch(() => {
-      starting.value = null
-      phase.value = 'idle'
-    })
+    options.progress.end()
+    phase.value = 'idle'
     options.report(`Could not start: ${String(error)}`)
   }
 }

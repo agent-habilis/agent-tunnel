@@ -17,14 +17,19 @@ export function showView(): void {
  * transitions, at once where it has not. `change` sets signals; the render is
  * flushed inside the transition, so its snapshot of the new screen is whole.
  */
-export function changeScreen(change: () => void): void {
+export function changeScreen(change: () => void): Promise<void> {
   const run = () => {
     change()
     flushSync()
   }
-  const start = (document as Document & { startViewTransition?: (update: () => void) => unknown }).startViewTransition
-  if (start && !matchMedia('(prefers-reduced-motion: reduce)').matches) start.call(document, run)
-  else run()
+  type Transition = { finished: Promise<void> }
+  const start = (document as Document & { startViewTransition?: (update: () => void) => Transition }).startViewTransition
+  if (start && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Resolves when the cross-fade is over, done or skipped: what waits for it must not wait forever.
+    return start.call(document, run).finished.catch(() => {})
+  }
+  run()
+  return Promise.resolve()
 }
 
 /** To the dashboard, with no load: this tab is the server. */
@@ -39,7 +44,7 @@ export function toDashboard(): void {
  * load: a share runs on in this tab, whichever screen shows.
  */
 export function go(path: string): void {
-  changeScreen(() => {
+  void changeScreen(() => {
     if (location.pathname !== path) history.pushState(null, '', path)
     showView()
     window.scrollTo({ top: 0 })
