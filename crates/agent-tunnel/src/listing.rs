@@ -3,6 +3,7 @@
 //! `fixtures/listing-cases.json` is the shared test table.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ListEntry {
     pub name: String,
     pub dir: bool,

@@ -23,6 +23,7 @@ const ONLINE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Where a provider can be reached from.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Reach {
     /// Loopback and LAN only: no relay, no address lookup. For tests.
     Local,
@@ -31,6 +32,10 @@ pub enum Reach {
     Internet { relays: Vec<RelayUrl> },
 }
 
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "the options of `Provider::spawn`: the binary and the tests build them field by field"
+)]
 #[derive(Debug)]
 pub struct ProviderOpts {
     pub origin: Origin,

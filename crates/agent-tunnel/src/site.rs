@@ -18,6 +18,7 @@ pub const MODE_HEADER: &str = "x-agent-tunnel-mode";
 
 /// What 1 request resolves to.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Answer {
     /// Send these bytes of this file. `body` is false for `HEAD`.
     File {
@@ -327,6 +328,14 @@ mod tests {
         (dir, site)
     }
 
+    /// The status of a fixed answer (a refusal, a redirect, a listing).
+    async fn fixed_status(site: &Site, path: &str) -> u16 {
+        let Answer::Fixed { head, .. } = site.answer(&get(path)).await else {
+            panic!("expected a fixed answer for {path}");
+        };
+        head.status
+    }
+
     fn get(path: &str) -> RequestHead {
         RequestHead {
             method: "GET".into(),
@@ -403,10 +412,7 @@ mod tests {
     async fn a_parent_component_is_refused() {
         let (_dir, site) = site();
         for path in ["/../etc/passwd", "/docs/../../x", "/%2e%2e/x"] {
-            let Answer::Fixed { head, .. } = site.answer(&get(path)).await else {
-                panic!("expected a refusal for {path}");
-            };
-            assert_eq!(head.status, 400, "{path}");
+            assert_eq!(fixed_status(&site, path).await, 400, "{path}");
         }
     }
 
@@ -574,7 +580,7 @@ mod tests {
             panic!("expected a listing");
         };
         assert_eq!(head.status, 200);
-        assert!(body.is_empty());
+        assert_eq!(body, b"");
         assert_ne!(header(&head, "content-length"), Some("0"));
     }
 

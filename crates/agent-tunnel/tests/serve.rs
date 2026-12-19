@@ -198,7 +198,7 @@ async fn text_goes_out_compressed_as_the_client_accepts() -> Result<()> {
         header(&head, "content-length"),
         Some(script.len().to_string().as_str())
     );
-    assert!(body.is_empty());
+    assert_eq!(body, b"");
 
     let (head, body) = get_with(&connection, "/big.bin", accept("br")).await?;
     assert_eq!(header(&head, "content-encoding"), None);

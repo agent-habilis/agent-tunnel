@@ -41,32 +41,10 @@ impl Watcher {
         let sender = changes.clone();
         let base = root.to_path_buf();
         let mut debouncer = new_debouncer(DEBOUNCE, move |result: DebounceEventResult| {
-            let change = match result {
-                Ok(DebouncedEventBatch::Events(events)) => {
-                    let mut paths: Vec<String> = events
-                        .iter()
-                        // A folder event comes with the events of its files,
-                        // and some OSes report a folder for a file edit.
-                        .filter(|event| !event.path.is_dir())
-                        .filter_map(|event| site_path(&base, &event.path))
-                        .collect();
-                    paths.sort();
-                    paths.dedup();
-                    if paths.is_empty() {
-                        return;
-                    }
-                    Change { paths }
-                }
-                // Events were lost: the viewer cannot know what changed.
-                Ok(DebouncedEventBatch::Rescan) => Change { paths: vec![] },
-                Ok(_) => return,
-                Err(error) => {
-                    tracing::warn!(%error, "the folder watcher failed");
-                    return;
-                }
-            };
             // No receiver: no viewer is connected.
-            sender.send(change).ok();
+            if let Some(change) = change_of(result, &base) {
+                sender.send(change).ok();
+            }
         })
         .context("start the folder watcher")?;
         debouncer
@@ -83,6 +61,32 @@ impl Watcher {
     #[must_use]
     pub fn changes(&self) -> broadcast::Sender<Change> {
         self.changes.clone()
+    }
+}
+
+/// The change to tell the viewers of, from a batch of the watcher under
+/// `base`. `None` when no file a viewer can load changed.
+fn change_of(result: DebounceEventResult, base: &Path) -> Option<Change> {
+    match result {
+        Ok(DebouncedEventBatch::Events(events)) => {
+            let mut paths: Vec<String> = events
+                .iter()
+                // A folder event comes with the events of its files,
+                // and some OSes report a folder for a file edit.
+                .filter(|event| !event.path.is_dir())
+                .filter_map(|event| site_path(base, &event.path))
+                .collect();
+            paths.sort();
+            paths.dedup();
+            (!paths.is_empty()).then_some(Change { paths })
+        }
+        // Events were lost: the viewer cannot know what changed.
+        Ok(DebouncedEventBatch::Rescan) => Some(Change { paths: vec![] }),
+        Ok(_) => None,
+        Err(error) => {
+            tracing::warn!(%error, "the folder watcher failed");
+            None
+        }
     }
 }
 

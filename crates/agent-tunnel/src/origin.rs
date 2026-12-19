@@ -6,6 +6,7 @@ use crate::proxy::Upstream;
 use crate::site::Site;
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum Origin {
     /// A folder of static files, answered by the provider's own HTTP rules.
     Folder(Site),

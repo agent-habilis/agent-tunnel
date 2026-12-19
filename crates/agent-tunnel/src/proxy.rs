@@ -24,6 +24,7 @@ use crate::encoding::{self, Coding};
 /// host defaults to `localhost`, which reaches a server on `127.0.0.1` and
 /// one on `::1` both.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Target {
     pub host: String,
     pub port: u16,
@@ -81,11 +82,13 @@ pub struct Upstream {
 }
 
 /// The response to send down the tunnel.
+#[non_exhaustive]
 pub struct Reply {
     pub head: ResponseHead,
     pub body: ReplyBody,
 }
 
+#[non_exhaustive]
 pub enum ReplyBody {
     /// A body that the provider makes, such as a 502 page.
     Fixed(Vec<u8>),

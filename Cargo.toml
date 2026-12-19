@@ -33,6 +33,24 @@ unreachable_pub = "warn"
 unused_qualifications = "warn"
 missing_debug_implementations = "warn"
 non_ascii_idents = "deny"
+# `///` documents an item, `//` holds a note: a `///` on a statement, an
+# expression or a match arm is an error.
+unused_doc_comments = "deny"
+# An explicit `unsafe {}` block inside any `unsafe fn`.
+unsafe_op_in_unsafe_fn = "deny"
+
+# The rustdoc lints that judge a doc comment, as in agent-gossip. `deny`:
+# `cargo task doc` runs with `-D warnings`, and a level of `warn` would hide
+# behind the flag.
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+invalid_html_tags = "deny"
+bare_urls = "deny"
+redundant_explicit_links = "deny"
+unescaped_backticks = "deny"
+invalid_rust_codeblocks = "deny"
+invalid_codeblock_attributes = "deny"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
@@ -49,3 +67,25 @@ wildcard_enum_match_arm = "warn"
 module_name_repetitions = "allow"
 # A `ProtocolHandler` impl stays async like its trait.
 unused_async_trait_impl = "allow"
+# Cargo.toml hygiene (metadata, wildcard deps, feature names). Duplicate
+# crate versions are allowed one by one in clippy.toml.
+cargo = { level = "warn", priority = -1 }
+excessive_nesting = "warn"
+# A public enum or struct with public fields is `#[non_exhaustive]`, so a new
+# variant or field is not a breaking change.
+exhaustive_enums = "warn"
+exhaustive_structs = "warn"
+# A clone is a copy that is needed: `Arc::clone(&x)` shows that it only bumps
+# a count, and no clone is made out of habit.
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+implicit_clone = "warn"
+map_clone = "warn"
+cloned_instead_of_copied = "warn"
+assigning_clones = "warn"
+unnecessary_to_owned = "warn"
+needless_pass_by_value = "warn"
+string_add = "warn"
+# A doc comment's first paragraph is its summary: short.
+too_long_first_doc_paragraph = "warn"
+doc_include_without_cfg = "warn"

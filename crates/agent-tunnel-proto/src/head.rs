@@ -16,6 +16,10 @@ pub const HEAD_PREFIX_LEN: usize = 4;
 /// prefix is refused before it allocates.
 pub const MAX_HEAD_LEN: usize = 64 * 1024;
 
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "a wire type: its fields are the protocol, and the native provider and the wasm client both build it"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestHead {
     pub method: String,
@@ -24,6 +28,10 @@ pub struct RequestHead {
     pub headers: Headers,
 }
 
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "a wire type: its fields are the protocol, and the native provider and the wasm client both build it"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResponseHead {
     pub status: u16,

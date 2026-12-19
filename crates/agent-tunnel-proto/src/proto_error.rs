@@ -1,6 +1,7 @@
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::ReadExactError;
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ProtoError {
     #[error("the ticket {0}")]
     Ticket(&'static str),

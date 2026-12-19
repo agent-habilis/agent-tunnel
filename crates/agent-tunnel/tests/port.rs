@@ -15,7 +15,7 @@ use habilis_network_iroh_webrtc_transport::IceConfig;
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{Connection, presets};
 use habilis_network_iroh_webrtc_transport::iroh::{Endpoint, RelayMode};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 
 /// What the local server saw of 1 request.
 #[derive(Debug, Default)]
@@ -49,61 +49,70 @@ async fn local_server() -> Result<u16> {
             let Ok((stream, _)) = listener.accept().await else {
                 return;
             };
-            tokio::spawn(async move {
-                let mut stream = BufReader::new(stream);
-                let mut seen = Seen::default();
-                let mut line = String::new();
-                stream.read_line(&mut line).await.unwrap();
-                let mut parts = line.split_whitespace();
-                seen.method = parts.next().unwrap_or_default().to_owned();
-                seen.path = parts.next().unwrap_or_default().to_owned();
-                loop {
-                    line.clear();
-                    stream.read_line(&mut line).await.unwrap();
-                    let Some((name, value)) = line.trim_end().split_once(':') else {
-                        break;
-                    };
-                    seen.headers
-                        .push((name.to_owned(), value.trim().to_owned()));
-                }
-                if let Some(length) = seen.header("content-length") {
-                    seen.body = vec![0; length.parse().unwrap()];
-                    stream.read_exact(&mut seen.body).await.unwrap();
-                }
-                let (status, extra, body) = match seen.path.as_str() {
-                    "/echo" => (
-                        "200 OK",
-                        String::new(),
-                        format!(
-                            "{} {} origin={} referer={} body={}",
-                            seen.method,
-                            seen.path,
-                            seen.header("origin").unwrap_or("-"),
-                            seen.header("referer").unwrap_or("-"),
-                            String::from_utf8_lossy(&seen.body)
-                        ),
-                    ),
-                    "/redirect" => (
-                        "302 Found",
-                        format!("location: http://localhost:{port}/done?x=1\r\n"),
-                        String::new(),
-                    ),
-                    "/big" => ("200 OK", String::new(), "agent-tunnel ".repeat(5000)),
-                    path => ("200 OK", String::new(), format!("hello {path}")),
-                };
-                let response = format!(
-                    "HTTP/1.1 {status}\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n{extra}\r\n{body}",
-                    body.len()
-                );
-                stream
-                    .get_mut()
-                    .write_all(response.as_bytes())
-                    .await
-                    .unwrap();
-            });
+            tokio::spawn(answer(stream, port));
         }
     });
     Ok(port)
+}
+
+/// Read 1 request: its line, its headers and a body of `content-length` bytes.
+async fn read_request(stream: &mut BufReader<TcpStream>) -> Seen {
+    let mut seen = Seen::default();
+    let mut line = String::new();
+    stream.read_line(&mut line).await.unwrap();
+    let mut parts = line.split_whitespace();
+    seen.method = parts.next().unwrap_or_default().to_owned();
+    seen.path = parts.next().unwrap_or_default().to_owned();
+    loop {
+        line.clear();
+        stream.read_line(&mut line).await.unwrap();
+        let Some((name, value)) = line.trim_end().split_once(':') else {
+            break;
+        };
+        seen.headers
+            .push((name.to_owned(), value.trim().to_owned()));
+    }
+    if let Some(length) = seen.header("content-length") {
+        seen.body = vec![0; length.parse().unwrap()];
+        stream.read_exact(&mut seen.body).await.unwrap();
+    }
+    seen
+}
+
+/// Answer 1 connection of [`local_server`], which listens on `port`.
+async fn answer(stream: TcpStream, port: u16) {
+    let mut stream = BufReader::new(stream);
+    let seen = read_request(&mut stream).await;
+    let (status, extra, body) = match seen.path.as_str() {
+        "/echo" => (
+            "200 OK",
+            String::new(),
+            format!(
+                "{} {} origin={} referer={} body={}",
+                seen.method,
+                seen.path,
+                seen.header("origin").unwrap_or("-"),
+                seen.header("referer").unwrap_or("-"),
+                String::from_utf8_lossy(&seen.body)
+            ),
+        ),
+        "/redirect" => (
+            "302 Found",
+            format!("location: http://localhost:{port}/done?x=1\r\n"),
+            String::new(),
+        ),
+        "/big" => ("200 OK", String::new(), "agent-tunnel ".repeat(5000)),
+        path => ("200 OK", String::new(), format!("hello {path}")),
+    };
+    let response = format!(
+        "HTTP/1.1 {status}\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n{extra}\r\n{body}",
+        body.len()
+    );
+    stream
+        .get_mut()
+        .write_all(response.as_bytes())
+        .await
+        .unwrap();
 }
 
 async fn provider(target: &str) -> Result<Provider> {

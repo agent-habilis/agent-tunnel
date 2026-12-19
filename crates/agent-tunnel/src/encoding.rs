@@ -5,6 +5,7 @@
 use agent_tunnel_proto::{Headers, RequestHead, ResponseHead};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Coding {
     Br,
     Gzip,
@@ -24,9 +25,11 @@ impl Coding {
 pub const OFFER: [Coding; 2] = [Coding::Br, Coding::Gzip];
 
 /// Choose the coding of the response `head` to `request`, and set the
-/// headers to match: `vary` on every eligible response; `content-encoding`,
-/// and no `content-length`, on a compressed one. The end of the stream ends
-/// a compressed body.
+/// headers to match.
+///
+/// `vary` goes on every eligible response; `content-encoding`, and no
+/// `content-length`, on a compressed one. The end of the stream ends a
+/// compressed body.
 pub fn apply(request: &RequestHead, head: &mut ResponseHead) -> Option<Coding> {
     let length = header(&head.headers, "content-length").and_then(|value| value.parse().ok());
     let content_type = header(&head.headers, "content-type").unwrap_or_default();
@@ -53,8 +56,10 @@ fn header<'a>(headers: &'a Headers, name: &str) -> Option<&'a str> {
 pub const MIN_LENGTH: u64 = 1024;
 
 /// The coding from `offer` that `accept` (an Accept-Encoding value) weighs
-/// highest, the earlier in `offer` on a tie; `None` for no coding. No header
-/// means identity: a client that sends nothing gets no compression.
+/// highest, or `None` for no coding.
+///
+/// The earlier in `offer` wins a tie. No header means identity: a client
+/// that sends nothing gets no compression.
 #[must_use]
 pub fn negotiate(accept: Option<&str>, offer: &[Coding]) -> Option<Coding> {
     let mut weights: Vec<(String, u16)> = Vec::new();

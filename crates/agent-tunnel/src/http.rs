@@ -63,15 +63,7 @@ impl ProtocolHandler for HttpAcceptor {
                 break;
             };
             let origin = self.origin.clone();
-            tokio::spawn(async move {
-                let result = match &origin {
-                    Origin::Folder(site) => exchange(site, send, recv).await,
-                    Origin::Port(upstream) => proxy_exchange(upstream, send, recv).await,
-                };
-                if let Err(error) = result {
-                    tracing::debug!(%error, "an exchange failed");
-                }
-            });
+            tokio::spawn(answer(origin, send, recv));
         }
         if let Some(pusher) = pusher {
             pusher.abort();
@@ -83,6 +75,17 @@ impl ProtocolHandler for HttpAcceptor {
             tracing::debug!(%remote, "released the WebRTC session");
         }
         Ok(())
+    }
+}
+
+/// 1 exchange, from the origin: a file of the folder, or the local server.
+async fn answer(origin: Origin, send: SendStream, recv: RecvStream) {
+    let result = match &origin {
+        Origin::Folder(site) => exchange(site, send, recv).await,
+        Origin::Port(upstream) => proxy_exchange(upstream, send, recv).await,
+    };
+    if let Err(error) = result {
+        tracing::debug!(%error, "an exchange failed");
     }
 }
 

@@ -10,6 +10,10 @@ use crate::ProtoError;
 /// No IP addresses: a browser cannot dial one, and they would only make the
 /// string longer. The relay is in the ticket so that the tab does not need a
 /// DNS lookup before it can dial.
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "a wire type: its fields are the protocol, and the native provider and the wasm client both build it"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ticket {
     pub id: EndpointId,
