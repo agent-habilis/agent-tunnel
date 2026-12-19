@@ -77,7 +77,7 @@ fn lint_tables(manifest: &str, prefix: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{lint_tables, same_lints};
 
     #[test]
     fn the_tables_compare_without_comments_or_the_workspace_prefix() {
