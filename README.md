@@ -97,17 +97,16 @@ Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
 ### From a browser tab
 
 1. Open https://agent-tunnel.net/app/.
-2. Click **Share a live folder**, **Share a folder**, or **Share a file**.
+2. Click **Share a folder** or **Share a file**.
 3. Open the link in another browser, or on another device.
 
 Keep the provider tab open: it is the server of what it shares.
 
-- **Share a folder** sends a snapshot of the folder at the time of the pick.
-- **Share a live folder** reads each file at request time, so an edit on
-  disk shows at the next reload. It needs the File System Access API
-  (Chrome or Edge).
-- **Share a file** shares 1 file, as a snapshot: the link opens the file
-  itself. An HTML file's links to other files find nothing.
+- Where the browser has the File System Access API (Chrome or Edge), the
+  share is live: each request reads the file as it is on disk then.
+  Elsewhere it is a snapshot of the files at the time of the pick.
+- A file share opens the file itself. An HTML file's links to other files
+  find nothing.
 
 <br>
 
