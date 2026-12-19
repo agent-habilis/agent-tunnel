@@ -41,6 +41,23 @@ export const uptimeMs = signal(0)
 /** Bytes per second of each bar, oldest first. */
 export const samples = signal<readonly number[]>(Array(BARS).fill(0))
 export const served = signal<readonly Served[]>([])
+/** What a share being started shares, `the sample site`: the toast shows it, with Cancel. */
+export const starting = signal<string | null>(null)
+
+/** The share being started, so a cancel makes its late provider stop. */
+let attempt = 0
+
+/**
+ * Cancel the share being started: back to idle at once. The provider cannot
+ * be stopped halfway, so `share` stops it as soon as it is up.
+ */
+export function cancelStart(): void {
+  attempt++
+  batch(() => {
+    starting.value = null
+    phase.value = 'idle'
+  })
+}
 
 let wasmReady: Promise<unknown> | null = null
 
@@ -77,14 +94,23 @@ export async function share(
     options.report(`Could not open ${what}: ${String(error)}`)
     return
   }
-  phase.value = 'starting'
-  options.report('Reaching a relay…')
+  const mine = ++attempt
+  options.report('')
+  batch(() => {
+    phase.value = 'starting'
+    starting.value = what
+  })
   try {
     prepare()
     await wasmReady
     const provider = await startProvider(source, (request) => {
       served.value = [request, ...served.peek()].slice(0, SERVED_SHOWN)
     })
+    // Cancelled while it started: stop it, and stay where we are.
+    if (mine !== attempt) {
+      await provider.stop()
+      return
+    }
     // On by default: the viewers reload as from `agent-tunnel folder`.
     const watching = options.reload && source.watch !== undefined
     const unwatch = watching ? source.watch!((paths) => provider.notify(paths)) : () => {}
@@ -100,9 +126,9 @@ export async function share(
       window.removeEventListener('beforeunload', keepOpen)
       await provider.stop()
     }
-    options.report('')
     onStarted(() =>
       batch(() => {
+        starting.value = null
         resetStats()
         session.value = {
           provider,
@@ -116,7 +142,11 @@ export async function share(
       }),
     )
   } catch (error) {
-    phase.value = 'idle'
+    if (mine !== attempt) return
+    batch(() => {
+      starting.value = null
+      phase.value = 'idle'
+    })
     options.report(`Could not start: ${String(error)}`)
   }
 }

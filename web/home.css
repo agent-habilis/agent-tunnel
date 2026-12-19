@@ -109,6 +109,10 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 }
 .toast-host[data-shown='true'] .toast { opacity: 1; transform: none; }
 .toast[data-ok='false'] > .i { color: var(--orange); }
+/* Starting a share: a spinner, the words, and Cancel at the end, as visage's toast with a button. */
+.toast-host .toast--progress { padding-right: 6px; animation: toast-rise 0.5s cubic-bezier(0.32, 0.72, 0, 1); }
+@keyframes toast-rise { from { opacity: 0; transform: translateY(calc(100% + var(--space-3))); } }
+@media (prefers-reduced-motion: reduce) { .toast-host .toast--progress { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .toast-host .toast { transition: opacity 0.2s; transform: none; } }
 
 

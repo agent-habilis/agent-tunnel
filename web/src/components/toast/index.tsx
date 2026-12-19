@@ -4,6 +4,8 @@
  */
 import { component, signal } from 'visage-dom'
 
+import { cancelStart, starting } from '../../state.ts'
+
 type Shown = { ok: boolean; title: string }
 
 const current = signal<Shown | null>(null)
@@ -28,11 +30,28 @@ export async function copy(text: string): Promise<void> {
   }
 }
 
-/** The host and its toast. The host is a live region: a screen reader reads the toast out. */
+/**
+ * The host and its toast. The host is a live region: a screen reader reads the
+ * toast out. While a share starts, the toast says so, with a spinner and
+ * Cancel, and stays until the share is up or cancelled.
+ */
 export const ToastView = component(function* (_props, ctx) {
   ctx.aborted.addEventListener('abort', () => clearTimeout(hideTimer))
   yield () => {
     const now = current.value
+    const what = starting.value
+    if (what !== null)
+      return (
+        <div class="toast-host" role="status" attrs={{ 'aria-live': 'polite' }} dataset={{ shown: 'true' }}>
+          <div class="toast toast--progress">
+            <span class="spinner" attrs={{ 'aria-hidden': 'true' }}></span>
+            <span>Starting the share…</span>
+            <button type="button" class="btn" id="cancel-start" onclick={cancelStart}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )
     return (
       <div class="toast-host" role="status" attrs={{ 'aria-live': 'polite' }} dataset={{ shown: String(shown.value) }}>
         {now && (
