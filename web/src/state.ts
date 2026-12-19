@@ -69,12 +69,13 @@ export function prepare(): void {
 }
 
 /**
- * What `share` needs from the place that starts it: the reload switch, a line
- * to report an error to, and a way to say that a share is being started.
+ * What `share` needs from the place that starts it: the reload switch, a place
+ * to report an error to (whole, and short for a phone), and a way to say that
+ * a share is being started.
  */
 export type ShareOptions = {
   reload: boolean
-  report: (message: string) => void
+  report: (message: string, short: string) => void
   progress: { start: (title: string, short?: string) => void; end: () => void }
 }
 
@@ -101,11 +102,10 @@ export async function share(
     options.progress.end()
     if (mine === attempt) phase.value = 'idle'
     if (error instanceof DOMException && error.name === 'AbortError') return
-    options.report(`Could not open ${what}: ${String(error)}`)
+    options.report(`Could not open ${what}: ${String(error)}`, 'Could not open')
     return
   }
   if (mine !== attempt) return
-  options.report('')
   options.progress.start('Starting the share…', 'Starting…')
   phase.value = 'starting'
   try {
@@ -156,7 +156,7 @@ export async function share(
     if (mine !== attempt) return
     options.progress.end()
     phase.value = 'idle'
-    options.report(`Could not start: ${String(error)}`)
+    options.report(`Could not start: ${String(error)}`, 'Could not start')
   }
 }
 

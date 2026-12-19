@@ -6,7 +6,7 @@
 import { component, signal } from 'visage-dom'
 
 import { pickFolderFiles, pickLiveFolder } from '../../utils/pick.ts'
-import { endProgress, startProgress } from '../toast/index.tsx'
+import { endProgress, showError, startProgress } from '../toast/index.tsx'
 import { liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
 import { changeScreen, onScreenLink, toDashboard } from '../../screen.ts'
 import { phase, session, share } from '../../state.ts'
@@ -33,7 +33,6 @@ async function sampleSource(): Promise<FileSource> {
  * `hint`: a line under the buttons, or none.
  */
 export const Picker = component<{ landing?: boolean; hint?: string }>(function* (props) {
-  const status = signal('')
   const reload = signal(true)
 
   const pick = (kind: Kind) => {
@@ -52,7 +51,7 @@ export const Picker = component<{ landing?: boolean; hint?: string }>(function* 
     void share(
       picked,
       WHAT[kind],
-      { reload: reload.peek(), report: (message) => (status.value = message), progress: { start: startProgress, end: endProgress } },
+      { reload: reload.peek(), report: showError, progress: { start: startProgress, end: endProgress } },
       (apply) =>
         changeScreen(() => {
           toDashboard()
@@ -104,10 +103,6 @@ export const Picker = component<{ landing?: boolean; hint?: string }>(function* 
           <span class="quiet">Reload the viewers' pages when a file of a live folder changes</span>
         </div>
         {props.hint ? <p class="quiet hint">{props.hint}</p> : null}
-        <p class="share-status" id={id('status')} role="status">
-          {/* Empty, nothing: a hole the server's HTML holds as is, not an empty text it cannot. */}
-          {status.value || null}
-        </p>
       </div>
     )
   }

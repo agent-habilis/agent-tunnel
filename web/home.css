@@ -69,11 +69,6 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 
 /* The share controls. */
 .hint { max-width: 60ch; }
-/* The status line says only what went wrong (the progress is in the toast):
-   empty, it takes no room, so the card's padding is the space under the
-   buttons. A hole (<!---->) is no content to :empty. */
-.share-status { color: var(--yellow); }
-.share-status:empty { display: none; }
 #reload-row[hidden], .btn[hidden] { display: none; }
 .link-row .field { min-width: min(100%, 24rem); }
 .field input { all: unset; flex: 1; min-width: 0; font: inherit; }
@@ -152,11 +147,11 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
   transition: opacity var(--toast-motion), transform var(--toast-motion);
 }
 .toast-host[data-shown='true'] .toast { opacity: 1; transform: none; }
-/* The host lets the page take the clicks around it; a shown toast takes its own, for Cancel. */
+/* The host lets the page take the clicks around it; a shown toast takes its own, for its button. */
 .toast-host[data-shown='true'] .toast { pointer-events: auto; }
 .toast[data-ok='false'] > .i { color: var(--orange); }
-/* Starting a share: a spinner, the words, and Cancel at the end, as visage's toast with a button. */
-.toast-host .toast--progress { padding-right: 6px; }
+/* A button at the end (Cancel on a start, Dismiss on an error), as visage's toast with a button. */
+.toast-host .toast--button { padding-right: 6px; }
 @media (prefers-reduced-motion: reduce) { .toast-host .toast { transition: opacity 0.2s; transform: none; } }
 
 
