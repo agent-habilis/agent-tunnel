@@ -227,6 +227,9 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .dashboard .kv dd, #up-rate, #up-sent { font-variant-numeric: tabular-nums; }
 /* The Status rows at the body's line height, no extra gap between them. */
 .dashboard .kv { row-gap: var(--space-1); }
+/* The page's title, outside the cards as the landing's section titles: less
+   room above it, as it opens the page right under the bar. */
+.page-head { padding-top: var(--space-5); }
 
 .dashboard .sharing-state { color: var(--green); font-weight: var(--weight-strong); }
 /* As tall as the Status card beside it. */

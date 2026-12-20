@@ -31,9 +31,9 @@ const Idle = component(function* () {
           <span class="badge self-start">
             <span class="dot"></span>Not sharing
           </span>
-          <h1 class="h1" id="h-idle">
+          <h2 class="h1" id="h-idle">
             Share a folder or a file
-          </h1>
+          </h2>
         </div>
         <Picker />
       </div>
@@ -55,16 +55,11 @@ const LinkCard = component<{ current: Session }>(function* (props) {
     const current = props.current
     const stopping = phase.value === 'stopping'
     return (
-      <section class="card span-12" attrs={{ 'aria-labelledby': 'what' }}>
+      <section class="card span-12" attrs={{ 'aria-labelledby': 'h-dashboard' }}>
         <div class="stack">
-          <div class="stack">
-            <span class="badge self-start" dataset={{ hue: 'green' }}>
-              <span class="dot" dataset={{ hue: 'green' }}></span>Sharing
-            </span>
-            <h1 class="h2" id="what">
-              {current.what}
-            </h1>
-          </div>
+          <span class="badge self-start" dataset={{ hue: 'green' }}>
+            <span class="dot" dataset={{ hue: 'green' }}></span>Sharing
+          </span>
           <div class="row row--wrap link-row">
             <span class="field field--block grow">
               <input id="link" class="mono" type="text" readOnly value={current.link} attrs={{ 'aria-label': 'Viewer link' }} />
@@ -266,6 +261,11 @@ export const SharePage = component(function* () {
     const current = session.value
     return (
       <main class="bento dashboard" id="app">
+        <div class="span-12 section-head page-head">
+          <h1 class="h1" id="h-dashboard">
+            Dashboard
+          </h1>
+        </div>
         {current ? <Sharing current={current} /> : <Idle />}
       </main>
     )
