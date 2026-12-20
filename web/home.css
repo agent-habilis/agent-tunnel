@@ -106,7 +106,9 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 /* A wide hero: the buttons at the bottom left, the lead at the bottom right,
    on one baseline. The lead stays first in the page's order. */
 @container (min-width: 720px) {
-  .hero-body { grid-template-columns: auto auto; justify-content: space-between; align-items: end; }
+  /* 32px more under the title than the hero's gap: 96px in all. A wide
+     card has the room, and the bottom row reads as apart from the title. */
+  .hero-body { grid-template-columns: auto auto; justify-content: space-between; align-items: end; margin-top: var(--space-6); }
   .hero-body > .picker { grid-row: 1; grid-column: 1; }
   .hero-body > .lead { grid-row: 1; grid-column: 2; text-align: right; }
 }
