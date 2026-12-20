@@ -94,12 +94,6 @@ const LinkCard = component<{ current: Session }>(function* (props) {
   }
 })
 
-/** The fastest round trip of the viewers on now, or a dash with none. */
-function bestPing(): string {
-  const pings = connected.value.flatMap((viewer) => (viewer.pingMs === null ? [] : [viewer.pingMs]))
-  return pings.length > 0 ? formatRtt(Math.min(...pings)) : '—'
-}
-
 const StatusCard = component<{ current: Session }>(function* (props) {
   yield () => {
     const current = props.current
@@ -114,8 +108,6 @@ const StatusCard = component<{ current: Session }>(function* (props) {
         <dl class="kv">
           <dt>Viewers</dt>
           <dd id="st-viewers">{String(viewers.value)}</dd>
-          <dt>Ping</dt>
-          <dd id="st-ping">{bestPing()}</dd>
           <dt>Rate</dt>
           <dd id="st-rate">{formatRate(rate.value)}</dd>
           <dt>Peak</dt>
