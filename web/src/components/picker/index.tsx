@@ -7,6 +7,7 @@
 import { component } from 'visage-dom'
 
 import { pickAnyFile, pickFolder } from '../../utils/pick.ts'
+import { StatusBadge } from '../status-badge/index.tsx'
 import { endProgress, showError, startProgress } from '../toast/index.tsx'
 import { fileSource, liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
 import { changeScreen, onScreenLink, toDashboard } from '../../screen.ts'
@@ -48,8 +49,9 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
     if (current && props.landing)
       return (
         <div class="stack picker" id={id('pick')}>
-          <div class="strong">{`Sharing ${current.what.charAt(0).toLowerCase()}${current.what.slice(1)} from this tab.`}</div>
-          <div class="row row--wrap">
+          {/* The dashboard's badge over the button, so the 2 screens say it the same way. */}
+          <StatusBadge hue="green">Sharing</StatusBadge>
+          <div class="row row--wrap fill-row">
             <a class="btn btn--primary btn--lg" href={SHARE_PATH} onclick={onScreenLink(SHARE_PATH)}>
               Open the dashboard
             </a>
@@ -58,7 +60,7 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
       )
     return (
       <div class="stack picker" id={id('pick')}>
-        <div class="row row--wrap">
+        <div class="row row--wrap fill-row">
           <button type="button" class="btn btn--primary btn--lg" id={id('share-folder')} disabled={busy} onclick={() => pick('folder')}>
             Share a folder
           </button>

@@ -50,7 +50,7 @@ export const HomePage = component(function* () {
             <span class="i i-tram"></span>
           </span>
         </div>
-        <div class="stack stack--loose">
+        <div class="stack hero-body">
           <div class="lead">
             Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No
             server stores a byte.
@@ -59,13 +59,12 @@ export const HomePage = component(function* () {
         </div>
       </section>
 
-      <section class="card card--spread span-12" id="install" attrs={{ 'aria-labelledby': 'h-install' }}>
-        <div>
-          <div class="kicker">From a terminal</div>
-          <h2 class="h2" id="h-install">
-            Install
-          </h2>
-        </div>
+      <div class="span-12 section-head" id="install">
+        <h2 class="h1" id="h-install">
+          Install
+        </h2>
+      </div>
+      <section class="card card--spread install span-12" attrs={{ 'aria-labelledby': 'h-install' }}>
         <div>To share from a terminal, a folder or a local HTTP server:</div>
         <ol class="steps numbered">
           {STEPS.map((step) => (

@@ -63,10 +63,13 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
    but in a Safari tab that is not 0 only when iPadOS folds its toolbar into
    the small address pill, and the bar then drops by about 40pt: the page never
    goes under the clock in a tab. On the home screen it does, so keep it there. */
-.sitebar { padding-top: var(--gap); }
+:root { --sitebar-top: var(--gap); }
 @media (display-mode: standalone) {
-  .sitebar { padding-top: calc(var(--gap) + env(safe-area-inset-top)); }
+  :root { --sitebar-top: calc(var(--gap) + env(safe-area-inset-top)); }
 }
+.sitebar { padding-top: var(--sitebar-top); }
+/* From the top of the page to the first card: the bar, and a gap over and under it. */
+:root { --sitebar-block: calc(var(--sitebar-top) + var(--bar-h) + var(--gap)); }
 /* The same space under the bar as over it, on every page: the grid's gap, and
    no padding of its own under it. */
 .sitebar { padding-bottom: 0; }
@@ -84,6 +87,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .i-devices { --i: url("/icons/monitor-smartphone.svg"); }
 .i-reload { --i: url("/icons/refresh-cw.svg"); }
 .i-film { --i: url("/icons/film.svg"); }
+.i-activity { --i: url("/icons/activity.svg"); }
 .i-earth { --i: url("/icons/earth.svg"); }
 .i-copy { --i: url("/icons/copy.svg"); }
 .i-arrow { --i: url("/icons/arrow-up-right.svg"); }
@@ -94,16 +98,28 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .feature .i-badge[data-hue] { color: var(--label); }
 
 /* Hero. */
-.hero { display: grid; align-content: space-between; gap: var(--space-6); container-type: inline-size; }
-/* The main card: a faint wash of the mark's blue from the top-right corner,
-   behind the mark, fading out before the text. Flat, as every surface. */
-.card.hero { background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--blue) 18%, transparent), transparent 70%), var(--surface-card); }
+/* The bar and the hero fit the screen: the hero's top is the bar and a gap
+   on each side of it down (--sitebar-block), and 1 gap stays under it. The
+   room between the title and the lead is responsive: a spacer row, the only
+   gap, grows to 3 × space-8 on a tall screen and shrinks to nothing on a
+   short one. svh, the height with the toolbars shown, so the hero does not
+   jump when Safari folds them. Its min-content wins over the cap: a screen
+   too short for the hero lets it grow rather than spill. */
+.card.hero {
+  display: grid;
+  grid-template-rows: auto minmax(0, calc(var(--space-8) * 3)) auto;
+  max-height: calc(100svh - var(--sitebar-block) - var(--gap));
+  min-height: min-content;
+}
+.hero > .hero-body { grid-row: 3; }
 .hero .poster { font-size: clamp(3.5rem, 13cqi, 7.5rem); line-height: 0.95; }
 /* The title's box is its letters: from the top of the first line's to the
    baseline of the last, so the tram mark beside it (row--top) lines up with
    the text, not with the space around it. */
 .hero .poster { text-box: trim-both cap alphabetic; }
 .hero .lead { font-size: var(--size-title3); line-height: 1.35; color: var(--text-quiet); max-width: 34ch; }
+/* The lead and the buttons are 2 thoughts: more room than the stack's gap. */
+.hero-body { gap: var(--space-6); }
 /* The tram mark: as tall as the title's 2 lines, from the top of the first
    to the baseline of the second (a line, 0.95em, and a cap height), the
    symbol half of it. In the title's font and size, so the 2 grow together. */
@@ -124,6 +140,8 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .field .mono { line-height: 1.4; }
 
 /* Install steps. */
+/* The install card spaces its parts as a feature card does (visage: space-6). */
+.install { gap: var(--space-6); }
 .steps { display: grid; gap: var(--space-4); }
 .steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; }
 .steps > li > .field { grid-column: 1 / -1; }
@@ -134,7 +152,11 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 /* Features. */
 .section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-7) var(--space-2) var(--space-2); }
 @media (max-width: 639px) {
-  .feature { min-height: 0; gap: var(--space-5); }
+  .feature { min-height: 0; }
+  .feature, .install { gap: var(--space-5); }
+  /* The buttons of a row share its width, an easy tap each: the 2 share
+     buttons and Open with Stop sharing in halves, Open the dashboard whole. */
+  .fill-row > .btn { flex: 1 1 0; }
 }
 
 .site-footer { margin-top: var(--space-6); gap: var(--space-4); }
@@ -209,8 +231,10 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .dashboard .kv dd, #up-rate, #up-sent { font-variant-numeric: tabular-nums; }
 /* The Status rows at the body's line height, no extra gap between them. */
 .dashboard .kv { row-gap: var(--space-1); }
+/* The page's title, outside the cards as the landing's section titles: less
+   room above it, as it opens the page right under the bar. */
+.page-head { padding-top: var(--space-5); }
 
-.dashboard .sharing-state { color: var(--green); font-weight: var(--weight-strong); }
 /* As tall as the Status card beside it. */
 .upload .bars { height: 75px; }
 .upload .bar { --hue: var(--blue); }
@@ -218,8 +242,9 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
    rather than wrap, and the sent text gives way first. */
 .upload { container-type: inline-size; }
 #up-rate { white-space: nowrap; font-size: min(var(--size-figure), 13cqi); }
-.upload .row--top > div { flex: none; }
 #up-sent { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* An empty list: visage's empty state, with less room around it inside a card. */
+.dashboard .empty { padding-block: var(--space-5); }
 .activity { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .activity-row {
   display: grid;
@@ -362,4 +387,5 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
    tall): the site bar scrolls away rather than keep a fifth of it. */
 @media (max-height: 480px) {
   .sitebar { position: static; }
+  .card.hero { max-height: none; }
 }

@@ -45,7 +45,9 @@ export function toDashboard(): void {
  */
 export function go(path: string): void {
   void changeScreen(() => {
-    if (location.pathname !== path) history.pushState(null, '', path)
+    // The same screen with a `#section` in the address is a move too: the
+    // brand leads to the top, and the address drops the fragment.
+    if (location.pathname !== path || location.hash) history.pushState(null, '', path)
     showView()
     window.scrollTo({ top: 0 })
   })
