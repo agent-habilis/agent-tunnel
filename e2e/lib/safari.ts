@@ -148,6 +148,23 @@ export class Safari implements Browser {
   }
 
   /** The window whose URL ends with `suffix`, once there is one: a window that a page opened by itself. */
+  /** The windows of the session, with their addresses, for the log. */
+  async windows(): Promise<string> {
+    return this.chainOnly(async () => {
+      const seen: string[] = [];
+      for (const each of (await this.call("GET", "/window/handles")) as string[]) {
+        await this.call("POST", "/window", { handle: each });
+        this.current = each;
+        seen.push(`${each.slice(0, 8)} ${await this.call("GET", "/url")}`);
+      }
+      return seen.join(" | ");
+    });
+  }
+
+  record(message: string) {
+    this.opts.record(message);
+  }
+
   async openedPage(suffix: string): Promise<Page> {
     const handle = await until(`a window on …${suffix}`, () =>
       this.chainOnly(async () => {
@@ -225,6 +242,7 @@ class SafariPage implements Page {
    * sends no input event to a window without focus, so the window comes to the front first.
    */
   async tap(selector: string) {
+    this.browser.record(`windows before the tap on ${selector}: ${await this.browser.windows()}`);
     await this.run(async () => {
       await this.browser.call("POST", "/execute/sync", { script: "window.focus()", args: [] });
       const frame = await this.browser.call("POST", "/element", { using: "css selector", value: "#site" });
@@ -236,6 +254,8 @@ class SafariPage implements Page {
         await this.browser.call("POST", "/frame/parent", {});
       }
     });
+    await Bun.sleep(1000);
+    this.browser.record(`windows 1 s after the tap: ${await this.browser.windows()}`);
   }
 
   private original: { width: number; height: number } | null = null;
