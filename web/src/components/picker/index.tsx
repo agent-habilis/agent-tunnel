@@ -7,6 +7,7 @@
 import { component } from 'visage-dom'
 
 import { pickAnyFile, pickFolder } from '../../utils/pick.ts'
+import { StatusBadge } from '../status-badge/index.tsx'
 import { endProgress, showError, startProgress } from '../toast/index.tsx'
 import { fileSource, liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
 import { changeScreen, onScreenLink, toDashboard } from '../../screen.ts'
@@ -49,9 +50,7 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
       return (
         <div class="stack picker" id={id('pick')}>
           {/* The dashboard's badge over the button, so the 2 screens say it the same way. */}
-          <span class="badge self-start" dataset={{ hue: 'green' }}>
-            <span class="dot" dataset={{ hue: 'green' }}></span>Sharing
-          </span>
+          <StatusBadge hue="green">Sharing</StatusBadge>
           <div class="row row--wrap fill-row">
             <a class="btn btn--primary btn--lg" href={SHARE_PATH} onclick={onScreenLink(SHARE_PATH)}>
               Open the dashboard

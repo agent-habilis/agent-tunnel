@@ -9,6 +9,7 @@ import { InfoTip } from '../../components/info-tip/index.tsx'
 import { HIDDEN_IP, viewers as connected } from '../../connections.ts'
 import { formatBytes, formatRate, formatRtt, modeText, modeWord } from '../../utils/format.ts'
 import { Picker } from '../../components/picker/index.tsx'
+import { StatusBadge } from '../../components/status-badge/index.tsx'
 import { changeScreen } from '../../screen.ts'
 import { confirmStop } from '../../components/stop-dialog/index.tsx'
 import { BARS, phase, rate, samples, sent, served, session, stop, uptimeMs, viewers, type Session } from '../../state.ts'
@@ -23,14 +24,25 @@ export function uptimeText(ms: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
 
+/** An empty list's 1 row: visage's empty state, an icon, a title and a line. */
+const EmptyRow = component<{ icon: string; title: string; children: string }>(function* (props) {
+  yield () => (
+    <li class="empty">
+      <span class="i-badge" attrs={{ 'aria-hidden': 'true' }}>
+        <span class={`i i-${props.icon}`}></span>
+      </span>
+      <h3 class="h3">{props.title}</h3>
+      <p>{props.children}</p>
+    </li>
+  )
+})
+
 const Idle = component(function* () {
   yield () => (
     <section class="card span-12" id="app-idle" attrs={{ 'aria-labelledby': 'h-idle' }}>
       <div class="stack stack--loose">
         <div class="stack">
-          <span class="badge self-start">
-            <span class="dot"></span>Not sharing
-          </span>
+          <StatusBadge>Not sharing</StatusBadge>
           <h2 class="h1" id="h-idle">
             Share a folder or a file
           </h2>
@@ -94,9 +106,7 @@ const StatusCard = component<{ current: Session }>(function* (props) {
           <dl class="kv">
             <dt>Status</dt>
             <dd>
-              <span class="badge" dataset={{ hue: 'green' }}>
-                <span class="dot" dataset={{ hue: 'green' }}></span>connected
-              </span>
+              <StatusBadge hue="green">connected</StatusBadge>
             </dd>
             <dt>Viewers</dt>
             <dd id="st-viewers">{String(viewers.value)}</dd>
@@ -169,13 +179,9 @@ const ConnectionsCard = component(function* () {
           </div>
           <ul class="connections" id="connections">
             {list.length === 0 ? (
-              <li class="empty connections-empty">
-                <span class="i-badge" attrs={{ 'aria-hidden': 'true' }}>
-                  <span class="i i-devices"></span>
-                </span>
-                <h3 class="h3">No viewers yet</h3>
-                <p>Open the link on another device to see it here.</p>
-              </li>
+              <EmptyRow icon="devices" title="No viewers yet">
+                Open the link on another device to see it here.
+              </EmptyRow>
             ) : (
               keyed(
                 list,
@@ -229,13 +235,9 @@ const ActivityCard = component(function* () {
           </h2>
           <ul class="activity" id="activity">
             {requests.length === 0 ? (
-              <li class="empty activity-empty">
-                <span class="i-badge" attrs={{ 'aria-hidden': 'true' }}>
-                  <span class="i i-activity"></span>
-                </span>
-                <h3 class="h3">No requests yet</h3>
-                <p>Open the link to see them here.</p>
-              </li>
+              <EmptyRow icon="activity" title="No requests yet">
+                Open the link to see them here.
+              </EmptyRow>
             ) : (
               keyed(
                 requests,
