@@ -24,16 +24,21 @@ export function uptimeText(ms: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
 
-/** An empty list's 1 row: visage's empty state, an icon, a title and a line. */
-const EmptyRow = component<{ icon: string; title: string; children: string }>(function* (props) {
+/**
+ * An empty list: visage's empty state, an icon, a title and a line. Once the
+ * list has rows it stays, unseen, in the same cell of the frame as the list:
+ * the card keeps the height it had, so the first row does not shrink it, and
+ * a longer list still grows it.
+ */
+const EmptyList = component<{ icon: string; title: string; children: string; ghost: boolean }>(function* (props) {
   yield () => (
-    <li class="empty">
+    <div class="empty" dataset={{ ghost: String(props.ghost) }} attrs={props.ghost ? { 'aria-hidden': 'true' } : {}}>
       <span class="i-badge" attrs={{ 'aria-hidden': 'true' }}>
         <span class={`i i-${props.icon}`}></span>
       </span>
       <h3 class="h3">{props.title}</h3>
       <p>{props.children}</p>
-    </li>
+    </div>
   )
 })
 
@@ -178,13 +183,12 @@ const ConnectionsCard = component(function* () {
             </h2>
             <span class="quiet">{list.length === 1 ? '1 viewer' : `${list.length} viewers`}</span>
           </div>
-          <ul class="connections" id="connections">
-            {list.length === 0 ? (
-              <EmptyRow icon="devices" title="No viewers yet">
-                Open the link on another device to see it here.
-              </EmptyRow>
-            ) : (
-              keyed(
+          <div class="list-frame">
+            <EmptyList icon="devices" title="No viewers yet" ghost={list.length > 0}>
+              Open the link on another device to see it here.
+            </EmptyList>
+            <ul class="connections" id="connections">
+              {keyed(
                 list,
                 (viewer) => viewer.id,
                 (viewer) => {
@@ -216,9 +220,9 @@ const ConnectionsCard = component(function* () {
                     </li>
                   )
                 },
-              )
-            )}
-          </ul>
+              )}
+            </ul>
+          </div>
         </div>
       </section>
     )
@@ -234,13 +238,12 @@ const ActivityCard = component(function* () {
           <h2 class="h3" id="h-activity">
             Activity
           </h2>
-          <ul class="activity" id="activity">
-            {requests.length === 0 ? (
-              <EmptyRow icon="activity" title="No requests yet">
-                Open the link to see them here.
-              </EmptyRow>
-            ) : (
-              keyed(
+          <div class="list-frame">
+            <EmptyList icon="activity" title="No requests yet" ghost={requests.length > 0}>
+              Open the link to see them here.
+            </EmptyList>
+            <ul class="activity" id="activity">
+              {keyed(
                 requests,
                 (request) => request.id,
                 (request) => (
@@ -251,9 +254,9 @@ const ActivityCard = component(function* () {
                     <span class="quiet">{new Date(request.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
                   </li>
                 ),
-              )
-            )}
-          </ul>
+              )}
+            </ul>
+          </div>
         </div>
       </section>
     )
