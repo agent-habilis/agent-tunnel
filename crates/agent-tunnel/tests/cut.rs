@@ -5,8 +5,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
-use agent_tunnel::proxy::{Target, Upstream};
 use agent_tunnel::site::Site;
+use agent_tunnel::target::Target;
+use agent_tunnel::upstream::Upstream;
 use agent_tunnel_proto::{
     CUT_BODY, HTTP_ALPN, ProtoError, RequestHead, ResponseHead, encode_head, read_head,
 };
@@ -75,13 +76,14 @@ fn cut_chunked(content_type: &str) -> Vec<u8> {
 }
 
 async fn provider(origin: Origin) -> Result<Provider> {
-    Provider::spawn(ProviderOpts {
+    let provider = Provider::spawn(ProviderOpts {
         origin,
         changes: None,
         reach: Reach::Local,
         ice: IceConfig::host_only(),
     })
-    .await
+    .await?;
+    Ok(provider)
 }
 
 async fn port_provider(port: u16) -> Result<Provider> {
@@ -94,10 +96,13 @@ async fn connect(provider: &Provider) -> Result<(Endpoint, Connection)> {
         .relay_mode(RelayMode::Disabled)
         .bind()
         .await?;
-    let connection = client
-        .connect(provider.endpoint().addr(), HTTP_ALPN)
-        .await?;
+    let address = provider.endpoint().addr();
+    let connection = client.connect(address, HTTP_ALPN).await?;
     Ok((client, connection))
+}
+
+fn header(name: &str, value: &str) -> (String, String) {
+    (name.into(), value.into())
 }
 
 fn get(path: &str, headers: Vec<(String, String)>) -> RequestHead {
@@ -137,7 +142,7 @@ fn assert_cut(outcome: Result<Vec<u8>>) {
         Err(error) => assert_eq!(
             reset_code(&error),
             Some(VarInt::from_u32(CUT_BODY)),
-            "not the cut-body reset: {error:?}"
+            "a cut body must reach the viewer as a failed fetch, with the reset code CUT_BODY: {error:?}"
         ),
     }
 }
@@ -150,7 +155,8 @@ async fn cut_port_answer(answer: Vec<u8>, headers: Vec<(String, String)>) -> Res
     assert_cut(exchange(&connection, get("/", headers)).await);
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    provider.shutdown().await?;
+    Ok(())
 }
 
 #[tokio::test]
@@ -190,7 +196,8 @@ async fn a_close_delimited_body_that_ends_with_an_error_fails() -> Result<()> {
     assert_cut(exchange(&connection, get("/", vec![])).await);
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    provider.shutdown().await?;
+    Ok(())
 }
 
 #[tokio::test]
@@ -225,7 +232,8 @@ async fn a_file_that_shrinks_during_the_send_fails() -> Result<()> {
     assert_cut(recv.read_to_end(1 << 26).await.map_err(Into::into));
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    provider.shutdown().await?;
+    Ok(())
 }
 
 #[tokio::test]
@@ -238,7 +246,10 @@ async fn a_reset_upload_does_not_reach_the_local_server() -> Result<()> {
     // reset discards the head that it has not read. An answer to a GET shows that it accepts now.
     exchange(&connection, get("/", vec![])).await?;
     let warm_up_hits = hits.load(Ordering::SeqCst);
-    assert_eq!(warm_up_hits, 1, "the warm-up GET reached the local server");
+    assert_eq!(
+        warm_up_hits, 1,
+        "the warm-up GET reaches the local server once"
+    );
 
     let (mut send, mut recv) = connection.open_bi().await?;
     let request = RequestHead {
@@ -253,7 +264,10 @@ async fn a_reset_upload_does_not_reach_the_local_server() -> Result<()> {
     send.reset(1u32.into())?;
 
     let head: ResponseHead = read_head(&mut recv).await?;
-    assert_eq!(head.status, 400);
+    assert_eq!(
+        head.status, 400,
+        "the provider answers 400 to an upload that the viewer reset: a cut request is refused, not forwarded"
+    );
     assert_eq!(
         hits.load(Ordering::SeqCst) - warm_up_hits,
         0,
@@ -261,7 +275,8 @@ async fn a_reset_upload_does_not_reach_the_local_server() -> Result<()> {
     );
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    provider.shutdown().await?;
+    Ok(())
 }
 
 #[tokio::test]
@@ -276,23 +291,24 @@ async fn an_upload_shorter_than_its_content_length_is_not_forwarded() -> Result<
 
     // The head says 8 bytes, and the stream ends with 0: a browser that lost the body, as Safari
     // does for a form that it posts. The local server would wait for the 8 bytes.
+    let headers = vec![
+        header("content-type", "application/x-www-form-urlencoded"),
+        header("content-length", "8"),
+    ];
     let request = RequestHead {
         method: "POST".into(),
         path: "/login".into(),
-        headers: vec![
-            (
-                "content-type".into(),
-                "application/x-www-form-urlencoded".into(),
-            ),
-            ("content-length".into(), "8".into()),
-        ],
+        headers,
     };
     let (mut send, mut recv) = connection.open_bi().await?;
     send.write_all(&encode_head(&request)?).await?;
     send.finish()?;
 
     let head: ResponseHead = read_head(&mut recv).await?;
-    assert_eq!(head.status, 400);
+    assert_eq!(
+        head.status, 400,
+        "the provider answers 400 to an upload shorter than its content-length: the local server would wait for the rest"
+    );
     assert_eq!(
         hits.load(Ordering::SeqCst) - warm_up_hits,
         0,
@@ -300,5 +316,6 @@ async fn an_upload_shorter_than_its_content_length_is_not_forwarded() -> Result<
     );
 
     connection.close(0u32.into(), b"done");
-    provider.shutdown().await
+    provider.shutdown().await?;
+    Ok(())
 }

@@ -92,14 +92,35 @@ The gate, in order:
 | Step | Task | What it checks |
 | --- | --- | --- |
 | Names | `cargo task naming` | snake_case inside a crate, kebab-case elsewhere |
+| Script language | `cargo task script-language` | every script is TypeScript: no shell, Python or JavaScript |
+| Style | `cargo task style` | the style rules that no lint checks (`scripts/`), with counted exceptions in each `.allow` file |
 | Format | `cargo task fmt` | rustfmt, both workspaces |
-| Lints | `cargo task lint` | clippy with `-D warnings`, native and wasm32 |
+| Lints | `cargo task lint` | clippy with `-D warnings`, native and wasm32; the browser client's copy of the lint tables matches the root's |
 | Tests | `cargo task test` | the Rust unit and integration tests |
 | Docs | `cargo task doc` | rustdoc with `-D warnings`: no broken link |
 | Advisories | `cargo task audit` | RustSec, both lockfiles (`deny.toml`) |
 | Web | `cargo task web` | `tsc` and `bun test` for `web/` |
 
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
+
+### Kani proofs
+
+`cargo task kani` runs the [Kani](https://model-checking.github.io/kani/)
+proofs of the pure cores: the head length of the wire, the byte range of a
+`Range` header, the q-value of `Accept-Encoding`, and the date of a listing.
+Each crate keeps them in a `proofs.rs` behind `#[cfg(kani)]`. They need CBMC,
+so the gate leaves them out, and CI runs them in a job of their own. To run
+them here:
+
+```sh
+cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup
+cargo task kani                                  # every proof
+cargo task kani --harness any_time_gives_a_real_date
+```
+
+Kani passes a cover that no execution reaches, and a proof module that did
+not compile in: the task fails both. A proof gets a `kani::cover!` for each
+branch it means to reach, and stays under 30 s.
 
 CI runs the gate in `.github/workflows/ci.yml`, and the e2e suite in
 `.github/workflows/e2e.yml`. The e2e tests need Google Chrome and the

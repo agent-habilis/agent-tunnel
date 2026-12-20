@@ -1,8 +1,7 @@
 use agent_tunnel_proto::{Change, read_head};
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::RecvStream;
-use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
-
-use crate::err;
+use wasm_bindgen::JsValue;
+use wasm_bindgen::prelude::wasm_bindgen;
 
 /// The changes that a folder provider pushes: see [`Change`].
 #[wasm_bindgen]
@@ -31,9 +30,9 @@ impl TunnelEvents {
         match read_head::<Change>(recv).await {
             Ok(change) => serde_json::to_string(&change)
                 .map(Some)
-                .map_err(|error| err("encode the change", &error)),
+                .map_err(|error| crate::err("encode the change", &error)),
             Err(agent_tunnel_proto::ProtoError::HeadDecode(error)) => {
-                Err(err("read a change", &error))
+                Err(crate::err("read a change", &error))
             }
             // The stream or the connection ended.
             Err(_) => {

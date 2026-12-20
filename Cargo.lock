@@ -62,8 +62,10 @@ dependencies = [
  "libc",
  "notify-debouncer-mini",
  "percent-encoding",
+ "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",
@@ -74,6 +76,7 @@ dependencies = [
 name = "agent-tunnel-proto"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "bs58",
  "habilis-network-iroh-webrtc-transport",
  "serde",
@@ -1402,10 +1405,12 @@ source = "git+https://github.com/agent-habilis/habilis-network?tag=v0.7.1#e73dfd
 dependencies = [
  "anyhow",
  "bytes",
+ "futures",
  "habilis-network-iroh-transport-util",
  "if-addrs",
  "iroh",
  "iroh-base",
+ "js-sys",
  "n0-future",
  "n0-watcher",
  "noq-udp",
@@ -1415,6 +1420,9 @@ dependencies = [
  "str0m-aws-lc-rs",
  "tokio",
  "tracing",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
