@@ -127,19 +127,17 @@ const UploadCard = component(function* () {
     return (
       <section class="card span-8 md-3 upload" attrs={{ 'aria-labelledby': 'h-upload' }}>
         <div class="stack">
-          <div class="row row--between row--top">
-            <div>
-              <p class="kicker" id="h-upload">
-                Upload
-              </p>
-              <p class="figure" id="up-rate">
-                {formatRate(rate.value)}
-              </p>
-            </div>
+          <div class="row row--between">
+            <h2 class="h3" id="h-upload">
+              Upload
+            </h2>
             <span class="quiet" id="up-sent">
               {`${formatBytes(sent.value)} sent`}
             </span>
           </div>
+          <p class="figure" id="up-rate">
+            {formatRate(rate.value)}
+          </p>
           <div class="bars" id="up-bars" attrs={{ 'aria-hidden': 'true' }}>
             {Array.from({ length: BARS }, (_, index) => (
               <i class="bar" title={formatRate(values[index]!)} style={{ '--v': `${(values[index]! / top) * 100}%` }}></i>
