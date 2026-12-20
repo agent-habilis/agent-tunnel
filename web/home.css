@@ -1,4 +1,4 @@
-/* The home page at `/app/`, on the visage design system (web/visage/), laid
+/* The home page at `/`, on the visage design system (web/visage/), laid
    out as its public site page (ideas/spikes/opus/11-agent-gossip-site.html):
    these are that page's own styles, with the content of agent-tunnel. */
 
@@ -219,7 +219,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 @media (prefers-reduced-motion: reduce) { .toast-host .toast { transition: opacity 0.2s; transform: none; } }
 
 
-/* The sharer dashboard (/app/share/). visage's grid shows a hidden box: hide it. */
+/* The sharer dashboard (/dashboard). visage's grid shows a hidden box: hide it. */
 /* The view: set in the head before the first paint, so nothing flashes. */
 :root[data-view='app'] #main,
 :root[data-view='landing'] #app,
