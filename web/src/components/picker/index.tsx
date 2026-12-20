@@ -49,7 +49,7 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
       return (
         <div class="stack picker" id={id('pick')}>
           <div class="strong">{`Sharing ${current.what.charAt(0).toLowerCase()}${current.what.slice(1)} from this tab.`}</div>
-          <div class="row row--wrap">
+          <div class="row row--wrap fill-row">
             <a class="btn btn--primary btn--lg" href={SHARE_PATH} onclick={onScreenLink(SHARE_PATH)}>
               Open the dashboard
             </a>
@@ -58,7 +58,7 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
       )
     return (
       <div class="stack picker" id={id('pick')}>
-        <div class="row row--wrap">
+        <div class="row row--wrap fill-row">
           <button type="button" class="btn btn--primary btn--lg" id={id('share-folder')} disabled={busy} onclick={() => pick('folder')}>
             Share a folder
           </button>
