@@ -94,7 +94,20 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .feature .i-badge[data-hue] { color: var(--label); }
 
 /* Hero. */
-.hero { display: grid; align-content: space-between; gap: calc(var(--space-8) * 3); container-type: inline-size; }
+.hero { display: grid; align-content: space-between; gap: 0; container-type: inline-size; }
+/* The bar and the hero fit the screen: the hero's top is the bar (56px) and
+   2 gaps down, and 1 gap stays under it. The room between the title and the
+   lead is responsive: a spacer row, the only gap, grows to 192px on a tall
+   screen and shrinks to nothing on a short one. svh, the
+   height with the toolbars shown, so the hero does not jump when Safari folds
+   them. Its min-content wins over the cap: a screen too short for the hero
+   lets it grow rather than spill. */
+.card.hero {
+  grid-template-rows: auto minmax(0, calc(var(--space-8) * 3)) auto;
+  max-height: calc(100svh - 56px - 3 * var(--gap) - env(safe-area-inset-top));
+  min-height: min-content;
+}
+.hero > .hero-body { grid-row: 3; }
 .hero .poster { font-size: clamp(3.5rem, 13cqi, 7.5rem); line-height: 0.95; }
 /* The title's box is its letters: from the top of the first line's to the
    baseline of the last, so the tram mark beside it (row--top) lines up with
@@ -367,4 +380,5 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
    tall): the site bar scrolls away rather than keep a fifth of it. */
 @media (max-height: 480px) {
   .sitebar { position: static; }
+  .card.hero { max-height: none; }
 }
