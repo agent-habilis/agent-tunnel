@@ -103,13 +103,6 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .hero .lead { font-size: var(--size-title3); line-height: 1.35; color: var(--text-quiet); max-width: 34ch; }
 /* The lead and the buttons are 2 thoughts: more room than the stack's gap. */
 .hero-body { gap: var(--space-6); }
-/* A wide hero: the buttons at the bottom left, the lead at the bottom right,
-   on one baseline. The lead stays first in the page's order. */
-@container (min-width: 720px) {
-  .hero-body { grid-template-columns: auto auto; justify-content: space-between; align-items: end; }
-  .hero-body > .picker { grid-row: 1; grid-column: 1; }
-  .hero-body > .lead { grid-row: 1; grid-column: 2; text-align: right; }
-}
 /* The tram mark: as tall as the title's 2 lines, from the top of the first
    to the baseline of the second (a line, 0.95em, and a cap height), the
    symbol half of it. In the title's font and size, so the 2 grow together. */
