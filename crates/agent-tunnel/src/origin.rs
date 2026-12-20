@@ -2,10 +2,12 @@
 
 use std::fmt;
 
-use crate::proxy::Upstream;
 use crate::site::Site;
+use crate::upstream::Upstream;
 
+/// What a provider shares: the place its requests are answered from.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum Origin {
     /// A folder of static files, answered by the provider's own HTTP rules.
     Folder(Site),

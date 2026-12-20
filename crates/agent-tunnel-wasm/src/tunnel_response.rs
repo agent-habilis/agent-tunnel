@@ -1,11 +1,9 @@
 use std::cell::{Cell, RefCell};
-use std::io::Write as _;
 
 use agent_tunnel_proto::ResponseHead;
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::RecvStream;
-use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
-
-use crate::err;
+use wasm_bindgen::JsValue;
+use wasm_bindgen::prelude::wasm_bindgen;
 
 /// The largest piece that 1 [`TunnelResponse::read`] returns.
 const CHUNK: usize = 64 * 1024;
@@ -43,10 +41,11 @@ impl TunnelResponse {
 }
 
 fn header<'a>(head: &'a ResponseHead, name: &str) -> Option<&'a str> {
-    head.headers
+    let (_, value) = head
+        .headers
         .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.as_str())
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))?;
+    Some(value.as_str())
 }
 
 /// A streaming decoder: coded bytes in, decoded bytes out.
@@ -77,6 +76,8 @@ impl Decoder {
 
     /// Decode `coded`, and take what is decoded so far.
     fn push(&mut self, coded: &[u8]) -> std::io::Result<Vec<u8>> {
+        use std::io::Write as _;
+
         Ok(match self {
             Self::Gzip(decoder) => {
                 decoder.write_all(coded)?;
@@ -106,6 +107,7 @@ impl Decoder {
 
 #[wasm_bindgen]
 impl TunnelResponse {
+    /// The HTTP status code.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn status(&self) -> u16 {
@@ -139,13 +141,13 @@ impl TunnelResponse {
             let chunk = recv
                 .read_chunk(CHUNK)
                 .await
-                .map_err(|error| err("read the body", &error))?;
+                .map_err(|error| crate::err("read the body", &error))?;
             let mut slot = self.decoder.borrow_mut();
             let Some(chunk) = chunk else {
                 let rest = match slot.as_mut() {
                     Some(decoder) => decoder
                         .finish()
-                        .map_err(|error| err("decode the body", &error))?,
+                        .map_err(|error| crate::err("decode the body", &error))?,
                     None => Vec::new(),
                 };
                 return Ok((!rest.is_empty()).then(|| js_sys::Uint8Array::from(rest.as_slice())));
@@ -159,7 +161,7 @@ impl TunnelResponse {
             };
             let plain = decoder
                 .push(&chunk)
-                .map_err(|error| err("decode the body", &error))?;
+                .map_err(|error| crate::err("decode the body", &error))?;
             // A coded piece can decode to nothing yet: read on.
             if !plain.is_empty() {
                 return Ok(Some(js_sys::Uint8Array::from(plain.as_slice())));

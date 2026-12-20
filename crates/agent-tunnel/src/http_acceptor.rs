@@ -14,12 +14,15 @@ use habilis_network_iroh_webrtc_transport::iroh::protocol::{AcceptError, Protoco
 use tokio::io::{AsyncBufRead, AsyncReadExt as _, AsyncSeekExt as _, BufReader};
 use tokio::sync::broadcast;
 
-use crate::encoding::{self, Coding};
+use crate::coding::Coding;
+use crate::encoding;
 use crate::origin::Origin;
 use crate::path;
-use crate::proxy::{ReplyBody, Upstream};
 use crate::site::{Answer, Site};
+use crate::upstream::{ReplyBody, Upstream};
 
+/// The handler of the HTTP protocol: each stream of a viewer's connection is
+/// 1 request to the origin.
 #[derive(Debug, Clone)]
 pub struct HttpAcceptor {
     origin: Origin,
@@ -30,6 +33,8 @@ pub struct HttpAcceptor {
 }
 
 impl HttpAcceptor {
+    /// A handler that answers from `origin`, and pushes `changes` to each
+    /// viewer.
     #[must_use]
     pub fn new(
         origin: Origin,
@@ -63,15 +68,7 @@ impl ProtocolHandler for HttpAcceptor {
                 break;
             };
             let origin = self.origin.clone();
-            tokio::spawn(async move {
-                let result = match &origin {
-                    Origin::Folder(site) => exchange(site, send, recv).await,
-                    Origin::Port(upstream) => proxy_exchange(upstream, send, recv).await,
-                };
-                if let Err(error) = result {
-                    tracing::debug!(%error, "an exchange failed");
-                }
-            });
+            tokio::spawn(answer(origin, send, recv));
         }
         if let Some(pusher) = pusher {
             pusher.abort();
@@ -83,6 +80,17 @@ impl ProtocolHandler for HttpAcceptor {
             tracing::debug!(%remote, "released the WebRTC session");
         }
         Ok(())
+    }
+}
+
+/// 1 exchange, from the origin: a file of the folder, or the local server.
+async fn answer(origin: Origin, send: SendStream, recv: RecvStream) {
+    let result = match &origin {
+        Origin::Folder(site) => exchange(site, send, recv).await,
+        Origin::Port(upstream) => proxy_exchange(upstream, send, recv).await,
+    };
+    if let Err(error) = result {
+        tracing::debug!(%error, "an exchange failed");
     }
 }
 

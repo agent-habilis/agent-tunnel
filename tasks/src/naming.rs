@@ -110,7 +110,7 @@ pub(crate) fn run(sh: &Shell) -> TaskOutcome {
 ///
 /// `-z` because `git ls-files` shell-quotes any path it considers unusual,
 /// which would then fail the check on the quotes it added itself.
-fn tracked_files(sh: &Shell) -> Result<Vec<String>, xshell::Error> {
+pub(crate) fn tracked_files(sh: &Shell) -> Result<Vec<String>, xshell::Error> {
     let listing = cmd!(sh, "git ls-files -z").quiet().read()?;
     Ok(listing
         .split('\0')

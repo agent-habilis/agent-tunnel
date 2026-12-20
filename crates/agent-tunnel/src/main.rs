@@ -1,17 +1,22 @@
+//! The `agent-tunnel` command: share a folder or a local port, and print
+//! the link.
+
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
-use agent_tunnel::proxy::{Target, Upstream};
 use agent_tunnel::site::Site;
-use agent_tunnel::watch::Watcher;
-use agent_tunnel_proto::relay_ladder;
+use agent_tunnel::target::Target;
+use agent_tunnel::upstream::Upstream;
+use agent_tunnel::watcher::Watcher;
+use agent_tunnel_proto::{Change, relay_ladder};
 use anyhow::{Context as _, Result};
 use clap::{Args, Parser, Subcommand};
 use habilis_network_iroh_webrtc_transport::IceConfig;
 use habilis_network_iroh_webrtc_transport::iroh_base::RelayUrl;
+use tokio::sync::broadcast::Sender;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -96,13 +101,11 @@ async fn main() -> Result<()> {
 
 async fn share_origin(
     origin: Origin,
-    changes: Option<tokio::sync::broadcast::Sender<agent_tunnel_proto::Change>>,
+    changes: Option<Sender<Change>>,
     share: ShareArgs,
 ) -> Result<()> {
     println!("sharing {origin}");
-    let mut edits = changes
-        .as_ref()
-        .map(tokio::sync::broadcast::Sender::subscribe);
+    let mut edits = changes.as_ref().map(Sender::subscribe);
 
     let provider = Provider::spawn(ProviderOpts {
         origin,
@@ -148,5 +151,5 @@ async fn share_origin(
             }
         }
     }
-    provider.shutdown().await
+    Ok(provider.shutdown().await?)
 }
