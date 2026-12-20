@@ -119,7 +119,7 @@ const { tailnet, port, args } = parse(process.argv.slice(2))
 if (!existsSync(PROVIDER)) fail('no provider build: run `cargo task dev`, or `cargo build -p agent-tunnel`')
 
 start('the web server', ['bun', '--watch', 'web/server.ts'], { PORT: String(port) })
-await waitFor(`http://localhost:${port}/app/`, 'the web server')
+await waitFor(`http://localhost:${port}/`, 'the web server')
 
 let webUrl = `http://localhost:${port}`
 if (tailnet) {
@@ -130,8 +130,8 @@ if (tailnet) {
   start('tailscale serve', [cli, 'serve', `--https=${port}`, `http://localhost:${port}`])
   cleanup = () => void Bun.spawnSync([cli, 'serve', `--https=${port}`, 'off'], { stdout: 'ignore', stderr: 'ignore' })
   webUrl = `https://${name}:${port}`
-  await waitFor(`${webUrl}/app/`, 'tailscale serve')
+  await waitFor(`${webUrl}/`, 'tailscale serve')
 }
 
-console.log(`\nweb app  ${webUrl}/app/\n`)
+console.log(`\nweb app  ${webUrl}/\n`)
 start('the provider', [PROVIDER, ...args, '--web-url', webUrl])

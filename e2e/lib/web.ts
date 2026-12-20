@@ -12,7 +12,7 @@ export type Web = { url: string; stop(): Promise<void> };
 export async function startWeb(opts: ProcOptions): Promise<Web> {
   if (process.env.E2E_WEB_EXTERNAL === "1") {
     const url = `http://localhost:${Number(process.env.E2E_WEB_PORT ?? 3000)}`;
-    await until(`a web server at ${url}`, () => fetch(`${url}/app/`).then((r) => r.ok, () => false));
+    await until(`a web server at ${url}`, () => fetch(`${url}/`).then((r) => r.ok, () => false));
     console.log(`web · external ${url}`);
     return { url, stop: async () => {} };
   }

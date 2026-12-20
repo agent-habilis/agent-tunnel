@@ -31,7 +31,7 @@ Build the app and start the web server:
 
 ```sh
 cargo task web-wasm         # the pinned wasm-bindgen into .tools/, then the build
-bun web/server.ts           # http://localhost:3000/app/
+bun web/server.ts           # http://localhost:3000/
 ```
 
 Share a folder from a terminal:
