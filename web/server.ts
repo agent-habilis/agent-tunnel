@@ -164,6 +164,25 @@ const APP: Record<string, Asset> = {
 }
 const shellPage = asset(await page('shell.html'), HTML)
 
+/**
+ * `url` with the scheme of `referer` when the 2 have the same host. The edge
+ * ends TLS, so this server sees `http://agent-tunnel.net/about` for a page
+ * whose referrer is `https://agent-tunnel.net/...`: the same site, which a
+ * check of the origin would take for another.
+ */
+function asSeenBy(url: URL, referer: string | null): URL {
+  let source: URL
+  try {
+    source = new URL(referer ?? '')
+  } catch {
+    return url
+  }
+  if (source.host !== url.host || source.protocol === url.protocol) return url
+  const seen = new URL(url)
+  seen.protocol = source.protocol
+  return seen
+}
+
 const server = Bun.serve({
   port: PORT,
   fetch(request) {
@@ -173,7 +192,8 @@ const server = Bun.serve({
     // out of its scope. The referrer names the frame: back below it. 307
     // keeps the method and body of a form post.
     if (request.headers.get('sec-fetch-dest') === 'iframe') {
-      const target = frameUrlFor(url, request.headers.get('referer'))
+      const referer = request.headers.get('referer')
+      const target = frameUrlFor(asSeenBy(url, referer), referer)
       if (target) return new Response(null, { status: 307, headers: { location: target, ...NO_CACHE } })
     }
     const app = APP[url.pathname]
