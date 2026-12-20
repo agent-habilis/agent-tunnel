@@ -104,6 +104,8 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
    the text, not with the space around it. */
 .hero .poster { text-box: trim-both cap alphabetic; }
 .hero .lead { font-size: var(--size-title3); line-height: 1.35; color: var(--text-quiet); max-width: 34ch; }
+/* The lead and the buttons are 2 thoughts: more room than the stack's gap. */
+.hero-body { gap: var(--space-6); }
 /* The tram mark: as tall as the title's 2 lines, from the top of the first
    to the baseline of the second (a line, 0.95em, and a cap height), the
    symbol half of it. In the title's font and size, so the 2 grow together. */
@@ -124,6 +126,8 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .field .mono { line-height: 1.4; }
 
 /* Install steps. */
+/* The install card spaces its parts as a feature card does. */
+.install { gap: var(--space-6); }
 .steps { display: grid; gap: var(--space-4); }
 .steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; }
 .steps > li > .field { grid-column: 1 / -1; }
@@ -135,6 +139,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-7) var(--space-2) var(--space-2); }
 @media (max-width: 639px) {
   .feature { min-height: 0; gap: var(--space-5); }
+  .install { gap: var(--space-5); }
 }
 
 .site-footer { margin-top: var(--space-6); gap: var(--space-4); }
