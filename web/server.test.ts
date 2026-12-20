@@ -68,6 +68,17 @@ test('a root-absolute link of the shared site goes back below its frame', async 
   }
 })
 
+test('behind an edge that ends TLS, a frame referrer of https is the same site', async () => {
+  // The server sees http; the browser's referrer says https, on the same host.
+  const host = new URL(BASE).host
+  const response = await fetch(`${BASE}/about`, {
+    redirect: 'manual',
+    headers: { 'sec-fetch-dest': 'iframe', referer: `https://${host}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/blog/` },
+  })
+  expect(response.status).toBe(307)
+  expect(response.headers.get('location')).toBe(`https://${host}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/about`)
+})
+
 test('the web app is not moved for a frame of its own, or a page with no frame referrer', async () => {
   const shell = await fetch(`${BASE}/share/7g2fmCKyZdoZAM/`, {
     redirect: 'manual',
