@@ -5,6 +5,8 @@
 import { component } from 'visage-dom'
 
 import { Picker } from '../../components/picker/index.tsx'
+import { StatusBadge } from '../../components/status-badge/index.tsx'
+import { session } from '../../state.ts'
 import { copy } from '../../components/toast/index.tsx'
 
 const STEPS = [
@@ -51,9 +53,13 @@ export const HomePage = component(function* () {
           </span>
         </div>
         <div class="stack hero-body">
-          <div class="lead">
-            Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No
-            server stores a byte.
+          <div class="stack">
+            {/* This tab shares: the dashboard's badge, over the lead. */}
+            {session.value ? <StatusBadge hue="green">Sharing</StatusBadge> : null}
+            <div class="lead">
+              Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No
+              server stores a byte.
+            </div>
           </div>
           <Picker landing />
         </div>
