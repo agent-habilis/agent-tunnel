@@ -12,7 +12,7 @@ import { endProgress, showError, startProgress } from '../toast/index.tsx'
 import { fileSource, liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
 import { changeScreen, onScreenLink, toDashboard } from '../../screen.ts'
 import { phase, session, share } from '../../state.ts'
-import { SHARE_PATH } from '../../utils/route.ts'
+import { DASHBOARD_PATH } from '../../utils/route.ts'
 
 type Kind = 'folder' | 'file'
 
@@ -52,7 +52,7 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
           {/* The dashboard's badge over the button, so the 2 screens say it the same way. */}
           <StatusBadge hue="green">Sharing</StatusBadge>
           <div class="row row--wrap fill-row">
-            <a class="btn btn--primary btn--lg" href={SHARE_PATH} onclick={onScreenLink(SHARE_PATH)}>
+            <a class="btn btn--primary btn--lg" href={DASHBOARD_PATH} onclick={onScreenLink(DASHBOARD_PATH)}>
               Open the dashboard
             </a>
           </div>

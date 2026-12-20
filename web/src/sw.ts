@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 /**
- * Answers every fetch under `/app/_site/<hash>/` over the tunnel that the shell
+ * Answers every fetch under `/share/_site/<hash>/` over the tunnel that the shell
  * page holds. See `messages.ts` for the protocol.
  */
 import { frameUrlFor, isShellOf, siteLocation, siteRequest, type SiteRequest } from './utils/route.ts'

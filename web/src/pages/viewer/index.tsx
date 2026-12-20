@@ -1,5 +1,5 @@
 /**
- * The Viewer page at `/app/<hash>/<path>`: the shared site in a frame that
+ * The Viewer page at `/share/<hash>/<path>`: the shared site in a frame that
  * takes the whole viewport, and the floating status over it.
  *
  * The frame is in shell.html, not rendered here: a browser restores a frame's

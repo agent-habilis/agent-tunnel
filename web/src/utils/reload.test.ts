@@ -15,7 +15,7 @@ test('any other change, or an unknown one, reloads the page', () => {
 })
 
 test('a busted href keeps its own query and replaces an older stamp', () => {
-  const once = bustCache('http://x/app/_site/h/f/site.css?v=2', 1)
-  expect(once).toBe('http://x/app/_site/h/f/site.css?v=2&agent-tunnel-reload=1')
-  expect(bustCache(once, 2)).toBe('http://x/app/_site/h/f/site.css?v=2&agent-tunnel-reload=2')
+  const once = bustCache('http://x/share/_site/h/f/site.css?v=2', 1)
+  expect(once).toBe('http://x/share/_site/h/f/site.css?v=2&agent-tunnel-reload=1')
+  expect(bustCache(once, 2)).toBe('http://x/share/_site/h/f/site.css?v=2&agent-tunnel-reload=2')
 })

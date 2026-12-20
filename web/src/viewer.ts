@@ -15,7 +15,7 @@ import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type 
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect.ts'
 import { reloadPlan, swapStylesheets } from './utils/reload.ts'
 import { MODE_HEADER } from './utils/site.ts'
-import { newFrameId, shellLinkFor, shellRoute, sitePath } from './utils/route.ts'
+import { newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath } from './utils/route.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -206,7 +206,7 @@ function followFrame(frame: HTMLIFrameElement): void {
 }
 
 async function registerWorker(): Promise<void> {
-  await navigator.serviceWorker.register('/sw.js', { scope: '/app/' })
+  await navigator.serviceWorker.register('/sw.js', { scope: SHARE_PREFIX })
   await navigator.serviceWorker.ready
 }
 

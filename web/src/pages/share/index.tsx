@@ -1,5 +1,5 @@
 /**
- * The Share page: the sharer dashboard, the app at `/app/share/`. Idle, it has its own way to
+ * The Share page: the sharer dashboard, the app at `/dashboard`. Idle, it has its own way to
  * share; sharing, it shows the link, the status, the upload and what the
  * viewers ask for.
  */
