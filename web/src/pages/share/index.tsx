@@ -73,7 +73,7 @@ const LinkCard = component<{ current: Session }>(function* (props) {
               </button>
             </span>
           </div>
-          <div class="row row--wrap">
+          <div class="row row--wrap split-row">
             <a id="open" class="btn btn--primary" href={current.link} target="_blank" rel="noopener">
               Open<span class="i i-arrow"></span>
             </a>
