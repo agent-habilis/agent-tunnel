@@ -195,7 +195,7 @@ async fn requests_reach_the_local_server() -> Result<()> {
 
     let headers = vec![
         pair("origin", "https://agent-tunnel.net"),
-        pair("referer", "https://agent-tunnel.net/app/_site/h/f/"),
+        pair("referer", "https://agent-tunnel.net/share/_site/h/f/"),
         pair("content-type", "application/json"),
     ];
     let (head, body) = request(&connection, "POST", "/echo", headers, b"{\"n\":1}").await?;

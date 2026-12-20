@@ -1,5 +1,5 @@
 /**
- * The Home page, the landing page at `/app/`: the hero with the picker, which
+ * The Home page, the landing page at `/`: the hero with the picker, which
  * starts a share in place, the install steps, the features and the footer.
  */
 import { component } from 'visage-dom'

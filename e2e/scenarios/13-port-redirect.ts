@@ -15,6 +15,6 @@ export default {
     await inFrame(tab, "doc.querySelector('#login').submit()");
     await h1Is(tab, "Welcome ada");
     const path = await framePath(tab);
-    assert(path.startsWith("/app/_site/") && path.endsWith("/welcome"), `the redirect stays in the frame (got ${path})`);
+    assert(path.startsWith("/share/_site/") && path.endsWith("/welcome"), `the redirect stays in the frame (got ${path})`);
   },
 } satisfies Scenario;

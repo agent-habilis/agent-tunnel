@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import {
+  legacyPath,
   frameUrlFor,
   isShellOf,
   newFrameId,
@@ -16,44 +17,45 @@ const HASH = 'Kq3zXv9a'
 const FRAME = '1f2e3d4c'
 
 test('a shell path gives its hash and the site path below it', () => {
-  expect(shellRoute(`/app/${HASH}/`)).toEqual({ hash: HASH, path: '/' })
-  expect(shellRoute(`/app/${HASH}`)).toEqual({ hash: HASH, path: '/' })
-  expect(shellRoute(`/app/${HASH}/docs/a.html`)).toEqual({ hash: HASH, path: '/docs/a.html' })
+  expect(shellRoute(`/share/${HASH}/`)).toEqual({ hash: HASH, path: '/' })
+  expect(shellRoute(`/share/${HASH}`)).toEqual({ hash: HASH, path: '/' })
+  expect(shellRoute(`/share/${HASH}/docs/a.html`)).toEqual({ hash: HASH, path: '/docs/a.html' })
 })
 
 test('a folder named site is an ordinary deep link', () => {
-  expect(shellRoute(`/app/${HASH}/site/`)).toEqual({ hash: HASH, path: '/site/' })
-  expect(siteRequest(new URL(`http://x/app/${HASH}/site/`))).toBeNull()
+  expect(shellRoute(`/share/${HASH}/site/`)).toEqual({ hash: HASH, path: '/site/' })
+  expect(siteRequest(new URL(`http://x/share/${HASH}/site/`))).toBeNull()
 })
 
-test('the home page and a frame URL are not shell paths', () => {
-  expect(shellRoute('/app/')).toBeNull()
-  expect(shellRoute(`/app/_site/${HASH}/`)).toBeNull()
+test('the share prefix alone and a frame URL are not shell paths', () => {
+  expect(shellRoute('/share/')).toBeNull()
+  expect(shellRoute('/')).toBeNull()
+  expect(shellRoute(`/share/_site/${HASH}/`)).toBeNull()
 })
 
 test('a hash with a non-Base58 character is refused', () => {
-  expect(shellRoute('/app/abc0/')).toBeNull()
-  expect(siteRequest(new URL(`http://x/app/_site/a-b/${FRAME}/`))).toBeNull()
+  expect(shellRoute('/share/abc0/')).toBeNull()
+  expect(siteRequest(new URL(`http://x/share/_site/a-b/${FRAME}/`))).toBeNull()
 })
 
 test('a frame URL maps to the path below the site root, with its query', () => {
-  expect(siteRequest(new URL(`http://x/app/_site/${HASH}/${FRAME}/css/a.css?v=2`))).toEqual({
+  expect(siteRequest(new URL(`http://x/share/_site/${HASH}/${FRAME}/css/a.css?v=2`))).toEqual({
     hash: HASH,
     frame: FRAME,
     path: '/css/a.css?v=2',
   })
-  expect(siteRequest(new URL(`http://x/app/_site/${HASH}/${FRAME}`))?.path).toBe('/')
-  expect(siteRequest(new URL(`http://x/app/_site/${HASH}/${FRAME}/`))?.path).toBe('/')
+  expect(siteRequest(new URL(`http://x/share/_site/${HASH}/${FRAME}`))?.path).toBe('/')
+  expect(siteRequest(new URL(`http://x/share/_site/${HASH}/${FRAME}/`))?.path).toBe('/')
 })
 
 test('a URL outside the frame prefix is not a site request', () => {
-  expect(siteRequest(new URL(`http://x/app/${HASH}/`))).toBeNull()
+  expect(siteRequest(new URL(`http://x/share/${HASH}/`))).toBeNull()
   expect(siteRequest(new URL('http://x/sw.js'))).toBeNull()
 })
 
 test('a frame URL needs its frame id', () => {
-  expect(siteRequest(new URL(`http://x/app/_site/${HASH}/`))).toBeNull()
-  expect(siteRequest(new URL(`http://x/app/_site/${HASH}/not-hex/`))).toBeNull()
+  expect(siteRequest(new URL(`http://x/share/_site/${HASH}/`))).toBeNull()
+  expect(siteRequest(new URL(`http://x/share/_site/${HASH}/not-hex/`))).toBeNull()
 })
 
 test('a new frame id is hex, and 2 are not the same', () => {
@@ -72,47 +74,54 @@ test('the builders and the parsers agree', () => {
 })
 
 test('a frame location gives the shell link to share, with query and fragment', () => {
-  expect(shellLinkFor(new URL(`http://x/app/_site/${HASH}/${FRAME}/docs/?q=1#top`))).toBe(`/app/${HASH}/docs/?q=1#top`)
-  expect(shellLinkFor(new URL(`http://x/app/_site/${HASH}/${FRAME}`))).toBe(`/app/${HASH}/`)
+  expect(shellLinkFor(new URL(`http://x/share/_site/${HASH}/${FRAME}/docs/?q=1#top`))).toBe(`/share/${HASH}/docs/?q=1#top`)
+  expect(shellLinkFor(new URL(`http://x/share/_site/${HASH}/${FRAME}`))).toBe(`/share/${HASH}/`)
   expect(shellLinkFor(new URL('http://x/elsewhere'))).toBeNull()
 })
 
 test('the worker finds the shell of its hash, and only that one', () => {
-  expect(isShellOf('http://localhost:3000/app/Abc/', 'Abc')).toBe(true)
-  expect(isShellOf('http://localhost:3000/app/Abc/docs/a.html', 'Abc')).toBe(true)
-  expect(isShellOf('http://localhost:3000/app/_site/Abc/', 'Abc')).toBe(false)
-  expect(isShellOf('http://localhost:3000/app/Xyz/', 'Abc')).toBe(false)
+  expect(isShellOf('http://localhost:3000/share/Abc/', 'Abc')).toBe(true)
+  expect(isShellOf('http://localhost:3000/share/Abc/docs/a.html', 'Abc')).toBe(true)
+  expect(isShellOf('http://localhost:3000/share/_site/Abc/', 'Abc')).toBe(false)
+  expect(isShellOf('http://localhost:3000/share/Xyz/', 'Abc')).toBe(false)
 })
 
 test('a root-absolute location moves below the frame; any other stays', () => {
   const site = { hash: HASH, frame: FRAME }
-  expect(siteLocation('/login?next=/', site)).toBe(`/app/_site/${HASH}/${FRAME}/login?next=/`)
+  expect(siteLocation('/login?next=/', site)).toBe(`/share/_site/${HASH}/${FRAME}/login?next=/`)
   expect(siteLocation('docs/?x=1', site)).toBe('docs/?x=1')
   expect(siteLocation('//cdn.example/a.js', site)).toBe('//cdn.example/a.js')
   expect(siteLocation('https://example.com/', site)).toBe('https://example.com/')
 })
 
 test('a root-absolute request of the shared site goes below its frame', () => {
-  const frameUrl = `http://x/app/_site/${HASH}/${FRAME}/blog/post.html`
+  const frameUrl = `http://x/share/_site/${HASH}/${FRAME}/blog/post.html`
   expect(frameUrlFor(new URL('http://x/api/users?page=2'), frameUrl)).toBe(
-    `http://x/app/_site/${HASH}/${FRAME}/api/users?page=2`,
+    `http://x/share/_site/${HASH}/${FRAME}/api/users?page=2`,
   )
-  expect(frameUrlFor(new URL('http://x/'), frameUrl)).toBe(`http://x/app/_site/${HASH}/${FRAME}/`)
-  // The app's own paths too: from inside the frame, `/app/` is the site's.
-  expect(frameUrlFor(new URL('http://x/app/'), frameUrl)).toBe(`http://x/app/_site/${HASH}/${FRAME}/app/`)
+  expect(frameUrlFor(new URL('http://x/'), frameUrl)).toBe(`http://x/share/_site/${HASH}/${FRAME}/`)
+  // The app's own paths too: from inside the frame, `/dashboard` is the site's.
+  expect(frameUrlFor(new URL('http://x/dashboard'), frameUrl)).toBe(`http://x/share/_site/${HASH}/${FRAME}/dashboard`)
 })
 
 test('a request from the web app itself, or to a frame URL, stays', () => {
-  const frameUrl = `http://x/app/_site/${HASH}/${FRAME}/`
-  expect(frameUrlFor(new URL('http://x/shell.js'), `http://x/app/${HASH}/`)).toBeNull()
-  expect(frameUrlFor(new URL('http://x/home.js'), 'http://x/app/')).toBeNull()
-  expect(frameUrlFor(new URL(`http://x/app/_site/${HASH}/${FRAME}/a.css`), frameUrl)).toBeNull()
+  const frameUrl = `http://x/share/_site/${HASH}/${FRAME}/`
+  expect(frameUrlFor(new URL('http://x/shell.js'), `http://x/share/${HASH}/`)).toBeNull()
+  expect(frameUrlFor(new URL('http://x/home.js'), 'http://x/')).toBeNull()
+  expect(frameUrlFor(new URL(`http://x/share/_site/${HASH}/${FRAME}/a.css`), frameUrl)).toBeNull()
   expect(frameUrlFor(new URL('http://x/api'), null)).toBeNull()
   expect(frameUrlFor(new URL('http://x/api'), '')).toBeNull()
-  expect(frameUrlFor(new URL('http://x/api'), `http://other/app/_site/${HASH}/${FRAME}/`)).toBeNull()
+  expect(frameUrlFor(new URL('http://x/api'), `http://other/share/_site/${HASH}/${FRAME}/`)).toBeNull()
 })
 
-test('the sharer dashboard is a page, never a hash', () => {
-  expect(shellRoute('/app/share/')).toBeNull()
-  expect(shellRoute('/app/share')).toBeNull()
+test('the first layout, under /app/, maps to this one', () => {
+  expect(legacyPath('/app')).toBe('/')
+  expect(legacyPath('/app/')).toBe('/')
+  expect(legacyPath('/app/share')).toBe('/dashboard')
+  expect(legacyPath('/app/share/')).toBe('/dashboard')
+  expect(legacyPath(`/app/${HASH}/docs/a.html`)).toBe(`/share/${HASH}/docs/a.html`)
+  expect(legacyPath(`/app/_site/${HASH}/${FRAME}/x`)).toBe(`/share/_site/${HASH}/${FRAME}/x`)
+  expect(legacyPath('/')).toBeNull()
+  expect(legacyPath('/application')).toBeNull()
+  expect(legacyPath(`/share/${HASH}/`)).toBeNull()
 })
