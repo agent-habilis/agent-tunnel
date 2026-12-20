@@ -94,7 +94,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .feature .i-badge[data-hue] { color: var(--label); }
 
 /* Hero. */
-.hero { display: grid; align-content: space-between; gap: calc(var(--space-8) * 2); container-type: inline-size; }
+.hero { display: grid; align-content: space-between; gap: calc(var(--space-8) * 3); container-type: inline-size; }
 .hero .poster { font-size: clamp(3.5rem, 13cqi, 7.5rem); line-height: 0.95; }
 /* The title's box is its letters: from the top of the first line's to the
    baseline of the last, so the tram mark beside it (row--top) lines up with
