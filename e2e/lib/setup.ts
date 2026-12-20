@@ -29,7 +29,13 @@ export async function viewSample(ctx: Context, args: string[] = []): Promise<Vie
  */
 export async function shareFromHome(ctx: Context, page: Page, button: string, setup = ""): Promise<string> {
   await page.navigate(ctx.homeUrl);
-  if (setup) await page.evaluate(setup);
+  if (setup) {
+    // A setup that fails says where the page runs: a share needs a secure context.
+    await page.evaluate(setup).catch(async (error: Error) => {
+      const where = await page.evaluate<string>("JSON.stringify({ href: location.href, origin: location.origin, secure: isSecureContext })").catch(() => "nothing");
+      throw new Error(`${error.message}; the tab is ${where}`);
+    });
+  }
   const describe = async (error: Error): Promise<never> => {
     const seen = await page
       .evaluate<string>(`JSON.stringify({

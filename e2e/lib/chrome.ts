@@ -226,6 +226,20 @@ export class ChromePage implements Page {
     else await this.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: true });
   }
 
+  async tap(selector: string) {
+    const point = await this.evaluate<{ x: number; y: number }>(`(() => {
+      const frame = document.querySelector('#site')
+      const target = frame.contentDocument.querySelector(${JSON.stringify(selector)})
+      target.scrollIntoView({ block: 'center' })
+      const outer = frame.getBoundingClientRect()
+      const inner = target.getBoundingClientRect()
+      return { x: outer.left + inner.left + inner.width / 2, y: outer.top + inner.top + inner.height / 2 }
+    })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await this.send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+    }
+  }
+
   /** A crashed tab never answers the command, so do not wait for a reply. */
   async crash() {
     void this.send("Page.crash").catch(() => {});

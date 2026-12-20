@@ -36,6 +36,11 @@ export interface Page {
   close(): Promise<void>;
   /** Click the first element that matches `selector`. Chrome gives the click a user gesture; Safari cannot. */
   click(selector: string): Promise<void>;
+  /**
+   * A real click on `selector` in the frame `#site`, at its place on the screen: a user gesture, which
+   * a click from a script is not, so the page may open a tab with it.
+   */
+  tap(selector: string): Promise<void>;
   /** A viewport `width` px wide, or the real one for `null`. */
   viewport(width: number | null): Promise<void>;
   /**
@@ -52,5 +57,10 @@ export interface Browser {
   page(): Promise<Page>;
   /** A new tab on `url`. */
   newPage(url?: string): Promise<Page>;
+  /**
+   * The tab whose URL ends with `suffix`, once there is one: a tab that a page opened by itself, such
+   * as a plain text file, which the viewer opens in a tab of its own.
+   */
+  openedPage(suffix: string): Promise<Page>;
   close(): Promise<void>;
 }

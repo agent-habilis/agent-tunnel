@@ -4,9 +4,8 @@
 // Each takes a viewer that shows the sample site's home, and leaves it on some other page.
 
 import type { Browser, Page } from "./browser";
-import type { Chrome } from "./chrome";
 import { knownFailure } from "./known";
-import { click, h1Is, inFrame, onWebRtc, shellPath, tap } from "./viewer";
+import { click, h1Is, inFrame, onWebRtc, shellPath } from "./viewer";
 import { assert, assertEqual, until } from "./wait";
 
 type Log = (message: string) => void;
@@ -127,13 +126,8 @@ export async function checkListing(page: Page, browser: Browser, log: Log) {
   await h1Is(page, "Index of /files/docs/");
   assertEqual(await shellPath(page), `${root}files/docs/`, "Parent Directory goes 1 folder up");
   // Plain text opens in a tab of its own, reflowed to the screen; the viewer stays on the listing.
-  // The tab needs a real mouse click, which only a DevTools command sends: Safari cannot.
-  if (browser.kind !== "chrome") {
-    log(`${browser.kind}: a file that opens in a tab of its own is not checked (it needs a real click)`);
-    return;
-  }
-  await tap(page, 'a[href="guide.md"]');
-  const tab = await (browser as Chrome).openedPage("/files/docs/guide.md");
+  await page.tap('a[href="guide.md"]');
+  const tab = await browser.openedPage("/files/docs/guide.md");
   const guide = await until("the file opens from the listing in a tab of its own", () =>
     tab.evaluate<string | null>(`document.body?.innerText.includes('# Guide') ? document.body.innerText : null`),
   );

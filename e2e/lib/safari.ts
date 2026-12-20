@@ -147,6 +147,23 @@ export class Safari implements Browser {
     return page;
   }
 
+  /** The window whose URL ends with `suffix`, once there is one: a window that a page opened by itself. */
+  async openedPage(suffix: string): Promise<Page> {
+    const handle = await until(`a window on …${suffix}`, () =>
+      this.chainOnly(async () => {
+        const open: string[] = await this.call("GET", "/window/handles");
+        for (const each of open) {
+          await this.call("POST", "/window", { handle: each });
+          this.current = each;
+          const url: string = await this.call("GET", "/url");
+          if (url.endsWith(suffix)) return each;
+        }
+        return null;
+      }),
+    );
+    return new SafariPage(this, handle);
+  }
+
   private chainOnly<T>(command: () => Promise<T>): Promise<T> {
     const run = this.chain.then(command);
     this.chain = run.catch(() => {});
@@ -203,6 +220,24 @@ class SafariPage implements Page {
     await this.run(() => this.browser.call("POST", "/execute/sync", { script: "document.querySelector(arguments[0]).click()", args: [selector] }));
   }
 
+  /**
+   * The WebDriver element click: a trusted click, which the page may open a tab with. Like `click`, it
+   * sends no input event to a window without focus, so the window comes to the front first.
+   */
+  async tap(selector: string) {
+    await this.run(async () => {
+      await this.browser.call("POST", "/execute/sync", { script: "window.focus()", args: [] });
+      const frame = await this.browser.call("POST", "/element", { using: "css selector", value: "#site" });
+      await this.browser.call("POST", "/frame", { id: frame });
+      try {
+        const target = await this.browser.call("POST", "/element", { using: "css selector", value: selector });
+        await this.browser.call("POST", `/element/${target[ELEMENT]}/click`, {});
+      } finally {
+        await this.browser.call("POST", "/frame/parent", {});
+      }
+    });
+  }
+
   private original: { width: number; height: number } | null = null;
 
   async viewport(width: number | null) {
@@ -223,6 +258,9 @@ class SafariPage implements Page {
     this.browser.forget(this.handle);
   }
 }
+
+/** The key that WebDriver gives an element reference. */
+const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 
 /** One WebDriver command: the `value` of the answer, or an error with the text Safari gave. */
 async function request(base: string, method: string, path: string, body?: unknown): Promise<any> {

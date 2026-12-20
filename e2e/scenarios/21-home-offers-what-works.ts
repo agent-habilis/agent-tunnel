@@ -16,7 +16,9 @@ export default {
           const button = document.querySelector(id)
           return button !== null && !button.hidden && getComputedStyle(button).display !== 'none' && !button.disabled
         }
-        return { folder: shown('#share-folder'), file: shown('#share-file') }
+        const offers = { folder: shown('#share-folder'), file: shown('#share-file') }
+        // The server draws the buttons off: they are on once the page script took the page over.
+        return offers.folder && offers.file && offers
       })()`),
     );
     ctx.log(`${browser.kind}: ${JSON.stringify(offers)}`);
