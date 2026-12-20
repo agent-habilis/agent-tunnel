@@ -3,9 +3,13 @@
 //
 // Each takes a viewer that shows the sample site's home, and leaves it on some other page.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { Browser, Page } from "./browser";
 import { knownFailure } from "./known";
 import { click, h1Is, inFrame, onWebRtc, shellPath } from "./viewer";
+import { SAMPLE_SITE } from "./scenario";
 import { assert, assertEqual, until } from "./wait";
 
 type Log = (message: string) => void;
@@ -113,11 +117,23 @@ export async function checkListing(page: Page, browser: Browser, log: Log) {
   await h1Is(page, "Index of /files/");
   const names = await inFrame<string[]>(page, `[...doc.querySelectorAll('td a')].map((a) => a.textContent)`);
   log(`files/ lists: ${names.join(", ")}`);
+  // Safari's origin private file system stores a name in the decomposed form (NFD): the listing shows the form of the file system.
   assertEqual(
-    names,
+    names.map((name) => name.normalize("NFC")),
     ["Parent Directory", "docs/", "empty/", "café.txt", "data.json", "name with spaces.txt", "photo.jpg", "readme.txt", "table.csv"],
     "the listing shows folders first, then files, without hidden names",
   );
+  // A link from the listing, in the form that it lists, gets the file.
+  const cafe = await inFrame<{ status: number; bytes: number[] }>(
+    page,
+    `(async () => {
+      const link = [...doc.querySelectorAll('td a')].find((a) => a.textContent.normalize('NFC') === 'café.txt')
+      const response = await win.fetch(link.getAttribute('href'))
+      return { status: response.status, bytes: [...new Uint8Array(await response.arrayBuffer())] }
+    })()`,
+  );
+  assertEqual(cafe.status, 200, "the link to café.txt from the listing gets 200");
+  assertEqual(cafe.bytes, [...readFileSync(join(SAMPLE_SITE, "files/café.txt"))], "the link to café.txt from the listing gets the same bytes");
   await click(page, 'a[href="docs/"]');
   await h1Is(page, "Index of /files/docs/");
   await click(page, 'a[href="deep/"]');
