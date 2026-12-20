@@ -55,11 +55,11 @@ const LinkCard = component<{ current: Session }>(function* (props) {
     const current = props.current
     const stopping = phase.value === 'stopping'
     return (
-      <section class="card span-12" attrs={{ 'aria-labelledby': 'h-dashboard' }}>
+      <section class="card span-12" attrs={{ 'aria-labelledby': 'h-sharing' }}>
         <div class="stack">
-          <span class="badge self-start" dataset={{ hue: 'green' }}>
-            <span class="dot" dataset={{ hue: 'green' }}></span>Sharing
-          </span>
+          <h2 class="h3" id="h-sharing">
+            Sharing
+          </h2>
           <div class="row row--wrap link-row">
             <span class="field field--block grow">
               <input id="link" class="mono" type="text" readOnly value={current.link} attrs={{ 'aria-label': 'Viewer link' }} />
@@ -93,7 +93,11 @@ const StatusCard = component<{ current: Session }>(function* (props) {
           </h2>
           <dl class="kv">
             <dt>Status</dt>
-            <dd class="sharing-state">connected</dd>
+            <dd>
+              <span class="badge" dataset={{ hue: 'green' }}>
+                <span class="dot" dataset={{ hue: 'green' }}></span>connected
+              </span>
+            </dd>
             <dt>Viewers</dt>
             <dd id="st-viewers">{String(viewers.value)}</dd>
             <dt>Rate</dt>

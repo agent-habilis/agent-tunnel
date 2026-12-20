@@ -233,7 +233,6 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
    room above it, as it opens the page right under the bar. */
 .page-head { padding-top: var(--space-5); }
 
-.dashboard .sharing-state { color: var(--green); font-weight: var(--weight-strong); }
 /* As tall as the Status card beside it. */
 .upload .bars { height: 75px; }
 .upload .bar { --hue: var(--blue); }
