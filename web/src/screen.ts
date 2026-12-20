@@ -1,15 +1,15 @@
 /**
- * The 2 screens of the page: the landing page at `/app/`, the dashboard at
- * `/app/share/`. A script in the head sets the first one before the first
+ * The 2 screens of the page: the landing page at `/`, the dashboard at
+ * `/dashboard`. A script in the head sets the first one before the first
  * paint; these keep it in step after.
  */
 import { flushSync } from 'visage-dom'
 
-import { SHARE_PATH } from './utils/route.ts'
+import { DASHBOARD_PATH } from './utils/route.ts'
 
 /** Show the screen of the current address, through `data-view` on the root. */
 export function showView(): void {
-  document.documentElement.dataset.view = location.pathname === SHARE_PATH ? 'app' : 'landing'
+  document.documentElement.dataset.view = location.pathname === DASHBOARD_PATH ? 'app' : 'landing'
 }
 
 /**
@@ -34,13 +34,13 @@ export function changeScreen(change: () => void): Promise<void> {
 
 /** To the dashboard, with no load: this tab is the server. */
 export function toDashboard(): void {
-  if (location.pathname !== SHARE_PATH) history.pushState(null, '', SHARE_PATH)
+  if (location.pathname !== DASHBOARD_PATH) history.pushState(null, '', DASHBOARD_PATH)
   showView()
   window.scrollTo({ top: 0 })
 }
 
 /**
- * To a screen of the page, `/app/` or `/app/share/`, with a cross-fade and no
+ * To a screen of the page, `/` or `/dashboard`, with a cross-fade and no
  * load: a share runs on in this tab, whichever screen shows.
  */
 export function go(path: string): void {

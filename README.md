@@ -59,7 +59,7 @@ cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel
 ```
 
 To share from a browser tab, there is nothing to install: open
-https://agent-tunnel.net/app/.
+https://agent-tunnel.net/.
 
 <br>
 
@@ -96,7 +96,7 @@ Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
 
 ### From a browser tab
 
-1. Open https://agent-tunnel.net/app/.
+1. Open https://agent-tunnel.net/.
 2. Click **Share a folder** or **Share a file**.
 3. Open the link in another browser, or on another device.
 
@@ -171,7 +171,7 @@ flowchart TD
 ### The link
 
 ```
-https://agent-tunnel.net/app/<hash>/<path>
+https://agent-tunnel.net/share/<hash>/<path>
 ```
 
 - `<hash>` is the provider's ticket in Base58Check: its endpoint id and,
@@ -202,7 +202,7 @@ of edits on disk. No paths means "something changed".
 
 ### Root-absolute URLs
 
-The frame lives at `/app/_site/<hash>/<frame>/`, so `/api/x` in the shared
+The frame lives at `/share/_site/<hash>/<frame>/`, so `/api/x` in the shared
 site would reach the web app. 2 places map it back below the frame:
 
 - **Service worker**: a request whose client is a frame goes over that
@@ -232,7 +232,7 @@ The Rust code and the TS code run the same case tables in `fixtures/`
 
 ## Links
 
-- [Web app](https://agent-tunnel.net/app/)
+- [Web app](https://agent-tunnel.net/)
 - [Contributing](contributing.md)
 - [agent-habilis](https://agent-habilis.com)
 - [habilis-network](https://github.com/agent-habilis/habilis-network)

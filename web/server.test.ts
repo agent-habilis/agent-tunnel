@@ -35,10 +35,10 @@ const DECODE: Record<string, (bytes: Buffer) => Buffer> = {
 }
 
 test('every file that starts the app goes out compressed as the browser accepts', async () => {
-  const home = await (await fetch(`${BASE}/app/`)).text()
+  const home = await (await fetch(`${BASE}/`)).text()
   const wasm = home.match(/\/wasm\/[^"']+\.wasm/)?.[0]
   expect(wasm).toBeDefined()
-  const paths = ['/app/', '/home.js', '/home.css', '/visage.css', '/bar.css', '/shell.js', '/shell.css', '/sw.js', '/app/7g2fmCKyZdoZAM/', wasm!]
+  const paths = ['/', '/dashboard', '/home.js', '/home.css', '/visage.css', '/bar.css', '/shell.js', '/shell.css', '/sw.js', '/share/7g2fmCKyZdoZAM/', '/share/', wasm!]
   for (const pathname of paths) {
     const plain = await raw(pathname, 'identity')
     expect(plain.response.headers.get('content-encoding'), pathname).toBeNull()
@@ -56,24 +56,58 @@ test('every file that starts the app goes out compressed as the browser accepts'
 }, 60_000)
 
 test('a root-absolute link of the shared site goes back below its frame', async () => {
-  const frame = `${BASE}/app/_site/7g2fmCKyZdoZAM/1f2e3d4c/blog/`
-  for (const pathname of ['/about?x=1', '/', '/app/']) {
+  const frame = `${BASE}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/blog/`
+  for (const pathname of ['/about?x=1', '/', '/dashboard']) {
     const response = await fetch(BASE + pathname, {
       method: 'POST',
       redirect: 'manual',
       headers: { 'sec-fetch-dest': 'iframe', referer: frame },
     })
     expect(response.status, pathname).toBe(307)
-    expect(response.headers.get('location'), pathname).toBe(`${BASE}/app/_site/7g2fmCKyZdoZAM/1f2e3d4c${pathname}`)
+    expect(response.headers.get('location'), pathname).toBe(`${BASE}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c${pathname}`)
   }
 })
 
-test('the web app is not moved for a frame of its own, or a page with no frame referrer', async () => {
-  const shell = await fetch(`${BASE}/app/7g2fmCKyZdoZAM/`, {
+test('behind an edge that ends TLS, a frame referrer of https is the same site', async () => {
+  // The server sees http; the browser's referrer says https, on the same host.
+  const host = new URL(BASE).host
+  const response = await fetch(`${BASE}/about`, {
     redirect: 'manual',
-    headers: { 'sec-fetch-dest': 'iframe', referer: `${BASE}/app/` },
+    headers: { 'sec-fetch-dest': 'iframe', referer: `https://${host}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/blog/` },
+  })
+  expect(response.status).toBe(307)
+  expect(response.headers.get('location')).toBe(`https://${host}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/about`)
+})
+
+test('the web app is not moved for a frame of its own, or a page with no frame referrer', async () => {
+  const shell = await fetch(`${BASE}/share/7g2fmCKyZdoZAM/`, {
+    redirect: 'manual',
+    headers: { 'sec-fetch-dest': 'iframe', referer: `${BASE}/` },
   })
   expect(shell.status).toBe(200)
-  const home = await fetch(`${BASE}/`, { redirect: 'manual', headers: { referer: `${BASE}/app/_site/7g2fmCKyZdoZAM/1f2e3d4c/` } })
-  expect(home.headers.get('location')).toBe('/app/')
+  const home = await fetch(`${BASE}/`, { redirect: 'manual', headers: { referer: `${BASE}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/` } })
+  expect(home.status).toBe(200)
+})
+
+test('the pages stay at the edge until a deploy, and a redirect never does', async () => {
+  for (const pathname of ['/', '/dashboard', '/share/', '/share/7g2fmCKyZdoZAM/docs/', '/home.js', '/home.css']) {
+    const response = await fetch(BASE + pathname, { redirect: 'manual' })
+    expect(response.status, pathname).toBe(200)
+    expect(response.headers.get('cache-control'), pathname).toContain('s-maxage=')
+  }
+  const moved = await fetch(`${BASE}/app/7g2fmCKyZdoZAM/`, { redirect: 'manual' })
+  expect(moved.headers.get('cache-control') ?? 'none').not.toContain('s-maxage=')
+})
+
+test('a link of the first layout, under /app/, moves to this one', async () => {
+  for (const [from, to] of [
+    ['/app/', '/'],
+    ['/app/share/', '/dashboard'],
+    ['/app/7g2fmCKyZdoZAM/docs/?q=1', '/share/7g2fmCKyZdoZAM/docs/?q=1'],
+    ['/dashboard/', '/dashboard'],
+  ] as const) {
+    const response = await fetch(BASE + from, { redirect: 'manual' })
+    expect(response.status, from).toBe(301)
+    expect(new URL(response.headers.get('location')!, BASE).pathname + new URL(response.headers.get('location')!, BASE).search, from).toBe(to)
+  }
 })

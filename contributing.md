@@ -31,7 +31,7 @@ Build the app and start the web server:
 
 ```sh
 cargo task web-wasm         # the pinned wasm-bindgen into .tools/, then the build
-bun web/server.ts           # http://localhost:3000/app/
+bun web/server.ts           # http://localhost:3000/
 ```
 
 Share a folder from a terminal:
@@ -77,6 +77,25 @@ behind a Cloudflare tunnel.
 docker build -t agent-tunnel-web .
 docker run --rm -p 3000:3000 agent-tunnel-web
 ```
+
+### The edge
+
+The app is resolved in the browser, so Cloudflare serves it from its cache
+and the origin is hit once per deploy. The zone's rules are code, in
+`web/cloudflare/zone.ts`:
+
+- every shell path, `/share/<hash>/<path>`, is rewritten to `/share/` before
+  the cache, so 1 copy answers every hash;
+- the cache keeps what the origin marks with `s-maxage` (pages, scripts,
+  styles), and never redirects, 404s or a frame's navigation.
+
+```sh
+bun scripts/cloudflare.ts plan    # which phases differ from zone.ts; reads only
+bun scripts/cloudflare.ts apply   # validate, then replace the phases that differ
+bun scripts/cloudflare.ts purge   # after a deploy, once the new container serves
+```
+
+A deploy that skips the purge keeps the old build at the edge.
 
 ## Tests
 

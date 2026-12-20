@@ -128,7 +128,7 @@ async fn share_origin(
     println!();
     println!("  hash  {ticket}");
     println!(
-        "  open  {}/app/{ticket}/",
+        "  open  {}/share/{ticket}/",
         share.web_url.trim_end_matches('/')
     );
     println!();

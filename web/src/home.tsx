@@ -1,5 +1,5 @@
 /**
- * The page at `/app/` and `/app/share/` (app.tsx): 2 screens of 1 document,
+ * The page at `/` and `/dashboard` (app.tsx): 2 screens of 1 document,
  * the Home page, which starts a share in place, and the Share page, the
  * sharer dashboard. A move between them is no load: the tab is the server,
  * and a load would end the share.

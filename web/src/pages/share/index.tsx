@@ -1,5 +1,5 @@
 /**
- * The Share page: the sharer dashboard, the app at `/app/share/`. Idle, it has its own way to
+ * The Share page: the sharer dashboard, the app at `/dashboard`. Idle, it has its own way to
  * share; sharing, it shows the link, the status, the upload and what the
  * viewers ask for.
  */
@@ -24,16 +24,21 @@ export function uptimeText(ms: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
 
-/** An empty list's 1 row: visage's empty state, an icon, a title and a line. */
-const EmptyRow = component<{ icon: string; title: string; children: string }>(function* (props) {
+/**
+ * An empty list: visage's empty state, an icon, a title and a line. Once the
+ * list has rows it stays, unseen, in the same cell of the frame as the list:
+ * the card keeps the height it had, so the first row does not shrink it, and
+ * a longer list still grows it.
+ */
+const EmptyList = component<{ icon: string; title: string; children: string; ghost: boolean }>(function* (props) {
   yield () => (
-    <li class="empty">
+    <div class="empty" dataset={{ ghost: String(props.ghost) }} attrs={props.ghost ? { 'aria-hidden': 'true' } : {}}>
       <span class="i-badge" attrs={{ 'aria-hidden': 'true' }}>
         <span class={`i i-${props.icon}`}></span>
       </span>
       <h3 class="h3">{props.title}</h3>
       <p>{props.children}</p>
-    </li>
+    </div>
   )
 })
 
@@ -98,33 +103,34 @@ const StatusCard = component<{ current: Session }>(function* (props) {
   yield () => {
     const current = props.current
     return (
-      <section class="card span-4 md-3" attrs={{ 'aria-labelledby': 'h-status' }}>
-        <div class="stack">
+      <section class="card card--spread span-4 md-3" attrs={{ 'aria-labelledby': 'h-status' }}>
+        <div class="row row--between">
           <h2 class="h3" id="h-status">
             Status
           </h2>
-          <dl class="kv">
-            <dt>Status</dt>
-            <dd>
-              <StatusBadge hue="green">connected</StatusBadge>
-            </dd>
-            <dt>Viewers</dt>
-            <dd id="st-viewers">{String(viewers.value)}</dd>
-            <dt>Rate</dt>
-            <dd id="st-rate">{formatRate(rate.value)}</dd>
-            <dt>Sent</dt>
-            <dd id="st-sent">{formatBytes(sent.value)}</dd>
-            <dt>Uptime</dt>
-            <dd id="st-uptime">{uptimeText(uptimeMs.value)}</dd>
-            <dt>Mode</dt>
-            <dd id="st-mode" class="info-cell">
-              <InfoTip id="mode" label="About this mode">
-                {modeText(current.live)}
-              </InfoTip>
-              <span>{modeWord(current.live)}</span>
-            </dd>
-          </dl>
+          <StatusBadge hue="green">connected</StatusBadge>
         </div>
+        <dl class="kv">
+          <dt>Viewers</dt>
+          <dd id="st-viewers">{String(viewers.value)}</dd>
+          <dt>Rate</dt>
+          <dd id="st-rate">{formatRate(rate.value)}</dd>
+          <dt>Peak</dt>
+          <dd id="st-peak">{formatRate(Math.max(...samples.value))}</dd>
+          <dt>Sent</dt>
+          <dd id="st-sent">{formatBytes(sent.value)}</dd>
+          <dt>Uptime</dt>
+          <dd id="st-uptime">{uptimeText(uptimeMs.value)}</dd>
+          <dt>Started</dt>
+          <dd id="st-started">{new Date(current.started).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</dd>
+          <dt>Mode</dt>
+          <dd id="st-mode" class="info-cell">
+            <InfoTip id="mode" label="About this mode">
+              {modeText(current.live)}
+            </InfoTip>
+            <span>{modeWord(current.live)}</span>
+          </dd>
+        </dl>
       </section>
     )
   }
@@ -177,13 +183,12 @@ const ConnectionsCard = component(function* () {
             </h2>
             <span class="quiet">{list.length === 1 ? '1 viewer' : `${list.length} viewers`}</span>
           </div>
-          <ul class="connections" id="connections">
-            {list.length === 0 ? (
-              <EmptyRow icon="devices" title="No viewers yet">
-                Open the link on another device to see it here.
-              </EmptyRow>
-            ) : (
-              keyed(
+          <div class="list-frame">
+            <EmptyList icon="devices" title="No viewers yet" ghost={list.length > 0}>
+              Open the link on another device to see it here.
+            </EmptyList>
+            <ul class="connections" id="connections">
+              {keyed(
                 list,
                 (viewer) => viewer.id,
                 (viewer) => {
@@ -215,9 +220,9 @@ const ConnectionsCard = component(function* () {
                     </li>
                   )
                 },
-              )
-            )}
-          </ul>
+              )}
+            </ul>
+          </div>
         </div>
       </section>
     )
@@ -233,13 +238,12 @@ const ActivityCard = component(function* () {
           <h2 class="h3" id="h-activity">
             Activity
           </h2>
-          <ul class="activity" id="activity">
-            {requests.length === 0 ? (
-              <EmptyRow icon="activity" title="No requests yet">
-                Open the link to see them here.
-              </EmptyRow>
-            ) : (
-              keyed(
+          <div class="list-frame">
+            <EmptyList icon="activity" title="No requests yet" ghost={requests.length > 0}>
+              Open the link to see them here.
+            </EmptyList>
+            <ul class="activity" id="activity">
+              {keyed(
                 requests,
                 (request) => request.id,
                 (request) => (
@@ -250,9 +254,9 @@ const ActivityCard = component(function* () {
                     <span class="quiet">{new Date(request.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
                   </li>
                 ),
-              )
-            )}
-          </ul>
+              )}
+            </ul>
+          </div>
         </div>
       </section>
     )

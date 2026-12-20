@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { AnswerStore, formBody, formHeaders, interceptPlan, Latest, nextStep, splitAnswerId, withAnswerId, type FormLike } from './forms.ts'
 
-const BASE = 'http://localhost:3000/app/_site/Hash123/abcd1234/'
+const BASE = 'http://localhost:3000/share/_site/Hash123/abcd1234/'
 const form = (over: Partial<FormLike> = {}): FormLike => ({
   method: 'post',
   target: '',
@@ -13,7 +13,7 @@ const form = (over: Partial<FormLike> = {}): FormLike => ({
 
 test('a POST form inside the frame is intercepted', () => {
   const plan = interceptPlan(form(), null, BASE)
-  expect(plan?.url.pathname).toBe('/app/_site/Hash123/abcd1234/login')
+  expect(plan?.url.pathname).toBe('/share/_site/Hash123/abcd1234/login')
   expect(plan?.enctype).toBe('application/x-www-form-urlencoded')
 })
 
@@ -29,7 +29,7 @@ test('a GET form and a dialog form are not intercepted', () => {
 
 test('a form that posts to another origin or to another frame is not intercepted', () => {
   expect(interceptPlan(form({ action: 'https://example.com/login' }), null, BASE)).toBeNull()
-  expect(interceptPlan(form({ action: 'http://localhost:3000/app/_site/Hash123/beef0001/login' }), null, BASE)).toBeNull()
+  expect(interceptPlan(form({ action: 'http://localhost:3000/share/_site/Hash123/beef0001/login' }), null, BASE)).toBeNull()
 })
 
 test('a root-absolute action is moved below the frame, as the service worker does', () => {
@@ -162,7 +162,7 @@ test('an answer that was taken is not cancelled by its timer', async () => {
 
 const chrome = {
   origin: 'http://localhost:3000',
-  referer: 'http://localhost:3000/app/_site/Hash123/abcd1234/',
+  referer: 'http://localhost:3000/share/_site/Hash123/abcd1234/',
   userAgent: 'Mozilla/5.0 Chrome/159',
   hints: {
     brands: [
@@ -178,7 +178,7 @@ test('the form headers are those of a browser form post, with the Chrome client 
   const headers = new Map(formHeaders('application/x-www-form-urlencoded', chrome))
   expect(headers.get('content-type')).toBe('application/x-www-form-urlencoded')
   expect(headers.get('origin')).toBe('http://localhost:3000')
-  expect(headers.get('referer')).toBe('http://localhost:3000/app/_site/Hash123/abcd1234/')
+  expect(headers.get('referer')).toBe('http://localhost:3000/share/_site/Hash123/abcd1234/')
   expect(headers.get('user-agent')).toBe('Mozilla/5.0 Chrome/159')
   expect(headers.get('upgrade-insecure-requests')).toBe('1')
   expect(headers.get('accept')).toContain('text/html')

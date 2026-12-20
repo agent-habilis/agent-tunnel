@@ -1,4 +1,4 @@
-// Reading a viewer: the shell page at `/app/<hash>/`, with its status bar and the shared site
+// Reading a viewer: the shell page at `/share/<hash>/`, with its status bar and the shared site
 // in the `#site` frame.
 
 import { formatRate } from "../../web/src/utils/format.ts";
@@ -65,7 +65,7 @@ export const click = (page: Page, selector: string) => inFrame(page, `doc.queryS
 /** The shell's path: the deep link that the address bar shows. */
 export const shellPath = (page: Page) => page.evaluate<string>("location.pathname");
 
-/** The frame's path, below `/app/_site/<hash>/<frame>/`. */
+/** The frame's path, below `/share/_site/<hash>/<frame>/`. */
 export const framePath = (page: Page) => inFrame<string>(page, "doc.location.pathname");
 
 /** `fetch` from the frame, as the shared site would. */

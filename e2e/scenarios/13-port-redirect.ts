@@ -16,7 +16,7 @@ export default {
     await inFrame(tab, "doc.querySelector('#login').submit()");
     await h1Is(tab, "Welcome ada");
     const path = await framePath(tab);
-    assert(path.startsWith("/app/_site/") && path.endsWith("/welcome"), `the redirect stays in the frame (got ${path})`);
+    assert(path.startsWith("/share/_site/") && path.endsWith("/welcome"), `the redirect stays in the frame (got ${path})`);
 
     // An app reads these, Origin for a CSRF check for one. The form must send what a browser sends.
     const seen = new Map(JSON.parse((await frameFetch(tab, "/api/last-login")).text) as [string, string][]);

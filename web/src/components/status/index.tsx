@@ -68,7 +68,7 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
             </span>
           </button>
           {/* The name of the project, next to the badge when open: a link to the home of the server that serves it. */}
-          <a class="status-name" href="/app/" target="_blank" rel="noopener" inert={!isOpen}>
+          <a class="status-name" href="/" target="_blank" rel="noopener" inert={!isOpen}>
             agent-tunnel{arrowIcon()}
           </a>
         </div>

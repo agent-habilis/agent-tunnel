@@ -1,4 +1,4 @@
-/* The home page at `/app/`, on the visage design system (web/visage/), laid
+/* The home page at `/`, on the visage design system (web/visage/), laid
    out as its public site page (ideas/spikes/opus/11-agent-gossip-site.html):
    these are that page's own styles, with the content of agent-tunnel. */
 
@@ -219,7 +219,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 @media (prefers-reduced-motion: reduce) { .toast-host .toast { transition: opacity 0.2s; transform: none; } }
 
 
-/* The sharer dashboard (/app/share/). visage's grid shows a hidden box: hide it. */
+/* The sharer dashboard (/dashboard). visage's grid shows a hidden box: hide it. */
 /* The view: set in the head before the first paint, so nothing flashes. */
 :root[data-view='app'] #main,
 :root[data-view='landing'] #app,
@@ -245,6 +245,13 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 #up-sent { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* An empty list: visage's empty state, with less room around it inside a card. */
 .dashboard .empty { padding-block: var(--space-5); }
+/* A list and its empty state share 1 cell: once rows come, the empty state
+   stays there unseen, so the card keeps its height and only ever grows. */
+.list-frame { display: grid; }
+.list-frame > * { grid-area: 1 / 1; }
+/* The rows keep their own height, at the top of the room the empty state holds. */
+.list-frame > ul { align-self: start; }
+.list-frame > .empty[data-ghost='true'] { visibility: hidden; }
 .activity { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .activity-row {
   display: grid;

@@ -13,7 +13,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 
 import { negotiate, type Coding } from './src/utils/encoding.ts'
-import { frameUrlFor, SHARE_PATH, shellPath, shellRoute, siteRequest } from './src/utils/route.ts'
+import { DASHBOARD_PATH, frameUrlFor, HOME_PATH, legacyPath, SHARE_PREFIX, shellPath, shellRoute, siteRequest } from './src/utils/route.ts'
 
 const PORT = Number(process.env.PORT ?? 3000)
 const WEB = import.meta.dir
@@ -21,6 +21,13 @@ const WASM_DIST = path.join(WEB, '..', 'crates', 'agent-tunnel-wasm', 'dist')
 const SAMPLE = path.join(WEB, '..', 'fixtures', 'site')
 
 const NO_CACHE = { 'cache-control': 'no-cache' }
+/**
+ * The pages and their scripts and styles: the edge keeps them until the next
+ * deploy purges it (s-maxage), and a browser asks the edge each time
+ * (max-age=0), so a deploy shows at the next load. Redirects, 404s and the
+ * frame's way back stay NO_CACHE: the edge never stores those.
+ */
+const EDGE = { 'cache-control': 'public, max-age=0, must-revalidate, s-maxage=31536000' }
 
 async function bundle(entry: string): Promise<string> {
   const result = await Bun.build({ entrypoints: [path.join(WEB, 'src', entry)], target: 'browser', minify: true })
@@ -104,7 +111,7 @@ const text = (name: string) => Bun.file(path.join(WEB, name)).text()
 const sampleFiles = [...new Bun.Glob('**/*').scanSync({ cwd: SAMPLE, dot: true })].sort()
 const isSampleFile = new Set(sampleFiles)
 
-const SVG = { 'content-type': 'image/svg+xml', ...NO_CACHE }
+const SVG = { 'content-type': 'image/svg+xml', ...EDGE }
 /** The icons of the home page (web/icons/, Lucide), at `/icons/<name>.svg`. */
 const icons: Record<string, Asset> = Object.fromEntries(
   await Promise.all(
@@ -132,15 +139,15 @@ async function homeCss(): Promise<string> {
   )
   return css.replace(/url\("\/icons\/([\w-]+\.svg)"\)/g, (_, name: string) => inlined.get(name)!)
 }
-const HTML = { 'content-type': 'text/html; charset=utf-8', ...NO_CACHE }
-const JS = { 'content-type': 'text/javascript; charset=utf-8', ...NO_CACHE }
-const CSS = { 'content-type': 'text/css; charset=utf-8', ...NO_CACHE }
+const HTML = { 'content-type': 'text/html; charset=utf-8', ...EDGE }
+const JS = { 'content-type': 'text/javascript; charset=utf-8', ...EDGE }
+const CSS = { 'content-type': 'text/css; charset=utf-8', ...EDGE }
 
 const APP: Record<string, Asset> = {
   // The server sets the screen, so the first paint is the right one, with no script.
-  '/app/': asset(await page('home.html', 'landing'), HTML),
+  [HOME_PATH]: asset(await page('home.html', 'landing'), HTML),
   // The sharer dashboard: the same page as home, which shows it at this address.
-  [SHARE_PATH]: asset(await page('home.html', 'app'), HTML),
+  [DASHBOARD_PATH]: asset(await page('home.html', 'app'), HTML),
   '/home.js': asset(homeJs, JS),
   '/home.css': asset(await homeCss(), CSS),
   '/visage.css': asset(await text('visage/system.css'), CSS),
@@ -151,11 +158,30 @@ const APP: Record<string, Asset> = {
   '/favicon.svg': asset(await text('favicon.svg'), SVG),
   '/shell.js': asset(shellJs, JS),
   '/shell.css': asset(await text('shell.css'), CSS),
-  // The worker lives at `/sw.js` and controls `/app/`.
-  '/sw.js': asset(swJs, { ...JS, 'service-worker-allowed': '/app/' }),
+  // The worker lives at `/sw.js` and controls `/share/`.
+  '/sw.js': asset(swJs, { ...JS, 'service-worker-allowed': SHARE_PREFIX }),
   [binary.path]: binary.asset,
 }
 const shellPage = asset(await page('shell.html'), HTML)
+
+/**
+ * `url` with the scheme of `referer` when the 2 have the same host. The edge
+ * ends TLS, so this server sees `http://agent-tunnel.net/about` for a page
+ * whose referrer is `https://agent-tunnel.net/...`: the same site, which a
+ * check of the origin would take for another.
+ */
+function asSeenBy(url: URL, referer: string | null): URL {
+  let source: URL
+  try {
+    source = new URL(referer ?? '')
+  } catch {
+    return url
+  }
+  if (source.host !== url.host || source.protocol === url.protocol) return url
+  const seen = new URL(url)
+  seen.protocol = source.protocol
+  return seen
+}
 
 const server = Bun.serve({
   port: PORT,
@@ -166,20 +192,27 @@ const server = Bun.serve({
     // out of its scope. The referrer names the frame: back below it. 307
     // keeps the method and body of a form post.
     if (request.headers.get('sec-fetch-dest') === 'iframe') {
-      const target = frameUrlFor(url, request.headers.get('referer'))
+      const referer = request.headers.get('referer')
+      const target = frameUrlFor(asSeenBy(url, referer), referer)
       if (target) return new Response(null, { status: 307, headers: { location: target, ...NO_CACHE } })
     }
     const app = APP[url.pathname]
     if (app) return send(request, app)
     switch (url.pathname) {
-      case '/':
-      case '/app':
-        return Response.redirect('/app/', 302)
-      case '/app/share':
-        return Response.redirect(SHARE_PATH, 302)
+      case `${DASHBOARD_PATH}/`:
+        return Response.redirect(DASHBOARD_PATH, 301)
+      // The edge rewrites every shell path to this one, so 1 cached copy
+      // answers them all: the page reads its hash from the address bar.
+      case SHARE_PREFIX:
+        return send(request, shellPage)
       case '/sample/manifest.json':
         return Response.json(sampleFiles, { headers: NO_CACHE })
     }
+
+    // The first layout, under `/app/`: its links are in the output of
+    // released binaries.
+    const legacy = legacyPath(url.pathname)
+    if (legacy) return Response.redirect(legacy + url.search, 301)
 
     const shell = shellRoute(url.pathname)
     if (shell) {

@@ -36,12 +36,12 @@ export default {
     ctx.log("follow a root-absolute link");
     await click(tab, "#about");
     await styled(tab, "About");
-    assert((await framePath(tab)).match(/^\/app\/_site\/[^/]+\/[^/]+\/about$/), "the link stays in the frame");
+    assert((await framePath(tab)).match(/^\/share\/_site\/[^/]+\/[^/]+\/about$/), "the link stays in the frame");
     await until("the address bar follows", async () => (await shellPath(tab)).endsWith("/about"));
 
     ctx.log("follow a link to /: the site root, not the web app");
     await click(tab, "#home");
     await h1Is(tab, "Port home");
-    assert((await framePath(tab)).startsWith("/app/_site/"), "a link to / stays in the frame");
+    assert((await framePath(tab)).startsWith("/share/_site/"), "a link to / stays in the frame");
   },
 } satisfies Scenario;
