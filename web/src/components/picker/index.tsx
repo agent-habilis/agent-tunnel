@@ -52,7 +52,6 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
           <span class="badge self-start" dataset={{ hue: 'green' }}>
             <span class="dot" dataset={{ hue: 'green' }}></span>Sharing
           </span>
-          <div class="strong">{`${current.what} from this tab.`}</div>
           <div class="row row--wrap fill-row">
             <a class="btn btn--primary btn--lg" href={SHARE_PATH} onclick={onScreenLink(SHARE_PATH)}>
               Open the dashboard
