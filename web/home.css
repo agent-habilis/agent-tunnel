@@ -116,8 +116,6 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .hero .lead { font-size: var(--size-title3); line-height: 1.35; color: var(--text-quiet); max-width: 34ch; }
 /* The lead and the buttons are 2 thoughts: more room than the stack's gap. */
 .hero-body { gap: var(--space-6); }
-/* This tab shares: the button at the left, the badge at the bottom right. */
-.picker-sharing { justify-content: space-between; align-items: center; }
 /* The tram mark: as tall as the title's 2 lines, from the top of the first
    to the baseline of the second (a line, 0.95em, and a cap height), the
    symbol half of it. In the title's font and size, so the 2 grow together. */

@@ -48,15 +48,14 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
     if (current && props.landing)
       return (
         <div class="stack picker" id={id('pick')}>
-          {/* The button at the left, the dashboard's badge at the card's
-              bottom right, so the 2 screens say it the same way. */}
-          <div class="row row--wrap fill-row picker-sharing">
+          {/* The dashboard's badge over the button, so the 2 screens say it the same way. */}
+          <span class="badge self-start" dataset={{ hue: 'green' }}>
+            <span class="dot" dataset={{ hue: 'green' }}></span>Sharing
+          </span>
+          <div class="row row--wrap fill-row">
             <a class="btn btn--primary btn--lg" href={SHARE_PATH} onclick={onScreenLink(SHARE_PATH)}>
               Open the dashboard
             </a>
-            <span class="badge" dataset={{ hue: 'green' }}>
-              <span class="dot" dataset={{ hue: 'green' }}></span>Sharing
-            </span>
           </div>
         </div>
       )
