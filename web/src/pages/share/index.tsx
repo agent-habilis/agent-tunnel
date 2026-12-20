@@ -94,36 +94,46 @@ const LinkCard = component<{ current: Session }>(function* (props) {
   }
 })
 
+/** The fastest round trip of the viewers on now, or a dash with none. */
+function bestPing(): string {
+  const pings = connected.value.flatMap((viewer) => (viewer.pingMs === null ? [] : [viewer.pingMs]))
+  return pings.length > 0 ? formatRtt(Math.min(...pings)) : '—'
+}
+
 const StatusCard = component<{ current: Session }>(function* (props) {
   yield () => {
     const current = props.current
     return (
-      <section class="card span-4 md-3" attrs={{ 'aria-labelledby': 'h-status' }}>
-        <div class="stack">
-          <div class="row row--between">
-            <h2 class="h3" id="h-status">
-              Status
-            </h2>
-            <StatusBadge hue="green">connected</StatusBadge>
-          </div>
-          <dl class="kv">
-            <dt>Viewers</dt>
-            <dd id="st-viewers">{String(viewers.value)}</dd>
-            <dt>Rate</dt>
-            <dd id="st-rate">{formatRate(rate.value)}</dd>
-            <dt>Sent</dt>
-            <dd id="st-sent">{formatBytes(sent.value)}</dd>
-            <dt>Uptime</dt>
-            <dd id="st-uptime">{uptimeText(uptimeMs.value)}</dd>
-            <dt>Mode</dt>
-            <dd id="st-mode" class="info-cell">
-              <InfoTip id="mode" label="About this mode">
-                {modeText(current.live)}
-              </InfoTip>
-              <span>{modeWord(current.live)}</span>
-            </dd>
-          </dl>
+      <section class="card card--spread span-4 md-3" attrs={{ 'aria-labelledby': 'h-status' }}>
+        <div class="row row--between">
+          <h2 class="h3" id="h-status">
+            Status
+          </h2>
+          <StatusBadge hue="green">connected</StatusBadge>
         </div>
+        <dl class="kv">
+          <dt>Viewers</dt>
+          <dd id="st-viewers">{String(viewers.value)}</dd>
+          <dt>Ping</dt>
+          <dd id="st-ping">{bestPing()}</dd>
+          <dt>Rate</dt>
+          <dd id="st-rate">{formatRate(rate.value)}</dd>
+          <dt>Peak</dt>
+          <dd id="st-peak">{formatRate(Math.max(...samples.value))}</dd>
+          <dt>Sent</dt>
+          <dd id="st-sent">{formatBytes(sent.value)}</dd>
+          <dt>Uptime</dt>
+          <dd id="st-uptime">{uptimeText(uptimeMs.value)}</dd>
+          <dt>Started</dt>
+          <dd id="st-started">{new Date(current.started).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</dd>
+          <dt>Mode</dt>
+          <dd id="st-mode" class="info-cell">
+            <InfoTip id="mode" label="About this mode">
+              {modeText(current.live)}
+            </InfoTip>
+            <span>{modeWord(current.live)}</span>
+          </dd>
+        </dl>
       </section>
     )
   }
