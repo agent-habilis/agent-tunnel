@@ -63,10 +63,13 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
    but in a Safari tab that is not 0 only when iPadOS folds its toolbar into
    the small address pill, and the bar then drops by about 40pt: the page never
    goes under the clock in a tab. On the home screen it does, so keep it there. */
-.sitebar { padding-top: var(--gap); }
+:root { --sitebar-top: var(--gap); }
 @media (display-mode: standalone) {
-  .sitebar { padding-top: calc(var(--gap) + env(safe-area-inset-top)); }
+  :root { --sitebar-top: calc(var(--gap) + env(safe-area-inset-top)); }
 }
+.sitebar { padding-top: var(--sitebar-top); }
+/* From the top of the page to the first card: the bar, and a gap over and under it. */
+:root { --sitebar-block: calc(var(--sitebar-top) + var(--bar-h) + var(--gap)); }
 /* The same space under the bar as over it, on every page: the grid's gap, and
    no padding of its own under it. */
 .sitebar { padding-bottom: 0; }
@@ -95,17 +98,17 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .feature .i-badge[data-hue] { color: var(--label); }
 
 /* Hero. */
-.hero { display: grid; align-content: space-between; gap: 0; container-type: inline-size; }
-/* The bar and the hero fit the screen: the hero's top is the bar (56px) and
-   2 gaps down, and 1 gap stays under it. The room between the title and the
-   lead is responsive: a spacer row, the only gap, grows to 192px on a tall
-   screen and shrinks to nothing on a short one. svh, the
-   height with the toolbars shown, so the hero does not jump when Safari folds
-   them. Its min-content wins over the cap: a screen too short for the hero
-   lets it grow rather than spill. */
+/* The bar and the hero fit the screen: the hero's top is the bar and a gap
+   on each side of it down (--sitebar-block), and 1 gap stays under it. The
+   room between the title and the lead is responsive: a spacer row, the only
+   gap, grows to 3 × space-8 on a tall screen and shrinks to nothing on a
+   short one. svh, the height with the toolbars shown, so the hero does not
+   jump when Safari folds them. Its min-content wins over the cap: a screen
+   too short for the hero lets it grow rather than spill. */
 .card.hero {
+  display: grid;
   grid-template-rows: auto minmax(0, calc(var(--space-8) * 3)) auto;
-  max-height: calc(100svh - 56px - 3 * var(--gap) - env(safe-area-inset-top));
+  max-height: calc(100svh - var(--sitebar-block) - var(--gap));
   min-height: min-content;
 }
 .hero > .hero-body { grid-row: 3; }
@@ -137,7 +140,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .field .mono { line-height: 1.4; }
 
 /* Install steps. */
-/* The install card spaces its parts as a feature card does. */
+/* The install card spaces its parts as a feature card does (visage: space-6). */
 .install { gap: var(--space-6); }
 .steps { display: grid; gap: var(--space-4); }
 .steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; }
@@ -149,8 +152,8 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 /* Features. */
 .section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-7) var(--space-2) var(--space-2); }
 @media (max-width: 639px) {
-  .feature { min-height: 0; gap: var(--space-5); }
-  .install { gap: var(--space-5); }
+  .feature { min-height: 0; }
+  .feature, .install { gap: var(--space-5); }
   /* The buttons of a row share its width, an easy tap each: the 2 share
      buttons and Open with Stop sharing in halves, Open the dashboard whole. */
   .fill-row > .btn { flex: 1 1 0; }

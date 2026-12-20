@@ -50,7 +50,7 @@ export const HomePage = component(function* () {
             <span class="i i-tram"></span>
           </span>
         </div>
-        <div class="stack stack--loose hero-body">
+        <div class="stack hero-body">
           <div class="lead">
             Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No
             server stores a byte.
