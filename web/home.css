@@ -48,6 +48,12 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root { --glass-fill: var(--gray6); --glass-fill-thick: var(--gray6); --glass-blur: none; }
 }
+/* The site bar: dark glass, darker than the cards, so the hero under it
+   carries the page. The same blur and rim: what scrolls under it frosts. */
+.sitebar-box { --glass-fill: color-mix(in srgb, var(--bg) 64%, transparent); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .sitebar-box { --glass-fill: var(--bg); }
+}
 .tooltip { box-shadow: inset 0 0 0 0.5px var(--label4); }
 /* No text selection, as in an app: a long press or a drag selects nothing.
    A component that needs it turns it on, as the fields do here. */
