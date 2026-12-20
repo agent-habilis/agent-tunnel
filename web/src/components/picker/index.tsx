@@ -43,27 +43,24 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
   yield () => {
     const busy = phase.value !== 'idle'
     const id = (name: string) => (props.landing ? name : undefined)
-    const current = session.value
-    // This tab shares already, and the landing page shows: say so, and lead back.
-    if (current && props.landing)
-      return (
-        <div class="stack picker" id={id('pick')}>
-          <div class="row row--wrap fill-row">
-            <a class="btn btn--primary btn--lg" href={DASHBOARD_PATH} onclick={onScreenLink(DASHBOARD_PATH)}>
-              Open the dashboard
-            </a>
-          </div>
-        </div>
-      )
     return (
       <div class="stack picker" id={id('pick')}>
         <div class="row row--wrap fill-row">
-          <button type="button" class="btn btn--primary btn--lg" id={id('share-folder')} disabled={busy} onclick={() => pick('folder')}>
-            Share a folder
-          </button>
-          <button type="button" class="btn btn--lg" id={id('share-file')} disabled={busy} onclick={() => pick('file')}>
-            Share a file
-          </button>
+          {/* This tab shares already, on the landing page: lead back to the dashboard. */}
+          {session.value && props.landing ? (
+            <a class="btn btn--primary btn--lg" href={DASHBOARD_PATH} onclick={onScreenLink(DASHBOARD_PATH)}>
+              Open the dashboard
+            </a>
+          ) : (
+            <>
+              <button type="button" class="btn btn--primary btn--lg" id={id('share-folder')} disabled={busy} onclick={() => pick('folder')}>
+                Share a folder
+              </button>
+              <button type="button" class="btn btn--lg" id={id('share-file')} disabled={busy} onclick={() => pick('file')}>
+                Share a file
+              </button>
+            </>
+          )}
         </div>
       </div>
     )

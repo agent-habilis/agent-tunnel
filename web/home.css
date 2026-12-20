@@ -15,9 +15,10 @@ html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 :root { --glass-shadow: 0 0 transparent; }
 
 /* Glass as Apple's Liquid Glass in the dark (iOS 26's keyboard bar): a
-   dark fill, darker than the cards so the content carries the page, clear enough to take the colour behind it (blur 12px, saturate
-   200%), and a rim of light all round that is brighter along the top and the
-   bottom than at the sides, as a bevel catches it. No sheen across the fill.
+   dark fill, darker than the cards so the content carries the page, clear
+   enough to take the colour behind it (blur 12px, saturate 200%), and a rim
+   of light all round that is brighter along the top and the bottom than at
+   the sides, as a bevel catches it. No sheen across the fill.
    Its refraction (backdrop-filter: url(#svg)) renders in Chromium only
    (WebKit bug 245510), so not on any iPhone: left out. */
 :root {

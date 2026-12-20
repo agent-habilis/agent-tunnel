@@ -32,6 +32,11 @@ const FEATURES = [
 
 const hidden = { 'aria-hidden': 'true' }
 
+/** This tab shares: the dashboard's badge, over the lead. Its own component, so a share starting or stopping re-renders it alone. */
+const SharingBadge = component(function* () {
+  yield () => (session.value ? <StatusBadge hue="green">Sharing</StatusBadge> : null)
+})
+
 /**
  * The landing page. Its text is in divs, not paragraphs: Safari offers Reader
  * for a page that reads as an article (enough prose in <p>), and this one is
@@ -54,8 +59,7 @@ export const HomePage = component(function* () {
         </div>
         <div class="stack hero-body">
           <div class="stack">
-            {/* This tab shares: the dashboard's badge, over the lead. */}
-            {session.value ? <StatusBadge hue="green">Sharing</StatusBadge> : null}
+            <SharingBadge />
             <div class="lead">
               Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No
               server stores a byte.
