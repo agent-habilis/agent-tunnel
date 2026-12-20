@@ -374,7 +374,7 @@ mod tests {
         let viewer: Headers = vec![
             pair("Host", "agent-tunnel.net"),
             pair("Origin", "https://agent-tunnel.net"),
-            pair("Referer", "https://agent-tunnel.net/app/_site/x/y/"),
+            pair("Referer", "https://agent-tunnel.net/share/_site/x/y/"),
             pair("Connection", "keep-alive"),
             pair("Accept", "text/html"),
         ];
