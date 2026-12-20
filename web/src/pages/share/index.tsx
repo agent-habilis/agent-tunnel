@@ -9,6 +9,7 @@ import { InfoTip } from '../../components/info-tip/index.tsx'
 import { HIDDEN_IP, viewers as connected } from '../../connections.ts'
 import { formatBytes, formatRate, formatRtt, modeText, modeWord } from '../../utils/format.ts'
 import { Picker } from '../../components/picker/index.tsx'
+import { StatusBadge } from '../../components/status-badge/index.tsx'
 import { changeScreen } from '../../screen.ts'
 import { confirmStop } from '../../components/stop-dialog/index.tsx'
 import { BARS, phase, rate, samples, sent, served, session, stop, uptimeMs, viewers, type Session } from '../../state.ts'
@@ -23,17 +24,28 @@ export function uptimeText(ms: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
 
+/** An empty list's 1 row: visage's empty state, an icon, a title and a line. */
+const EmptyRow = component<{ icon: string; title: string; children: string }>(function* (props) {
+  yield () => (
+    <li class="empty">
+      <span class="i-badge" attrs={{ 'aria-hidden': 'true' }}>
+        <span class={`i i-${props.icon}`}></span>
+      </span>
+      <h3 class="h3">{props.title}</h3>
+      <p>{props.children}</p>
+    </li>
+  )
+})
+
 const Idle = component(function* () {
   yield () => (
     <section class="card span-12" id="app-idle" attrs={{ 'aria-labelledby': 'h-idle' }}>
       <div class="stack stack--loose">
         <div class="stack">
-          <span class="badge self-start">
-            <span class="dot"></span>Not sharing
-          </span>
-          <h1 class="h1" id="h-idle">
+          <StatusBadge>Not sharing</StatusBadge>
+          <h2 class="h1" id="h-idle">
             Share a folder or a file
-          </h1>
+          </h2>
         </div>
         <Picker />
       </div>
@@ -55,16 +67,11 @@ const LinkCard = component<{ current: Session }>(function* (props) {
     const current = props.current
     const stopping = phase.value === 'stopping'
     return (
-      <section class="card span-12" attrs={{ 'aria-labelledby': 'what' }}>
+      <section class="card span-12" attrs={{ 'aria-labelledby': 'h-share' }}>
         <div class="stack">
-          <div class="stack">
-            <span class="badge self-start" dataset={{ hue: 'green' }}>
-              <span class="dot" dataset={{ hue: 'green' }}></span>Sharing
-            </span>
-            <h1 class="h2" id="what">
-              {current.what}
-            </h1>
-          </div>
+          <h2 class="h3" id="h-share">
+            Share
+          </h2>
           <div class="row row--wrap link-row">
             <span class="field field--block grow">
               <input id="link" class="mono" type="text" readOnly value={current.link} attrs={{ 'aria-label': 'Viewer link' }} />
@@ -73,7 +80,7 @@ const LinkCard = component<{ current: Session }>(function* (props) {
               </button>
             </span>
           </div>
-          <div class="row row--wrap">
+          <div class="row row--wrap fill-row">
             <a id="open" class="btn btn--primary" href={current.link} target="_blank" rel="noopener">
               Open<span class="i i-arrow"></span>
             </a>
@@ -98,7 +105,9 @@ const StatusCard = component<{ current: Session }>(function* (props) {
           </h2>
           <dl class="kv">
             <dt>Status</dt>
-            <dd class="sharing-state">connected</dd>
+            <dd>
+              <StatusBadge hue="green">connected</StatusBadge>
+            </dd>
             <dt>Viewers</dt>
             <dd id="st-viewers">{String(viewers.value)}</dd>
             <dt>Rate</dt>
@@ -128,19 +137,17 @@ const UploadCard = component(function* () {
     return (
       <section class="card span-8 md-3 upload" attrs={{ 'aria-labelledby': 'h-upload' }}>
         <div class="stack">
-          <div class="row row--between row--top">
-            <div>
-              <p class="kicker" id="h-upload">
-                Upload
-              </p>
-              <p class="figure" id="up-rate">
-                {formatRate(rate.value)}
-              </p>
-            </div>
+          <div class="row row--between">
+            <h2 class="h3" id="h-upload">
+              Upload
+            </h2>
             <span class="quiet" id="up-sent">
               {`${formatBytes(sent.value)} sent`}
             </span>
           </div>
+          <p class="figure" id="up-rate">
+            {formatRate(rate.value)}
+          </p>
           <div class="bars" id="up-bars" attrs={{ 'aria-hidden': 'true' }}>
             {Array.from({ length: BARS }, (_, index) => (
               <i class="bar" title={formatRate(values[index]!)} style={{ '--v': `${(values[index]! / top) * 100}%` }}></i>
@@ -172,7 +179,9 @@ const ConnectionsCard = component(function* () {
           </div>
           <ul class="connections" id="connections">
             {list.length === 0 ? (
-              <li class="quiet connections-empty">No viewers yet. Open the link on another device to see it here.</li>
+              <EmptyRow icon="devices" title="No viewers yet">
+                Open the link on another device to see it here.
+              </EmptyRow>
             ) : (
               keyed(
                 list,
@@ -226,7 +235,9 @@ const ActivityCard = component(function* () {
           </h2>
           <ul class="activity" id="activity">
             {requests.length === 0 ? (
-              <li class="quiet activity-empty">No requests yet. Open the link to see them here.</li>
+              <EmptyRow icon="activity" title="No requests yet">
+                Open the link to see them here.
+              </EmptyRow>
             ) : (
               keyed(
                 requests,
@@ -266,6 +277,11 @@ export const SharePage = component(function* () {
     const current = session.value
     return (
       <main class="bento dashboard" id="app">
+        <div class="span-12 section-head page-head">
+          <h1 class="h1" id="h-dashboard">
+            Dashboard
+          </h1>
+        </div>
         {current ? <Sharing current={current} /> : <Idle />}
       </main>
     )

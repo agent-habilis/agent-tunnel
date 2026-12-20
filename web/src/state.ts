@@ -22,8 +22,6 @@ export type Session = {
   readonly provider: Provider
   /** The viewer link. */
   readonly link: string
-  /** `The sample site`, `A live folder`. */
-  readonly what: string
   readonly live: boolean
   readonly started: number
 }
@@ -138,7 +136,6 @@ export async function share(
         session.value = {
           provider,
           link: new URL(shellPath(provider.ticket), location.href).href,
-          what: what.replace(/^a /, 'A ').replace(/^the /, 'The '),
           live: source.live,
           started,
         }
