@@ -100,14 +100,13 @@ const StatusCard = component<{ current: Session }>(function* (props) {
     return (
       <section class="card span-4 md-3" attrs={{ 'aria-labelledby': 'h-status' }}>
         <div class="stack">
-          <h2 class="h3" id="h-status">
-            Status
-          </h2>
+          <div class="row row--between">
+            <h2 class="h3" id="h-status">
+              Status
+            </h2>
+            <StatusBadge hue="green">connected</StatusBadge>
+          </div>
           <dl class="kv">
-            <dt>Status</dt>
-            <dd>
-              <StatusBadge hue="green">connected</StatusBadge>
-            </dd>
             <dt>Viewers</dt>
             <dd id="st-viewers">{String(viewers.value)}</dd>
             <dt>Rate</dt>
