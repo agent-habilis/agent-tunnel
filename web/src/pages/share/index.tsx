@@ -55,10 +55,10 @@ const LinkCard = component<{ current: Session }>(function* (props) {
     const current = props.current
     const stopping = phase.value === 'stopping'
     return (
-      <section class="card span-12" attrs={{ 'aria-labelledby': 'h-sharing' }}>
+      <section class="card span-12" attrs={{ 'aria-labelledby': 'h-share' }}>
         <div class="stack">
-          <h2 class="h3" id="h-sharing">
-            Sharing
+          <h2 class="h3" id="h-share">
+            Share
           </h2>
           <div class="row row--wrap link-row">
             <span class="field field--block grow">
