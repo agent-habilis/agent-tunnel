@@ -7,9 +7,9 @@
   --status-yellow: rgb(255 214 0);
   --status-red: rgb(255 66 69);
   /* The glass of home.css (Liquid Glass in the dark): this page has no
-     visage, so its own copy. A grey fill, and a rim of light brighter along
+     visage, so its own copy. A dark fill, and a rim of light brighter along
      the top and the bottom than at the sides (#bar::before). */
-  --status-glass: color-mix(in srgb, rgb(44 44 46) 72%, transparent);
+  --status-glass: color-mix(in srgb, rgb(0 0 0) 64%, transparent);
   --status-blur: blur(12px) saturate(200%);
   --status-edge: inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04);
   --status-rim: linear-gradient(to bottom, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.07) 30%, rgb(255 255 255 / 0.06) 70%, rgb(255 255 255 / 0.1));
@@ -329,7 +329,7 @@
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #bar {
-    background: rgb(28 28 30);
+    background: rgb(0 0 0);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
