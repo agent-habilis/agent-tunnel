@@ -171,7 +171,13 @@ const ConnectionsCard = component(function* () {
           </div>
           <ul class="connections" id="connections">
             {list.length === 0 ? (
-              <li class="quiet connections-empty">No viewers yet. Open the link on another device to see it here.</li>
+              <li class="empty connections-empty">
+                <span class="i-badge" attrs={{ 'aria-hidden': 'true' }}>
+                  <span class="i i-devices"></span>
+                </span>
+                <h3 class="h3">No viewers yet</h3>
+                <p>Open the link on another device to see it here.</p>
+              </li>
             ) : (
               keyed(
                 list,
@@ -225,7 +231,13 @@ const ActivityCard = component(function* () {
           </h2>
           <ul class="activity" id="activity">
             {requests.length === 0 ? (
-              <li class="quiet activity-empty">No requests yet. Open the link to see them here.</li>
+              <li class="empty activity-empty">
+                <span class="i-badge" attrs={{ 'aria-hidden': 'true' }}>
+                  <span class="i i-activity"></span>
+                </span>
+                <h3 class="h3">No requests yet</h3>
+                <p>Open the link to see them here.</p>
+              </li>
             ) : (
               keyed(
                 requests,

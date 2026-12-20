@@ -84,6 +84,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .i-devices { --i: url("/icons/monitor-smartphone.svg"); }
 .i-reload { --i: url("/icons/refresh-cw.svg"); }
 .i-film { --i: url("/icons/film.svg"); }
+.i-activity { --i: url("/icons/activity.svg"); }
 .i-earth { --i: url("/icons/earth.svg"); }
 .i-copy { --i: url("/icons/copy.svg"); }
 .i-arrow { --i: url("/icons/arrow-up-right.svg"); }
@@ -240,6 +241,8 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 #up-rate { white-space: nowrap; font-size: min(var(--size-figure), 13cqi); }
 .upload .row--top > div { flex: none; }
 #up-sent { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* An empty list: visage's empty state, with less room around it inside a card. */
+.dashboard .empty { padding-block: var(--space-5); }
 .activity { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .activity-row {
   display: grid;
