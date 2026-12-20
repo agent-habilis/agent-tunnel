@@ -94,7 +94,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .feature .i-badge[data-hue] { color: var(--label); }
 
 /* Hero. */
-.hero { display: grid; align-content: space-between; gap: var(--space-8); container-type: inline-size; }
+.hero { display: grid; align-content: space-between; gap: calc(var(--space-8) * 2); container-type: inline-size; }
 .hero .poster { font-size: clamp(3.5rem, 13cqi, 7.5rem); line-height: 0.95; }
 /* The title's box is its letters: from the top of the first line's to the
    baseline of the last, so the tram mark beside it (row--top) lines up with
@@ -106,9 +106,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 /* A wide hero: the buttons at the bottom left, the lead at the bottom right,
    on one baseline. The lead stays first in the page's order. */
 @container (min-width: 720px) {
-  /* 32px more under the title than the hero's gap: 96px in all. A wide
-     card has the room, and the bottom row reads as apart from the title. */
-  .hero-body { grid-template-columns: auto auto; justify-content: space-between; align-items: end; margin-top: var(--space-6); }
+  .hero-body { grid-template-columns: auto auto; justify-content: space-between; align-items: end; }
   .hero-body > .picker { grid-row: 1; grid-column: 1; }
   .hero-body > .lead { grid-row: 1; grid-column: 2; text-align: right; }
 }
