@@ -41,6 +41,8 @@ export function renderListing(path: string, entries: readonly ListEntry[]): stri
     '<html lang="en">',
     '<head>',
     '<meta charset="utf-8">',
+    // Dark from the first byte, before the stylesheet: no white between pages.
+    '<meta name="color-scheme" content="dark">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
     `<title>${title}</title>`,
     `<style>${css}</style>`,

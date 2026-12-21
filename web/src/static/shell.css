@@ -8,6 +8,14 @@ body {
   height: 100%;
 }
 
+/* Black behind the frame, as agent-tunnel's pages: while the frame goes from
+   1 page to the next (Back from a file to its listing), it is clear, and the
+   browser's white showed through as a flash. A light shared site paints its
+   own canvas over it. */
+html {
+  background: rgb(0 0 0);
+}
+
 /* No zoom on a double tap of the status, as an app: pinch still zooms. On
    every element, as a browser looks only up to the nearest scroller. The
    shared site is the user's page, and keeps its own. */

@@ -47,7 +47,7 @@ pub fn render_listing(path: &str, entries: &[ListEntry]) -> String {
 
     let title = format!("Index of {}", escape(path));
     let mut html = format!(
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n<title>{title}</title>\n<style>{CSS}</style>\n</head>\n<body>\n{BAR}\n<main>\n<div class=\"head\"><h1>{title}</h1><button class=\"btn btn--primary\" type=\"button\" data-agent-tunnel-download>Download</button></div>\n<ul class=\"files\">\n"
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"color-scheme\" content=\"dark\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n<title>{title}</title>\n<style>{CSS}</style>\n</head>\n<body>\n{BAR}\n<main>\n<div class=\"head\"><h1>{title}</h1><button class=\"btn btn--primary\" type=\"button\" data-agent-tunnel-download>Download</button></div>\n<ul class=\"files\">\n"
     );
     if path != "/" {
         html.push_str(&row("../", "up", "Parent Directory", "", ""));
