@@ -123,6 +123,7 @@ export async function checkListing(page: Page, log: Log) {
       "name with spaces.txt",
       "photo.jpg",
       "readme.txt",
+      "sample.pdf",
       "table.csv",
     ],
     "the listing shows folders first, then files, without hidden names",
