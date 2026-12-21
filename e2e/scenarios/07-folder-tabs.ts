@@ -1,4 +1,4 @@
-import { SAMPLE_MS } from "../../web/src/utils/bar.ts";
+import { SAMPLE_MS } from "../../web/src/client/utils/bar/index.ts";
 import type { Page } from "../lib/chrome";
 import { viewSample } from "../lib/setup";
 import { IDLE_RATE, barSays, sampleRenders } from "../lib/viewer";

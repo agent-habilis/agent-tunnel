@@ -1,7 +1,7 @@
 # agent-tunnel e2e
 
 End-to-end tests on this machine: real `agent-tunnel` providers, the real web app
-(`web/server.ts`), and headless Chrome as the viewer, and as the provider tab. The tests are in
+(`web/src/server/dev.ts`), and headless Chrome as the viewer, and as the provider tab. The tests are in
 Bun and TypeScript, and drive Chrome over the DevTools protocol with Bun's own WebSocket, so no
 test library is needed.
 

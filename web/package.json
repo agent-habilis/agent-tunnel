@@ -6,7 +6,8 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "bun check",
-    "build": "bun build.ts dist",
-    "compile": "bun build.ts dist && bun compile main.ts --asset dist --trim --outfile agent-tunnel-web"
+    "build": "bun src/server/build.ts dist",
+    "compile": "bun src/server/build.ts dist && bun compile src/server/main.ts --asset dist --trim --outfile agent-tunnel-web",
+    "dev": "bun --watch src/server/dev.ts"
   }
 }

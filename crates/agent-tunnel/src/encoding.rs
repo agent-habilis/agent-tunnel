@@ -1,5 +1,5 @@
 //! Content codings: which responses to compress, and with what. The same
-//! rules as `web/src/encoding.ts`; `fixtures/encoding-cases.json` is the spec
+//! rules as `web/src/client/utils/encoding/index.ts`; `fixtures/encoding-cases.json` is the spec
 //! of both.
 
 use agent_tunnel_proto::{Headers, RequestHead, ResponseHead};

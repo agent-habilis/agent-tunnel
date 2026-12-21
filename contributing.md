@@ -7,12 +7,21 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
 - `crates/agent-tunnel-proto`: the wire protocol, the ticket, the relays.
 - `crates/agent-tunnel`: the native provider: `folder` and `port`.
 - `crates/agent-tunnel-wasm`: the browser client and the browser provider.
-- `web/`: the web server, the pages, and the TS code. In `web/src/`: the
-  entry points (`home.tsx`, `shell.ts`, `sw.ts`), `pages/` (a screen each),
-  `components/` (the parts they share), `utils/` (the libraries), on
-  [visage-dom](https://github.com/agent-habilis/visage), vendored in
-  `web/vendor/visage-dom/`.
-- `scripts/`: setup, the wasm build, and the fixture generator.
+- `web/`: the web app. Its code is all in `web/src/`:
+  - `client/`: the browser side: the entry points (`home.tsx`, `shell.tsx`,
+    `sw.ts`), `pages/` (a screen each), `components/` (the parts they
+    share), `utils/` (the libraries), on
+    [visage-dom](https://github.com/agent-habilis/visage).
+  - `server/`: the server: `dev.ts` (from the sources), `main.ts` (the
+    compiled binary), `routes/`, `assets/`, `build.ts` and the server render
+    of the pages.
+  - `static/`: the HTML, the CSS, the favicon and the icons.
+
+  Beside `src/`: `vendor/` (visage-dom and visage's CSS, vendored) and
+  `cloudflare/` (the zone's rules). A module with tests is a folder:
+  `<name>/index.ts` beside `<name>/index.test.ts`, as in visage.
+- `scripts/`: setup, the wasm build, the type check of every project, and
+  the fixture generator.
 - `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
 - `tasks/`: the `cargo task` runner: the CI gate and the dev tasks.
 - `fixtures/`: the sample site and the shared case tables.
@@ -33,7 +42,7 @@ Build the app and start the web server:
 ```sh
 bun install                 # the workspace: Bun's type declarations, its only dev dependency
 cargo task web-wasm         # the pinned wasm-bindgen into .tools/, then the build
-bun web/server.ts           # http://localhost:3000/
+bun web/src/server/dev.ts           # http://localhost:3000/
 ```
 
 Share a folder from a terminal:
@@ -81,10 +90,10 @@ docker run --rm -p 3000:3000 agent-tunnel-web
 ```
 
 It holds 1 file, on a distroless glibc base: the server compiled by
-`bun compile`. `web/build.ts` builds every file the server sends ahead of
+`bun compile`. `web/src/server/build.ts` builds every file the server sends ahead of
 time (the bundles, the rendered pages, their br and gzip bytes, the wasm and
 the sample site) into `web/dist/`, and the compile embeds that folder. The
-compiled entry, `web/main.ts`, only reads and serves it. The same, outside
+compiled entry, `web/src/server/main.ts`, only reads and serves it. The same, outside
 Docker:
 
 ```sh

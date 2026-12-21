@@ -143,14 +143,14 @@ flowchart TD
 
 ### The parts
 
-- **Web server** (`web/serve.ts`): sends the home page, the shell, the
+- **Web server** (`web/src/server/routes/index.ts`): sends the home page, the shell, the
   service worker, the JS, and the wasm, all built ahead of time
-  (`web/build.ts`). It has no state, and it does not take part in a share.
-  In production it is 1 binary, compiled by `bun compile` (`web/main.ts`).
-- **Shell** (`web/src/shell.ts`): the page at the link. It holds 1 tunnel
+  (`web/src/server/build.ts`). It has no state, and it does not take part in a share.
+  In production it is 1 binary, compiled by `bun compile` (`web/src/server/main.ts`).
+- **Shell** (`web/src/client/shell.ts`): the page at the link. It holds 1 tunnel
   to the provider, shows the status bar, and shows the shared site in a
   frame.
-- **Service worker** (`web/src/sw.ts`): catches each request of the frame
+- **Service worker** (`web/src/client/sw.ts`): catches each request of the frame
   and gives it to the shell. The shell sends the request over the tunnel
   and streams the response back.
 - **wasm client** (`crates/agent-tunnel-wasm`): a habilis-network endpoint
@@ -159,9 +159,9 @@ flowchart TD
 - **Provider**: answers the requests from the folder, or from the local
   server.
   - Native: `crates/agent-tunnel`, a Rust binary.
-  - Browser: the sharer dashboard (`web/src/pages/share`), started from the
-    home page (`web/src/pages/home`), with the wasm `Provider` and the TS
-    rules in `web/src/utils/site.ts`.
+  - Browser: the sharer dashboard (`web/src/client/pages/share`), started from the
+    home page (`web/src/client/pages/home`), with the wasm `Provider` and the TS
+    rules in `web/src/client/utils/site/index.ts`.
 - **Relay and pkarr**: the habilis-network relay carries the WebRTC
   signalling (the JSEP offer and answer). pkarr finds a provider from its
   endpoint id. If no WebRTC session is possible, the relay carries the QUIC

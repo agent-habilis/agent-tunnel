@@ -17,7 +17,7 @@ export async function startWeb(opts: ProcOptions): Promise<Web> {
     return { url, stop: async () => {} };
   }
   const port = Number(process.env.E2E_WEB_PORT ?? freePort());
-  const proc = new Proc("web", ["bun", join(REPO_ROOT, "web", "server.ts")], { ...opts, env: { PORT: String(port) } });
+  const proc = new Proc("web", ["bun", join(REPO_ROOT, "web", "src", "server", "dev.ts")], { ...opts, env: { PORT: String(port) } });
   await proc.waitFor(/agent-tunnel web on/);
   const url = `http://localhost:${port}`;
   console.log(`web · ${url}`);

@@ -8,7 +8,7 @@
 #   docker run --rm -p 3000:3000 agent-tunnel-web
 #
 # The image holds 1 file: the server compiled by `bun compile`, with every
-# file it sends built ahead of time and embedded (web/build.ts, web/main.ts).
+# file it sends built ahead of time and embedded (web/src/server/build.ts, web/src/server/main.ts).
 
 # The same as `packageManager` in package.json.
 ARG BUN_VERSION=1.5.0
@@ -50,9 +50,9 @@ RUN bun install --frozen-lockfile
 COPY web ./web
 COPY fixtures/site ./fixtures/site
 COPY --from=wasm /src/crates/agent-tunnel-wasm/dist ./crates/agent-tunnel-wasm/dist
-RUN bun web/build.ts web/dist
+RUN bun web/src/server/build.ts web/dist
 WORKDIR /src/web
-RUN bun compile main.ts --asset dist --trim --outfile /agent-tunnel-web
+RUN bun compile src/server/main.ts --asset dist --trim --outfile /agent-tunnel-web
 
 # glibc and nothing else: the binary needs libc, libm and the loader, as any
 # Bun executable does. No shell, no package manager, and not root.

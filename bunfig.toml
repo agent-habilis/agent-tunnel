@@ -6,7 +6,7 @@ printWidth = 130
 semi = false
 singleQuote = true
 # The copy of visage-dom is formatted as visage formats it.
-ignorePatterns = ["web/vendor/", "web/visage/", "**/dist/", "**/node_modules/", ".tools/", "target/"]
+ignorePatterns = ["web/vendor/", "**/dist/", "**/node_modules/", ".tools/", "target/"]
 
 # The e2e suite and the style scripts ported from agent-gossip keep their own
 # style: semicolons and double quotes.
@@ -17,4 +17,4 @@ options = { semi = true, singleQuote = false }
 [lint]
 # A warning fails the gate, as an error does.
 maxWarnings = 0
-ignorePatterns = ["web/vendor/", "web/visage/", "**/dist/", "**/node_modules/", ".tools/", "target/"]
+ignorePatterns = ["web/vendor/", "**/dist/", "**/node_modules/", ".tools/", "target/"]
