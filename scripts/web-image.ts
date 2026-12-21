@@ -19,7 +19,9 @@ const git = (args: string[]) => Bun.spawnSync(['git', ...args], { cwd: ROOT }).s
 if (git(['status', '--porcelain'])) fail(['error: the tree has changes. Commit them first.'])
 const sha = git(['rev-parse', '--short=8', 'HEAD'])
 
-run('docker', ['build', '--platform', PLATFORM, '-t', `${IMAGE}:latest`, '-t', `${IMAGE}:${sha}`, ROOT])
+// `--ssh default`: the install of web/ clones visage, a private repo, with
+// the SSH agent of this shell (Dockerfile, stage `deps`).
+run('docker', ['build', '--ssh', 'default', '--platform', PLATFORM, '-t', `${IMAGE}:latest`, '-t', `${IMAGE}:${sha}`, ROOT])
 run('docker', ['push', `${IMAGE}:${sha}`])
 run('docker', ['push', `${IMAGE}:latest`])
 
