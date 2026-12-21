@@ -14,16 +14,23 @@ pub(crate) fn run(sh: &Shell) -> TaskOutcome {
     {
         crate::web_wasm::run(sh, true)?;
     }
+    install(sh)?;
     let _guard = sh.push_dir(repo_root().join("web"));
-    // Only on a cold checkout: installing every run would put the network on
-    // the critical path of a gate that otherwise needs none.
-    if !sh.path_exists("node_modules") {
-        output::status("Installing", "web dependencies");
-        cmd!(sh, "bun install --frozen-lockfile").quiet().run()?;
-    }
     output::status("Checking", "web types");
     cmd!(sh, "bun run check").quiet().run()?;
     output::status("Running", "web tests");
     cmd!(sh, "bun test").quiet().run()?;
+    Ok(())
+}
+
+/// Install the dependencies of `web/` (visage, from GitHub over SSH), which
+/// `web/server.ts` imports. Only on a cold checkout: installing every run would
+/// put the network on the critical path of a gate that otherwise needs none.
+pub(crate) fn install(sh: &Shell) -> TaskOutcome {
+    let _guard = sh.push_dir(repo_root().join("web"));
+    if !sh.path_exists("node_modules") {
+        output::status("Installing", "web dependencies");
+        cmd!(sh, "bun install --frozen-lockfile").quiet().run()?;
+    }
     Ok(())
 }

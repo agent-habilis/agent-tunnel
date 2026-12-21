@@ -10,6 +10,7 @@ use crate::{TaskOutcome, web_wasm};
 
 pub(crate) fn run(sh: &Shell, tailnet: bool, port: u16, args: &[String]) -> TaskOutcome {
     web_wasm::run(sh, false)?;
+    crate::web::install(sh)?;
     let _guard = sh.push_dir(repo_root());
     output::status("Building", "agent-tunnel");
     cmd!(sh, "cargo build -p agent-tunnel").quiet().run()?;

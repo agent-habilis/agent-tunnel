@@ -18,6 +18,8 @@ const REMOTE_DIR: &str = "Developer/agent-habilis/agent-tunnel";
 /// the provider builds there, and the run sets `E2E_REMOTE`.
 pub(crate) fn run(sh: &Shell, args: &[String]) -> TaskOutcome {
     let (remote, args) = split_remote(args)?;
+    // The run starts `web/server.ts`, which imports the web dependencies.
+    crate::web::install(sh)?;
     let _guard = sh.push_dir(repo_root().join("e2e"));
     if !sh.path_exists("node_modules") {
         output::status("Installing", "e2e dependencies");
