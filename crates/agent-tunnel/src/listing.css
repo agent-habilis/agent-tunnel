@@ -9,7 +9,6 @@
   --raised: rgb(44 44 46);
   --label: rgb(255 255 255);
   --label2: rgb(235 235 245 / 0.6);
-  --separator: rgb(84 84 88 / 0.5);
   --blue: rgb(0 145 255);
   --gap: 12px;
   --pad: 28px;
@@ -64,7 +63,7 @@ body {
   max-width: 1200px;
   min-height: 56px;
   margin: 0 auto;
-  padding: 6px 16px 6px 10px;
+  padding: 6px 6px 6px 16px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--bg) 64%, transparent);
   -webkit-backdrop-filter: blur(12px) saturate(200%);
@@ -99,8 +98,35 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-right: auto;
   font-weight: 600;
   white-space: nowrap;
+}
+/* The bar's button, as visage's: a pill of the tertiary fill, a step
+   lighter under a pointer, darker while pressed. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: rgb(118 118 128 / 0.24);
+  color: var(--label);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .btn:hover {
+    background: rgb(120 120 128 / 0.32);
+  }
+}
+.btn:active {
+  background: rgb(120 120 128 / 0.36);
+}
+.btn:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 .brand-badge {
   display: inline-grid;
@@ -152,8 +178,10 @@ h1 {
   color: var(--label);
   text-decoration: none;
 }
+/* 1px, a lighter colour than visage's half-pixel hairline: Safari drops a
+   0.5px border on a row that starts between 2 device pixels. */
 .files li + li {
-  border-top: 0.5px solid var(--separator);
+  border-top: 1px solid rgb(84 84 88 / 0.36);
 }
 .files a:hover {
   background: var(--raised);

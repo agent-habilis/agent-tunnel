@@ -19,8 +19,9 @@ const NAME: &AsciiSet = &NON_ALPHANUMERIC
 /// The page's stylesheet, inline: the page loads nothing else.
 const CSS: &str = include_str!("listing.css");
 
-/// The bar over the page: agent-tunnel's badge and name.
-const BAR: &str = "<header class=\"bar\"><div class=\"bar-box\"><span class=\"brand\"><span class=\"brand-badge\"><span class=\"i i-tram\"></span></span>agent-tunnel</span></div></header>";
+/// The bar over the page: agent-tunnel's badge and name, and its GitHub, as
+/// the web app's bar. A new tab: GitHub is not shown in a frame.
+const BAR: &str = "<header class=\"bar\"><nav class=\"bar-box\"><span class=\"brand\"><span class=\"brand-badge\"><span class=\"i i-tram\"></span></span>agent-tunnel</span><a class=\"btn\" href=\"https://github.com/agent-habilis/agent-tunnel\" target=\"_blank\" rel=\"noopener\">GitHub</a></nav></header>";
 
 /// 1 row of the card: an icon, the name, and when it changed and its size,
 /// if known.

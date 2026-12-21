@@ -46,7 +46,7 @@ export function renderListing(path: string, entries: readonly ListEntry[]): stri
     `<style>${css}</style>`,
     '</head>',
     '<body>',
-    '<header class="bar"><div class="bar-box"><span class="brand"><span class="brand-badge"><span class="i i-tram"></span></span>agent-tunnel</span></div></header>',
+    '<header class="bar"><nav class="bar-box"><span class="brand"><span class="brand-badge"><span class="i i-tram"></span></span>agent-tunnel</span><a class="btn" href="https://github.com/agent-habilis/agent-tunnel" target="_blank" rel="noopener">GitHub</a></nav></header>',
     '<main>',
     `<h1>${title}</h1>`,
     '<ul class="files">',
