@@ -6,7 +6,11 @@
 #
 #   docker build --ssh default -t agent-tunnel-web .
 #   docker run --rm -p 3000:3000 agent-tunnel-web
+#
+# The image holds 1 file: the server compiled by `bun compile`, with every
+# file it sends built ahead of time and embedded (web/src/server/build.ts, web/src/server/main.ts).
 
+# The same as `packageManager` in package.json.
 ARG BUN_VERSION=1.5.0
 
 FROM oven/bun:${BUN_VERSION}-slim AS bun
@@ -34,11 +38,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/crates/agent-tunnel-wasm/target \
     bun scripts/build-wasm.ts
 
-# visage, the view library of web/, is a private repo on GitHub. The install
-# reaches it over SSH through the agent of the build (`docker build --ssh
-# default`): this stage sees the agent's socket only during the install, and
-# never the key. The final image takes node_modules/visage alone.
-FROM bun AS deps
+# The server, compiled ahead of time for the platform of the image, so it
+# builds on that platform: `bun compile` makes machine code for its own.
+FROM bun AS server
+WORKDIR /src
+# git and ssh for visage, the view library of web/: a private repo on GitHub.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git openssh-client \
     && rm -rf /var/lib/apt/lists/*
@@ -46,19 +50,28 @@ RUN apt-get update \
 # checks the server against it.
 RUN echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' \
     > /etc/ssh/ssh_known_hosts
-WORKDIR /src/web
-COPY web/package.json web/bun.lock ./
+# The workspace: visage, and Bun's type declarations, which the compile type
+# checks with. The install reaches visage over SSH through the agent of the
+# build (`docker build --ssh default`): this step sees the agent's socket only
+# while it runs, and never the key. The image keeps neither: it holds the
+# binary alone.
+COPY package.json bun.lock ./
+COPY web/package.json web/
+COPY e2e/package.json e2e/
 RUN --mount=type=ssh \
     GIT_SSH_COMMAND='ssh -o StrictHostKeyChecking=yes' \
-    bun install --frozen-lockfile --production
-
-FROM bun
-WORKDIR /app
+    bun install --frozen-lockfile
 COPY web ./web
-COPY --from=deps /src/web/node_modules/visage ./web/node_modules/visage
 COPY fixtures/site ./fixtures/site
 COPY --from=wasm /src/crates/agent-tunnel-wasm/dist ./crates/agent-tunnel-wasm/dist
-USER bun
-ENV PORT=3000
+RUN bun web/src/server/build.ts web/dist
+WORKDIR /src/web
+RUN bun compile src/server/main.ts --asset dist --trim --outfile /agent-tunnel-web
+
+# glibc and nothing else: the binary needs libc, libm and the loader, as any
+# Bun executable does. No shell, no package manager, and not root.
+FROM gcr.io/distroless/base-nossl-debian12:nonroot
+COPY --from=server /agent-tunnel-web /agent-tunnel-web
+ENV PORT=3000 NODE_ENV=production
 EXPOSE 3000
-CMD ["bun", "web/server.ts"]
+ENTRYPOINT ["/agent-tunnel-web"]

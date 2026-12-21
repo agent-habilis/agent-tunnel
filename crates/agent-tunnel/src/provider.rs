@@ -16,6 +16,7 @@ use tokio::sync::broadcast;
 use tokio::task::JoinError;
 use tokio::time;
 
+use crate::client_identity::{process_identity, relay_map};
 use crate::http_acceptor::HttpAcceptor;
 use crate::origin::Origin;
 use crate::signal_acceptor::SignalAcceptor;
@@ -93,11 +94,14 @@ impl Provider {
         let builder = Endpoint::builder(presets::Minimal).secret_key(key);
         let builder: Builder = match options.reach {
             Reach::Local => builder.relay_mode(RelayMode::Disabled),
-            Reach::Internet { relays } => builder
-                .relay_mode(RelayMode::custom(relays))
-                .address_lookup(PkarrPublisher::n0_dns())
-                .address_lookup(PkarrResolver::n0_dns())
-                .address_lookup(DnsAddressLookup::n0_dns()),
+            Reach::Internet { relays } => {
+                let relays = relay_map(relays, process_identity().as_ref());
+                builder
+                    .relay_mode(RelayMode::Custom(relays))
+                    .address_lookup(PkarrPublisher::n0_dns())
+                    .address_lookup(PkarrResolver::n0_dns())
+                    .address_lookup(DnsAddressLookup::n0_dns())
+            }
         };
         let transport = handle.transport();
         let selector = handle.path_selector();

@@ -11,10 +11,14 @@
  */
 import { ROOT, fail, run } from './tools.ts'
 
-const IMAGE = process.env['AGENT_TUNNEL_IMAGE'] ?? fail(['error: set AGENT_TUNNEL_IMAGE to <registry>/<name>, the image to push.'])
+const IMAGE =
+  process.env['AGENT_TUNNEL_IMAGE'] ?? fail(['error: set AGENT_TUNNEL_IMAGE to <registry>/<name>, the image to push.'])
 const PLATFORM = process.env['AGENT_TUNNEL_PLATFORM'] ?? 'linux/arm64'
 
-const git = (args: string[]) => Bun.spawnSync(['git', ...args], { cwd: ROOT }).stdout.toString().trim()
+const git = (args: string[]) =>
+  Bun.spawnSync(['git', ...args], { cwd: ROOT })
+    .stdout.toString()
+    .trim()
 
 if (git(['status', '--porcelain'])) fail(['error: the tree has changes. Commit them first.'])
 const sha = git(['rev-parse', '--short=8', 'HEAD'])

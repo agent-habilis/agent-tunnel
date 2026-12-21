@@ -1,7 +1,7 @@
 target/
 node_modules/
 web/dist/
-web/src/wasm-path.ts
+web/agent-tunnel-web
 crates/agent-tunnel-wasm/dist/
 .DS_Store
 .tools/

@@ -5,7 +5,7 @@
 use xshell::{Shell, cmd};
 
 use crate::TaskOutcome;
-use crate::util::{output, repo_root};
+use crate::util::{bun_workspace, output, repo_root};
 
 /// Where `--remote` puts the checkout on the host, and builds the provider.
 const REMOTE_DIR: &str = "Developer/agent-habilis/agent-tunnel";
@@ -18,15 +18,11 @@ const REMOTE_DIR: &str = "Developer/agent-habilis/agent-tunnel";
 /// the provider builds there, and the run sets `E2E_REMOTE`.
 pub(crate) fn run(sh: &Shell, args: &[String]) -> TaskOutcome {
     let (remote, args) = split_remote(args)?;
-    // The run starts `web/server.ts`, which imports the web dependencies.
-    crate::web::install(sh)?;
+    // The run starts the web server, which imports visage, a dependency.
+    bun_workspace(sh)?;
     let _guard = sh.push_dir(repo_root().join("e2e"));
-    if !sh.path_exists("node_modules") {
-        output::status("Installing", "e2e dependencies");
-        cmd!(sh, "bun install --frozen-lockfile").quiet().run()?;
-    }
     output::status("Checking", "e2e types");
-    cmd!(sh, "bun run check").quiet().run()?;
+    cmd!(sh, "bun check --no-script").quiet().run()?;
     let args = if args.is_empty() {
         vec!["all".to_owned()]
     } else {

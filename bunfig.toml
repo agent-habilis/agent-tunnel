@@ -1,0 +1,27 @@
+# The formatter and the linter, both built into Bun: `bun fmt`, `bun lint`.
+# `bun check` reads each project's tsconfig.json.
+
+[fmt]
+printWidth = 130
+semi = false
+singleQuote = true
+# The copy of visage-dom is formatted as visage formats it.
+ignorePatterns = ["web/vendor/", "**/dist/", "**/node_modules/", ".tools/", "target/"]
+
+# The e2e suite and the style scripts ported from agent-gossip keep their own
+# style: semicolons and double quotes.
+[[fmt.overrides]]
+files = [
+  "e2e/**",
+  "scripts/style-check/**",
+  "scripts/macro-rules/**",
+  "scripts/pub-trait/**",
+  "scripts/module-layout/**",
+  "scripts/rust-naming/**",
+]
+options = { semi = true, singleQuote = false }
+
+[lint]
+# A warning fails the gate, as an error does.
+maxWarnings = 0
+ignorePatterns = ["web/vendor/", "**/dist/", "**/node_modules/", ".tools/", "target/"]

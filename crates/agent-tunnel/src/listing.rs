@@ -1,5 +1,7 @@
 //! The page for a folder with no `index.html`, in the style of Apache's
-//! `mod_autoindex`. `web/src/listing.ts` renders the same page:
+//! `mod_autoindex`.
+//!
+//! `web/src/client/utils/listing/index.ts` renders the same page:
 //! `fixtures/listing-cases.json` is the shared test table.
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};

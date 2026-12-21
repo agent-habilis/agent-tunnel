@@ -29,7 +29,9 @@ import { stamp } from "./lib/wait";
 
 async function loadScenarios(): Promise<Scenario[]> {
   const dir = join(import.meta.dir, "scenarios");
-  const files = readdirSync(dir).filter((name) => name.endsWith(".ts")).sort();
+  const files = readdirSync(dir)
+    .filter((name) => name.endsWith(".ts"))
+    .sort();
   const scenarios: Scenario[] = [];
   for (const file of files) scenarios.push((await import(join(dir, file))).default as Scenario);
   return scenarios;

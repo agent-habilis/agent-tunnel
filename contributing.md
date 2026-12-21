@@ -7,11 +7,22 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
 - `crates/agent-tunnel-proto`: the wire protocol, the ticket, the relays.
 - `crates/agent-tunnel`: the native provider: `folder` and `port`.
 - `crates/agent-tunnel-wasm`: the browser client and the browser provider.
-- `web/`: the web server, the pages, and the TS code. In `web/src/`: the
-  entry points (`home-page.tsx`, `viewer-page.tsx`, `sw.ts`), `pages/` (a screen each),
-  `components/` (the parts they share), `utils/` (the libraries), on
-  visage-dom (see [visage](#visage)).
-- `scripts/`: setup, the wasm build, and the fixture generator.
+- `web/`: the web app. Its code is all in `web/src/`:
+  - `client/`: the browser side: the entry points (`home-page.tsx`,
+    `viewer-page.tsx`, `sw.ts`), `routes.tsx`, `pages/` (a screen each),
+    `components/` (the parts they share), `utils/` (the libraries), on
+    visage-dom and visage-router (see [visage](#visage)).
+  - `server/`: the server: `dev.ts` (from the sources), `main.ts` (the
+    compiled binary), `routes/`, `assets/`, `build.ts` and the server render
+    of the pages (`render-pages.tsx`).
+  - `static/`: the HTML, the CSS, the favicon and the icons.
+
+  Beside `src/`: `vendor/` (visage's CSS, vendored) and `cloudflare/` (the
+  zone's rules). A module with tests is a folder: `<name>/index.ts` beside
+  `<name>/index.test.ts`, as in visage.
+
+- `scripts/`: setup, the wasm build, the type check of every project, and
+  the fixture generator.
 - `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
 - `tasks/`: the `cargo task` runner: the CI gate and the dev tasks.
 - `fixtures/`: the sample site and the shared case tables.
@@ -23,7 +34,8 @@ Prerequisites:
 
 - [rustup](https://rustup.rs). The pinned nightly in `rust-toolchain.toml`
   installs at the first build.
-- [Bun](https://bun.sh).
+- [Bun](https://bun.sh) 1.5 or newer: `packageManager` in `package.json` pins it. Its own
+  tools are the only TypeScript tools: `bun check`, `bun lint`, `bun fmt` and `bun test`.
 - On macOS: `brew install llvm`. Apple clang cannot compile C to wasm.
 - SSH access to GitHub with a key that can read
   [agent-habilis/visage](https://github.com/agent-habilis/visage), a private
@@ -32,29 +44,30 @@ Prerequisites:
 Build the app and start the web server:
 
 ```sh
+bun install                 # the workspace: visage over SSH, and Bun's type declarations
 cargo task web-wasm         # the pinned wasm-bindgen into .tools/, then the build
-(cd web && bun install)     # visage, from GitHub over SSH
-bun web/server.ts           # http://localhost:3000/
+bun web/src/server/dev.ts   # http://localhost:3000/
 ```
 
 ### visage
 
-The pages use visage-dom, the view runtime of
+The pages use visage-dom and visage-router, from
 [visage](https://github.com/agent-habilis/visage). `web/package.json` pins
 the visage repo to a full commit sha, over SSH:
-`git+ssh://git@github.com/agent-habilis/visage.git#<sha>`. `bun install`
-puts the whole repo in `web/node_modules/visage/`, and `web/tsconfig.json`
-maps `visage-dom` and `visage-dom/*` to its TypeScript source. Bun follows
+`git+ssh://git@github.com/agent-habilis/visage.git#<sha>`. `bun install`, at
+the root, links the whole repo at `web/node_modules/visage/`, and
+`web/tsconfig.json` maps `visage-dom`, `visage-dom/*` and `visage-router` to
+its TypeScript source. Bun follows
 these paths, so there is no build step.
 
 To move to a new visage commit:
 
 1. Put the full sha in `web/package.json`.
-2. In `web/`, run `bun install`. It updates `web/bun.lock`.
+2. Run `bun install` at the root. It updates `bun.lock`.
 3. Run `cargo task web`.
 
-The web, e2e and dev tasks install `web/` only if `web/node_modules/` is
-not there. After a change of the sha, run `bun install` in `web/` yourself.
+The web, e2e and dev tasks install the workspace only if `node_modules/` is
+not there. After a change of the sha, run `bun install` yourself.
 
 Do not use `using` or the visage resources (`interval`, `listen`, ...) in
 `web/`: they need `DisposableStack`, which Safari has from 27.3 only.
@@ -115,6 +128,17 @@ docker build --ssh default -t agent-tunnel-web .   # see visage, above
 docker run --rm -p 3000:3000 agent-tunnel-web
 ```
 
+It holds 1 file, on a distroless glibc base: the server compiled by
+`bun compile`. `web/src/server/build.ts` builds every file the server sends ahead of
+time (the bundles, the rendered pages, their br and gzip bytes, the wasm and
+the sample site) into `web/dist/`, and the compile embeds that folder. The
+compiled entry, `web/src/server/main.ts`, only reads and serves it. The same, outside
+Docker:
+
+```sh
+cd web && bun run binary    # web/agent-tunnel-web, for this machine
+```
+
 ### The edge
 
 The app is resolved in the browser, so Cloudflare serves it from its cache
@@ -145,17 +169,17 @@ cargo task e2e      # end to end, see e2e/README.md
 
 The gate, in order:
 
-| Step | Task | What it checks |
-| --- | --- | --- |
-| Names | `cargo task naming` | snake_case inside a crate, kebab-case elsewhere |
-| Script language | `cargo task script-language` | every script is TypeScript: no shell, Python or JavaScript |
-| Style | `cargo task style` | the style rules that no lint checks (`scripts/`), with counted exceptions in each `.allow` file |
-| Format | `cargo task fmt` | rustfmt, both workspaces |
-| Lints | `cargo task lint` | clippy with `-D warnings`, native and wasm32; the browser client's copy of the lint tables matches the root's |
-| Tests | `cargo task test` | the Rust unit and integration tests |
-| Docs | `cargo task doc` | rustdoc with `-D warnings`: no broken link |
-| Advisories | `cargo task audit` | RustSec, both lockfiles (`deny.toml`) |
-| Web | `cargo task web` | `tsc` and `bun test` for `web/` |
+| Step            | Task                         | What it checks                                                                                                |
+| --------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Names           | `cargo task naming`          | snake_case inside a crate, kebab-case elsewhere                                                               |
+| Script language | `cargo task script-language` | every script is TypeScript: no shell, Python or JavaScript                                                    |
+| Style           | `cargo task style`           | the style rules that no lint checks (`scripts/`), with counted exceptions in each `.allow` file               |
+| Format          | `cargo task fmt`             | rustfmt, both workspaces                                                                                      |
+| Lints           | `cargo task lint`            | clippy with `-D warnings`, native and wasm32; the browser client's copy of the lint tables matches the root's |
+| Tests           | `cargo task test`            | the Rust unit and integration tests                                                                           |
+| Docs            | `cargo task doc`             | rustdoc with `-D warnings`: no broken link                                                                    |
+| Advisories      | `cargo task audit`           | RustSec, both lockfiles (`deny.toml`)                                                                         |
+| Web             | `cargo task web`             | `bun check` on each project, `bun lint`, `bun fmt --check`, and `bun test` for `web/`                         |
 
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 

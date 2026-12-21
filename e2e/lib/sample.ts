@@ -64,7 +64,10 @@ export async function checkGallery(page: Page, open: (url: string) => Promise<Pa
   await click(page, 'a[href="gallery/"]');
   await h1Is(page, "Gallery");
   await until("the 6 thumbnails load", () =>
-    inFrame<boolean>(page, `[...doc.querySelectorAll('.grid img')].filter((img) => img.complete && img.naturalWidth === 800).length === 6`),
+    inFrame<boolean>(
+      page,
+      `[...doc.querySelectorAll('.grid img')].filter((img) => img.complete && img.naturalWidth === 800).length === 6`,
+    ),
   );
   await click(page, 'a[href="cellular.html"]');
   await h1Is(page, "Cellular automaton");
@@ -111,7 +114,17 @@ export async function checkListing(page: Page, chrome: Chrome, log: Log) {
   log(`files/ lists: ${names.join(", ")}`);
   assertEqual(
     names,
-    ["Parent Directory", "docs/", "empty/", "café.txt", "data.json", "name with spaces.txt", "photo.jpg", "readme.txt", "table.csv"],
+    [
+      "Parent Directory",
+      "docs/",
+      "empty/",
+      "café.txt",
+      "data.json",
+      "name with spaces.txt",
+      "photo.jpg",
+      "readme.txt",
+      "table.csv",
+    ],
     "the listing shows folders first, then files, without hidden names",
   );
   await click(page, 'a[href="docs/"]');
@@ -155,10 +168,26 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
         parts: ['.state-text', '.detail', '.rate'].filter(shown).length,
       }
     })()`;
-    type Box = { open: boolean; left: number; bottom: number; right: number; width: number; height: number; overflow: boolean; site: boolean; parts: number };
+    type Box = {
+      open: boolean;
+      left: number;
+      bottom: number;
+      right: number;
+      width: number;
+      height: number;
+      overflow: boolean;
+      site: boolean;
+      parts: number;
+    };
     const folded = await page.evaluate<Box>(box(false));
-    assert(folded.open && Math.round(folded.width) === 56 && Math.round(folded.height) === 56, `the ${label} status is a 56 px circle at ${width} px (got ${folded.width}x${folded.height})`);
-    assert(Math.abs(folded.left - 12) < 1 && Math.abs(folded.bottom - 12) < 1, `the ${label} status sits 12 px from the bottom-left corner at ${width} px (got left ${folded.left}, bottom ${folded.bottom})`);
+    assert(
+      folded.open && Math.round(folded.width) === 56 && Math.round(folded.height) === 56,
+      `the ${label} status is a 56 px circle at ${width} px (got ${folded.width}x${folded.height})`,
+    );
+    assert(
+      Math.abs(folded.left - 12) < 1 && Math.abs(folded.bottom - 12) < 1,
+      `the ${label} status sits 12 px from the bottom-left corner at ${width} px (got left ${folded.left}, bottom ${folded.bottom})`,
+    );
     assert(folded.site, `the ${label} site takes the whole viewport at ${width} px`);
 
     await page.evaluate(`(() => {
@@ -170,17 +199,23 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
     })()`);
     await Bun.sleep(600); // the open and the fold take 0.4 s
     const opened = await page.evaluate<Box>(box(true));
-    log(`${label} status at ${width} px: open ${Math.round(opened.width)}x${Math.round(opened.height)}, ${opened.parts} parts${opened.overflow ? ", OVERFLOW" : ""}`);
+    log(
+      `${label} status at ${width} px: open ${Math.round(opened.width)}x${Math.round(opened.height)}, ${opened.parts} parts${opened.overflow ? ", OVERFLOW" : ""}`,
+    );
     assert(opened.open, `the ${label} status opens on a click at ${width} px`);
     assert(opened.right >= 0 && !opened.overflow, `the open ${label} status fits at ${width} px`);
     assertEqual(opened.parts, 3, `the open ${label} status shows the state, the detail and the rate at ${width} px`);
 
     await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     // The fold takes 0.4 s: wait until it is a circle again, not a fixed time.
-    await until(`Escape folds the ${label} status at ${width} px`, async () => {
-      const after = await page.evaluate<Box>(box(false));
-      return after.open && Math.round(after.width) === 56 && Math.round(after.height) === 56;
-    }, 3_000);
+    await until(
+      `Escape folds the ${label} status at ${width} px`,
+      async () => {
+        const after = await page.evaluate<Box>(box(false));
+        return after.open && Math.round(after.width) === 56 && Math.round(after.height) === 56;
+      },
+      3_000,
+    );
   }
   await page.send("Emulation.clearDeviceMetricsOverride");
 }
