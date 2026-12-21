@@ -1,7 +1,7 @@
 // Reading a viewer: the shell page at `/share/<hash>/`, with its status bar and the shared site
 // in the `#site` frame.
 
-import { formatRate } from "../../web/src/utils/format.ts";
+import { formatRate } from "../../web/src/client/utils/format/index.ts";
 import type { Page } from "./chrome";
 import { until } from "./wait";
 
@@ -20,10 +20,14 @@ export function readBar(page: Page): Promise<Bar | null> {
 
 /** Wait until the bar says `state`, and return it. */
 export function barSays(page: Page, state: string, timeoutMs?: number): Promise<Bar> {
-  return until(`the bar says ${state}`, async () => {
-    const bar = await readBar(page);
-    return bar?.state === state && bar;
-  }, timeoutMs);
+  return until(
+    `the bar says ${state}`,
+    async () => {
+      const bar = await readBar(page);
+      return bar?.state === state && bar;
+    },
+    timeoutMs,
+  );
 }
 
 /** Evaluate `expression` with `doc` and `win` bound to the frame's document and window. */
@@ -47,7 +51,7 @@ export async function h1Is(page: Page, text: string): Promise<void> {
       page,
       `doc.location.pathname + ' | ' + doc.readyState + ' | ' + (doc.body?.innerText ?? '').slice(0, 120)`,
     ).catch(() => "nothing");
-    throw new Error(`${(error as Error).message}; the frame shows ${seen}`);
+    throw new Error(`${(error as Error).message}; the frame shows ${seen}`, { cause: error });
   }
 }
 

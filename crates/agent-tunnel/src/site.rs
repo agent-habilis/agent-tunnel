@@ -16,7 +16,8 @@ use crate::mime;
 /// How the share reads its files, for the viewer's status.
 ///
 /// A file or listing reply sends it: `live` here, as each request reads the
-/// disk. The same header as the browser provider's (`web/src/utils/site.ts`).
+/// disk. The same header as the browser provider's
+/// (`web/src/client/utils/site/index.ts`).
 pub const MODE_HEADER: &str = "x-agent-tunnel-mode";
 
 /// What 1 request resolves to.

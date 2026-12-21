@@ -74,7 +74,7 @@ mod tests {
     }
 
     /// The files that the viewer opens in a tab of their own
-    /// (`web/src/utils/mime.ts`, `OWN_TAB`): each needs a type the browser
+    /// (`web/src/client/utils/mime.ts`, `OWN_TAB`): each needs a type the browser
     /// shows or plays, or the tab downloads it.
     #[test]
     fn own_tab_extensions_have_a_type() {

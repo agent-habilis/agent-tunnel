@@ -2,7 +2,8 @@
 
 use xshell::{Shell, cmd};
 
-use crate::util::output;
+use crate::TaskOutcome;
+use crate::util::{output, repo_root};
 
 /// Install `krate` via `cargo install --locked` if the probe command
 /// (`check`) fails. Best-effort: a probe or install hiccup must not
@@ -30,6 +31,36 @@ pub(crate) fn has_bun(sh: &Shell) -> bool {
         .ignore_stderr()
         .run()
         .is_ok()
+}
+
+/// The oldest Bun with the tools the gate runs: `bun check`, `bun lint` and
+/// `bun fmt`. The same as `packageManager` in the root package.json.
+const BUN_MINIMUM: (u32, u32) = (1, 5);
+
+/// Make the repo's Bun workspace ready: a recent enough Bun, and the root
+/// `node_modules` (the type declarations of Bun, its only dev dependency).
+/// The install runs on a cold checkout only, so the network stays off the
+/// critical path of a gate that otherwise needs none.
+pub(crate) fn bun_workspace(sh: &Shell) -> TaskOutcome {
+    let version = cmd!(sh, "bun --version").quiet().read()?;
+    let mut parts = version.trim().split('.').map(str::parse::<u32>);
+    let found = (
+        parts.next().and_then(Result::ok).unwrap_or(0),
+        parts.next().and_then(Result::ok).unwrap_or(0),
+    );
+    if found < BUN_MINIMUM {
+        let (major, minor) = BUN_MINIMUM;
+        return Err(format!(
+            "bun {version} is too old: the gate needs bun {major}.{minor} or newer"
+        )
+        .into());
+    }
+    let _guard = sh.push_dir(repo_root());
+    if !sh.path_exists("node_modules") {
+        output::status("Installing", "the Bun workspace");
+        cmd!(sh, "bun install --frozen-lockfile").quiet().run()?;
+    }
+    Ok(())
 }
 
 /// Whether rustup has the wasm32 target, which `rust-toolchain.toml` asks for.

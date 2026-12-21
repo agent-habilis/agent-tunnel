@@ -64,7 +64,10 @@ test("a macro outside crates is not counted", () => {
 });
 
 test("a proc macro in crates is refused", () => {
-  expectExit({ "crates/x/src/a.rs": "#[proc_macro_attribute]\npub fn test(a: TokenStream, b: TokenStream) -> TokenStream { b }" }, 1);
+  expectExit(
+    { "crates/x/src/a.rs": "#[proc_macro_attribute]\npub fn test(a: TokenStream, b: TokenStream) -> TokenStream { b }" },
+    1,
+  );
 });
 
 test("a row with no reason is refused", () => {

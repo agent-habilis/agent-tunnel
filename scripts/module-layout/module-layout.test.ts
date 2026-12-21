@@ -17,21 +17,17 @@ afterAll(() => rmSync(work, { recursive: true, force: true }));
 function check(files: Record<string, string>, allow = ""): { status: number; out: string } {
   const repo = mkdtempSync(path.join(work, "repo-"));
   mkdirSync(path.join(repo, "scripts", "module-layout"), { recursive: true });
-  copyFileSync(
-    path.join(here, "module-layout.ts"),
-    path.join(repo, "scripts", "module-layout", "module-layout.ts"),
-  );
+  copyFileSync(path.join(here, "module-layout.ts"), path.join(repo, "scripts", "module-layout", "module-layout.ts"));
   writeFileSync(path.join(repo, "scripts", "module-layout", "module-layout.allow"), `${allow}\n`);
   for (const [file, content] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     writeFileSync(path.join(repo, file), `${content}\n`);
   }
   spawnSync("git", ["init", "-q"], { cwd: repo });
-  const proc = spawnSync(
-    process.execPath,
-    [path.join(repo, "scripts", "module-layout", "module-layout.ts")],
-    { cwd: repo, encoding: "utf8" },
-  );
+  const proc = spawnSync(process.execPath, [path.join(repo, "scripts", "module-layout", "module-layout.ts")], {
+    cwd: repo,
+    encoding: "utf8",
+  });
   return { status: proc.status ?? -1, out: `${proc.stdout ?? ""}${proc.stderr ?? ""}` };
 }
 
@@ -58,8 +54,7 @@ test("a mod.rs that only declares modules is not a leaf", () => {
   expectExit({ "crates/x/src/mod.rs": "pub mod inner;\npub use inner::Other;" }, 0);
 });
 
-const constLines = (count: number) =>
-  Array.from({ length: count }, (_, i) => `const C${i}: u8 = ${i};`).join("\n");
+const constLines = (count: number) => Array.from({ length: count }, (_, i) => `const C${i}: u8 = ${i};`).join("\n");
 
 test("a mod.rs that defines more than 20 lines of items is refused", () => {
   expectExit({ "crates/x/src/mod.rs": `pub mod inner;\n${constLines(21)}` }, 1);

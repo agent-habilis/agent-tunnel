@@ -64,7 +64,9 @@ function main(): number {
     const expected = allowed.get(key);
     const [rule, file] = key.split("|");
     if (expected === undefined) {
-      problems.push(`rust-naming: [${rule}] ${file}: ${HINT[rule ?? ""] ?? ""}. Fix it, or add a row to ${allowFile} with the reason.`);
+      problems.push(
+        `rust-naming: [${rule}] ${file}: ${HINT[rule ?? ""] ?? ""}. Fix it, or add a row to ${allowFile} with the reason.`,
+      );
     } else if (expected !== count) {
       problems.push(`rust-naming: [${rule}] ${file}: ${count} hit found, ${expected} allowed. Set the count in ${allowFile}.`);
     }
@@ -72,7 +74,9 @@ function main(): number {
   for (const key of [...allowed.keys()].sort()) {
     if (!found.has(key)) {
       const [rule, file] = key.split("|");
-      problems.push(`rust-naming: [${rule}] ${file}: stale row. The file no longer breaks the rule. Remove it from ${allowFile}.`);
+      problems.push(
+        `rust-naming: [${rule}] ${file}: stale row. The file no longer breaks the rule. Remove it from ${allowFile}.`,
+      );
     }
   }
   for (const problem of problems) console.log(problem);
