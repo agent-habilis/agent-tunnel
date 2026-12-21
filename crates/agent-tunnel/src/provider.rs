@@ -1,5 +1,6 @@
 //! The provider: 1 endpoint that serves an [`Origin`] to many browsers.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use agent_tunnel_proto::{Change, HTTP_ALPN, SIGNAL_ALPN, Ticket};
@@ -18,6 +19,7 @@ use tokio::time;
 
 use crate::client_identity::{process_identity, relay_map};
 use crate::http_acceptor::HttpAcceptor;
+use crate::monitor::Monitor;
 use crate::origin::Origin;
 use crate::signal_acceptor::SignalAcceptor;
 
@@ -53,6 +55,8 @@ pub struct ProviderOpts {
     pub reach: Reach,
     /// The ICE servers for the WebRTC data channels.
     pub ice: IceConfig,
+    /// The record of viewers and requests, for the output.
+    pub monitor: Arc<Monitor>,
 }
 
 /// A failure to start or to stop a [`Provider`].
@@ -120,7 +124,12 @@ impl Provider {
         }
 
         let signal = SignalAcceptor::new(handle.clone(), id, options.ice);
-        let http = HttpAcceptor::new(options.origin, handle.clone(), options.changes);
+        let http = HttpAcceptor::new(
+            options.origin,
+            handle.clone(),
+            options.changes,
+            options.monitor,
+        );
         let router: Router = Router::builder(endpoint.clone())
             .accept(SIGNAL_ALPN, signal)
             .accept(HTTP_ALPN, http)

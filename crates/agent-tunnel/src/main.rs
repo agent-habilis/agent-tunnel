@@ -1,10 +1,17 @@
 //! The `agent-tunnel` command: share a folder or a local port, and print
-//! the link.
+//! the link. In a terminal it draws a dashboard of the share; piped, or with
+//! `--plain`, it prints 1 line per event.
+// The dashboard's components are coroutines, as visage's are generators.
+#![feature(coroutines)]
 
-use std::io;
+mod dashboard;
+
+use std::io::{self, IsTerminal as _};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
+use agent_tunnel::monitor::{Echo, Monitor};
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
 use agent_tunnel::site::Site;
@@ -63,6 +70,10 @@ struct ShareArgs {
     /// Gather host ICE candidates only. For a machine with no internet.
     #[arg(long)]
     host_ice: bool,
+    /// Print 1 line per event, as for a pipe or a log, in place of the
+    /// dashboard.
+    #[arg(long)]
+    plain: bool,
 }
 
 const CENSUS_INTERVAL: Duration = Duration::from_secs(1);
@@ -87,25 +98,40 @@ async fn main() -> Result<()> {
                 Some(Watcher::start(site.root())?)
             };
             let changes = watcher.as_ref().map(Watcher::changes);
-            share_origin(Origin::Folder(site), changes, share).await
+            let mode = if no_watch { "snapshot" } else { "live" };
+            share_origin(Origin::Folder(site), changes, share, mode).await
         }
         Command::Port { target, share } => {
             let address = (target.host.as_str(), target.port);
             if tokio::net::TcpStream::connect(address).await.is_err() {
                 println!("! nothing answers on {target} yet");
             }
-            share_origin(Origin::Port(Upstream::new(target)), None, share).await
+            share_origin(Origin::Port(Upstream::new(target)), None, share, "proxy").await
         }
     }
+}
+
+/// Whether to draw the dashboard: in a terminal that can, and not asked for
+/// plain lines.
+fn wants_dashboard(plain: bool) -> bool {
+    !plain && io::stdout().is_terminal() && std::env::var("TERM").is_ok_and(|term| term != "dumb")
 }
 
 async fn share_origin(
     origin: Origin,
     changes: Option<Sender<Change>>,
     share: ShareArgs,
+    mode: &'static str,
 ) -> Result<()> {
+    let dashboard = wants_dashboard(share.plain);
+    let origin_text = origin.to_string();
     println!("sharing {origin}");
     let mut edits = changes.as_ref().map(Sender::subscribe);
+    let monitor = Arc::new(Monitor::new(if dashboard {
+        Echo::Silent
+    } else {
+        Echo::Lines
+    }));
 
     let provider = Provider::spawn(ProviderOpts {
         origin,
@@ -118,16 +144,24 @@ async fn share_origin(
         } else {
             IceConfig::default()
         },
+        monitor: Arc::clone(&monitor),
     })
     .await?;
 
     let ticket = provider.ticket().encode();
+    let link = format!("{}/share/{ticket}/", share.web_url.trim_end_matches('/'));
+    if dashboard {
+        let shared = dashboard::Dashboard {
+            origin: origin_text,
+            link,
+            mode,
+        };
+        dashboard::run(shared, &provider, &monitor, edits).await?;
+        return Ok(provider.shutdown().await?);
+    }
     println!();
     println!("  hash  {ticket}");
-    println!(
-        "  open  {}/share/{ticket}/",
-        share.web_url.trim_end_matches('/')
-    );
+    println!("  open  {link}");
     println!();
     if edits.is_some() {
         println!("an edit on disk reloads the open pages");

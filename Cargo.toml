@@ -3,7 +3,7 @@
 # transport crate would get both of its backends (`native` and `web`) at once
 # through feature unification.
 [workspace]
-members = ["crates/agent-tunnel-proto", "crates/agent-tunnel", "tasks"]
+members = ["crates/agent-tunnel-proto", "crates/agent-tunnel", "crates/visage-tui", "tasks"]
 exclude = ["crates/agent-tunnel-wasm"]
 resolver = "3"
 

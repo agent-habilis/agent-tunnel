@@ -7,7 +7,9 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
+use agent_tunnel::monitor::{Echo, Monitor};
 use agent_tunnel::origin::Origin;
 use agent_tunnel::path;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
@@ -41,6 +43,7 @@ async fn provider(root: &Path) -> Result<Provider> {
         changes: None,
         reach: Reach::Local,
         ice: IceConfig::host_only(),
+        monitor: Arc::new(Monitor::new(Echo::Silent)),
     })
     .await?;
     Ok(provider)
@@ -329,6 +332,7 @@ async fn a_client_finds_the_provider_by_id_alone() -> Result<()> {
             relays: agent_tunnel_proto::relay_ladder(),
         },
         ice: IceConfig::default(),
+        monitor: Arc::new(Monitor::new(Echo::Silent)),
     })
     .await?;
 

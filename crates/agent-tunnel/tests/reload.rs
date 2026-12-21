@@ -1,8 +1,10 @@
 //! Hot reload of a folder: the provider pushes the changed paths to each
 //! viewer on 1 unidirectional stream.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use agent_tunnel::monitor::{Echo, Monitor};
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
 use agent_tunnel::site::Site;
@@ -40,6 +42,7 @@ async fn an_edit_on_disk_reaches_the_viewer() -> Result<()> {
         changes: Some(watcher.changes()),
         reach: Reach::Local,
         ice: IceConfig::host_only(),
+        monitor: Arc::new(Monitor::new(Echo::Silent)),
     })
     .await?;
 
