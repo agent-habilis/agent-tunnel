@@ -3,6 +3,7 @@ name = "agent-tunnel-proto"
 description = "Wire vocabulary shared by the agent-tunnel provider and the browser client"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
