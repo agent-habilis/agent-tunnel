@@ -237,3 +237,7 @@ The Rust code and the TS code run the same case tables in `fixtures/`
 - [agent-habilis](https://agent-habilis.com)
 - [habilis-network](https://github.com/agent-habilis/habilis-network)
 - [iroh](https://www.iroh.computer/)
+
+## License
+
+[MIT](LICENSE).
