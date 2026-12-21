@@ -54,15 +54,18 @@ export function imagePage(name: string, src: string): string {
   return page(name, 'image', `<img src="${escape(src)}" alt="${escape(name)}">`)
 }
 
-/** The page of a text file. JSON that parses is indented; anything else is shown as it is. */
-export function textPage(name: string, contentType: string | null, text: string): string {
-  let shown = text
-  if ((contentType ?? '').toLowerCase().startsWith('application/json')) {
-    try {
-      shown = JSON.stringify(JSON.parse(text), null, 2)
-    } catch {
-      // Not JSON after all: as it is.
-    }
+/** Text as it is shown: JSON that parses is indented; anything else is as it is. */
+export function formatText(contentType: string | null, text: string): string {
+  if (!(contentType ?? '').toLowerCase().startsWith('application/json')) return text
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2)
+  } catch {
+    // Not JSON after all: as it is.
+    return text
   }
-  return page(name, 'text', `<pre>${escape(shown)}</pre>`)
+}
+
+/** The page of a text file (see {@link formatText}). */
+export function textPage(name: string, contentType: string | null, text: string): string {
+  return page(name, 'text', `<pre>${escape(formatText(contentType, text))}</pre>`)
 }

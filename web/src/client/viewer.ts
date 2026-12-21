@@ -11,7 +11,7 @@ import { signal } from 'visage-dom'
 import { endProgress, showError, startProgress } from './components/toast/index.tsx'
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
-import { pageKind } from './utils/file-page/index.ts'
+import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
@@ -206,6 +206,8 @@ function openFilesInTab(view: Window): void {
     if (!link || link.hasAttribute('download')) return
     const url = new URL(link.href, view.location.href)
     if (url.origin !== location.origin || !opensInOwnTab(url.pathname)) return
+    // Text opens in place, over the page (openFilesInPlace): no tab to come back from.
+    if (inPlaceKind(url) !== null) return
     event.preventDefault()
     view.open(url.href, '_blank', 'noopener')
   })
@@ -291,7 +293,7 @@ function followFrame(frame: HTMLIFrameElement): void {
     if (link && link !== location.pathname + location.search + location.hash) history.replaceState(null, '', link)
     document.title = view.document.title || 'agent-tunnel'
   }
-  openPhotosInPlace(view, sync)
+  openFilesInPlace(view, sync)
   sync()
   // A page that changes its own URL fires no `load`. The Navigation API sees
   // every change, `pushState` too. Without it, see fragments and Back.
@@ -304,64 +306,99 @@ function followFrame(frame: HTMLIFrameElement): void {
   }
 }
 
-/** The history state of a photo shown in place: its URL. */
-type PhotoState = { agentTunnelPhoto: string }
+/** The history state of a file shown in place: its URL. */
+type InPlaceState = { agentTunnelFile: string }
 
-const PHOTO_LAYER = 'agent-tunnel-photo'
+const FILE_LAYER = 'agent-tunnel-file'
 
-function isPhotoState(state: unknown): state is PhotoState {
-  return typeof state === 'object' && state !== null && typeof (state as PhotoState).agentTunnelPhoto === 'string'
+function isInPlaceState(state: unknown): state is InPlaceState {
+  return typeof state === 'object' && state !== null && typeof (state as InPlaceState).agentTunnelFile === 'string'
+}
+
+/** What a link to `url` shows in place: an image, text, or nothing (it opens as a link does). */
+function inPlaceKind(url: URL): 'image' | 'text' | null {
+  if (!siteRequest(url)) return null
+  const name = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
+  return name === '' ? null : pageKind(contentType(name))
 }
 
 /**
- * A link to an image shows it in place: on black, over the page that links
- * it, at the image's own address (`pushState`). Back takes the layer away in
- * the same document. A new document for the image would make Back swap 2
- * documents, and Safari, which shows its snapshot of the page behind during
- * the swipe, draws the image's document again for 1 frame before the page
- * behind comes: a blink. A reload, or the image's address opened by itself,
- * still gets the image's own dark page (utils/file-page).
+ * A link to an image or a text file shows it in place: on black, over the
+ * page that links it, at the file's own address (`pushState`). Back takes
+ * the layer away in the same document, with nothing to load or draw. A new
+ * document for the file made Back swap 2 documents, and Safari, which shows
+ * its snapshot of the page behind during the swipe, drew the file's document
+ * again for 1 frame first: a blink; a file in a tab of its own made Back
+ * come out of a tab, white first. A reload, or the file's address by itself,
+ * still gets the file's own dark page (utils/file-page).
  */
-function openPhotosInPlace(view: Window, sync: () => void): void {
+function openFilesInPlace(view: Window, sync: () => void): void {
   const doc = view.document
+  const hide = () => doc.getElementById(FILE_LAYER)?.remove()
   const show = (src: string) => {
     hide()
+    const url = new URL(src)
+    const kind = inPlaceKind(url)
     const layer = doc.createElement('div')
-    layer.id = PHOTO_LAYER
+    layer.id = FILE_LAYER
     layer.setAttribute(
       'style',
-      'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#000;cursor:zoom-out',
+      'position:fixed;inset:0;z-index:2147483647;background:#000;color:#fff;color-scheme:dark;overflow:auto;-webkit-overflow-scrolling:touch',
     )
-    const image = doc.createElement('img')
-    image.src = src
-    image.alt = decodeURIComponent(new URL(src).pathname.split('/').at(-1) ?? '')
-    image.setAttribute('style', 'display:block;max-width:100%;max-height:100%;object-fit:contain')
-    layer.append(image)
-    // A tap on it goes back, as Back does.
-    layer.addEventListener('click', () => view.history.back())
+    if (kind === 'image') {
+      layer.style.display = 'grid'
+      layer.style.placeItems = 'center'
+      layer.style.cursor = 'zoom-out'
+      const image = doc.createElement('img')
+      image.src = src
+      image.alt = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
+      image.setAttribute('style', 'display:block;max-width:100%;max-height:100%;object-fit:contain')
+      layer.append(image)
+      // A tap on the image goes back, as Back does.
+      layer.addEventListener('click', () => view.history.back())
+    } else {
+      const text = doc.createElement('pre')
+      text.setAttribute(
+        'style',
+        'margin:0;padding:max(20px, env(safe-area-inset-top)) 20px 96px;font:14px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text',
+      )
+      layer.append(text)
+      void fillText(view, src, text)
+    }
     doc.body.append(layer)
   }
-  const hide = () => doc.getElementById(PHOTO_LAYER)?.remove()
   doc.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
     if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return
     const url = new URL(link.href, view.location.href)
-    if (url.origin !== location.origin || !siteRequest(url)) return
-    const name = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
-    if (name === '' || pageKind(contentType(name)) !== 'image') return
+    if (url.origin !== location.origin || inPlaceKind(url) === null) return
     event.preventDefault()
-    const state: PhotoState = { agentTunnelPhoto: url.href }
+    const state: InPlaceState = { agentTunnelFile: url.href }
     view.history.pushState(state, '', url.href)
     show(url.href)
     sync()
   })
   // Back closes it, Forward opens it again: the same document all along.
   view.addEventListener('popstate', (event) => {
-    if (isPhotoState(event.state)) show(event.state.agentTunnelPhoto)
+    if (isInPlaceState(event.state)) show(event.state.agentTunnelFile)
     else hide()
     sync()
   })
+}
+
+/** The text of `src` into `into`, through the frame's fetch: JSON indented, and past 2 MB cut. */
+async function fillText(view: Window, src: string, into: HTMLElement): Promise<void> {
+  try {
+    const response = await view.fetch(src)
+    const text = await response.text()
+    const shown = text.length > TEXT_PAGE_MAX_BYTES ? `${text.slice(0, TEXT_PAGE_MAX_BYTES)}\n\n… cut: the file is longer.` : text
+    into.textContent = response.ok
+      ? formatText(response.headers.get('content-type'), shown)
+      : `${response.status}: the file did not open.`
+  } catch (error) {
+    into.textContent = `The file did not open: ${(error as Error).message}`
+  }
 }
 
 async function registerWorker(): Promise<void> {
