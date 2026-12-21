@@ -84,16 +84,16 @@ async function wasm(): Promise<{ path: string; asset: Asset }> {
 }
 
 const [swJs, binary] = await Promise.all([bundle('sw.ts'), wasm()])
-type Rendered = { slots: Record<string, string>; scripts: { home: string; shell: string } }
+type Rendered = { slots: Record<string, string>; scripts: { home: string; shell: string }; chunks: Record<string, string> }
 
 function isTexts(value: unknown): value is Record<string, string> {
   return typeof value === 'object' && value !== null && Object.values(value).every((text) => typeof text === 'string')
 }
 
 function isRendered(value: unknown): value is Rendered {
-  if (typeof value !== 'object' || value === null || !('slots' in value) || !('scripts' in value)) return false
-  const { slots, scripts } = value
-  return isTexts(slots) && isTexts(scripts) && 'home' in scripts && 'shell' in scripts
+  if (typeof value !== 'object' || value === null || !('slots' in value) || !('scripts' in value) || !('chunks' in value)) return false
+  const { slots, scripts, chunks } = value
+  return isTexts(slots) && isTexts(scripts) && isTexts(chunks) && 'home' in scripts && 'shell' in scripts
 }
 
 /**
@@ -117,11 +117,12 @@ async function rendered(): Promise<Rendered> {
   }
   return parsed
 }
-const { slots, scripts } = await rendered()
-const page = async (name: string, view = '') =>
+const { slots, scripts, chunks } = await rendered()
+/** A page with its slots filled; `app` fills APP, the app's HTML at the page's path. */
+const page = async (name: string, app = '') =>
   (await Bun.file(path.join(WEB, name)).text())
     .replace('{{WASM_PATH}}', binary.path)
-    .replace('{{VIEW}}', view)
+    .replace('{{APP}}', app)
     .replace(/\{\{([A-Z]+)\}\}/g, (slot, name: string) => slots[name] ?? slot)
 const text = (name: string) => Bun.file(path.join(WEB, name)).text()
 // `dot`: a hidden file keeps its folder in the snapshot, as a pick does.
@@ -161,11 +162,12 @@ const JS = { 'content-type': 'text/javascript; charset=utf-8', ...EDGE }
 const CSS = { 'content-type': 'text/css; charset=utf-8', ...EDGE }
 
 const APP: Record<string, Asset> = {
-  // The server sets the screen, so the first paint is the right one, with no script.
-  [HOME_PATH]: asset(await page('home.html', 'landing'), HTML),
-  // The sharer dashboard: the same page as home, which shows it at this address.
-  [DASHBOARD_PATH]: asset(await page('home.html', 'app'), HTML),
+  // The 2 screens of 1 page, each rendered at its own path: the first paint is the right one, with no script.
+  [HOME_PATH]: asset(await page('home.html', slots.APP_HOME), HTML),
+  [DASHBOARD_PATH]: asset(await page('home.html', slots.APP_DASHBOARD), HTML),
   '/home.js': asset(scripts.home, JS),
+  // The code that the scripts load later, such as the Share page's.
+  ...Object.fromEntries(Object.entries(chunks).map(([name, code]) => [`/${name}`, asset(code, JS)])),
   '/home.css': asset(await homeCss(), CSS),
   '/visage.css': asset(await text('visage/system.css'), CSS),
   '/bar.css': asset(await text('bar.css'), CSS),

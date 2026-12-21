@@ -5,19 +5,21 @@
  * in place; the screen moves to the dashboard once the provider is up.
  */
 import { component } from 'visage-dom'
+import { Routing } from 'visage-router'
 
 import { pickAnyFile, pickFolder } from '../../utils/pick.ts'
 import { StatusBadge } from '../status-badge/index.tsx'
 import { endProgress, showError, startProgress } from '../toast/index.tsx'
 import { fileSource, liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
-import { changeScreen, onScreenLink, toDashboard } from '../../screen.ts'
+import { dashboard } from '../../routes.tsx'
+import { moveTo, screenLink } from '../../screen.ts'
 import { phase, session, share } from '../../state.ts'
-import { DASHBOARD_PATH } from '../../utils/route.ts'
 
 type Kind = 'folder' | 'file'
 
 /** `landing`: the landing page's picker, with the ids the end-to-end tests click. */
 export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
+  const routing = this.inject(Routing)
   const pick = (kind: Kind) => {
     // Busy from this click, and said so: the page hears nothing between the
     // dialog closing and the files coming, which takes a while for a big
@@ -33,11 +35,7 @@ export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
       picked,
       `a ${kind}`,
       { report: showError, progress: { start: startProgress, end: endProgress } },
-      (apply) =>
-        changeScreen(() => {
-          toDashboard()
-          apply()
-        }),
+      (apply) => moveTo(routing, dashboard, apply),
     )
   }
 
@@ -52,7 +50,7 @@ export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
           {/* The dashboard's badge over the button, so the 2 screens say it the same way. */}
           <StatusBadge hue="green">Sharing</StatusBadge>
           <div class="row row--wrap fill-row">
-            <a class="btn btn--primary btn--lg" href={DASHBOARD_PATH} onclick={onScreenLink(DASHBOARD_PATH)}>
+            <a class="btn btn--primary btn--lg" href={routing.href(dashboard)} onclick={screenLink(routing, dashboard)}>
               Open the dashboard
             </a>
           </div>
@@ -71,6 +69,5 @@ export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
       </div>
     )
   }
-  yield this.client(render)
   yield render
 })

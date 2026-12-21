@@ -280,6 +280,5 @@ export const SharePage = component(function* SharePage() {
       </main>
     )
   }
-  yield this.client(render)
   yield render
 })

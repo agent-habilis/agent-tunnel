@@ -12,18 +12,29 @@ import { buildClient } from 'visage-dom/build'
 import { homeSlots } from './home-page.tsx'
 import { viewerSlots } from './viewer-page.tsx'
 
-async function script(page: string): Promise<string> {
+/** A page's script, and the chunks it loads later, by file name. */
+async function script(page: string): Promise<{ entry: string; chunks: Record<string, string> }> {
   const build = await buildClient({ pages: [path.join(import.meta.dir, page)] })
   // A warning is a server component that ships for nothing: fail the start.
   if (build.warnings.length > 0) throw new Error(build.warnings.join('\n'))
-  const output = build.outputs[0]
-  if (output === undefined) throw new Error(`no script for ${page}`)
-  return output.text()
+  const chunks = build.outputs.filter((output) => output !== build.entry)
+  return {
+    entry: await build.entry.text(),
+    chunks: Object.fromEntries(await Promise.all(chunks.map(async (chunk) => [path.basename(chunk.path), await chunk.text()]))),
+  }
 }
 
-export async function renderPages(): Promise<{ slots: Record<string, string>; scripts: Record<string, string> }> {
+export async function renderPages(): Promise<{
+  slots: Record<string, string>
+  scripts: Record<string, string>
+  chunks: Record<string, string>
+}> {
   const [home, shell] = await Promise.all([script('home-page.tsx'), script('viewer-page.tsx')])
-  return { slots: { ...homeSlots(), ...viewerSlots() }, scripts: { home, shell } }
+  return {
+    slots: { ...(await homeSlots()), ...viewerSlots() },
+    scripts: { home: home.entry, shell: shell.entry },
+    chunks: { ...home.chunks, ...shell.chunks },
+  }
 }
 
 if (import.meta.main) console.log(JSON.stringify(await renderPages()))

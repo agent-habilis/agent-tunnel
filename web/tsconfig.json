@@ -24,6 +24,9 @@
       ],
       "visage-dom/*": [
         "./node_modules/visage/packages/visage-dom/src/*/index.ts"
+      ],
+      "visage-router": [
+        "./node_modules/visage/packages/visage-router/src/index.ts"
       ]
     }
   },

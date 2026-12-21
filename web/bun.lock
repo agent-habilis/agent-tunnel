@@ -5,7 +5,7 @@
     "": {
       "name": "agent-tunnel-web",
       "dependencies": {
-        "visage": "git+ssh://git@github.com/agent-habilis/visage.git#ff7f9bb757e3b425c03da6cdc5e58e4235b4deee",
+        "visage": "git+ssh://git@github.com/agent-habilis/visage.git#13fddd179bb4c39b290944c2e554490a85641f78",
       },
       "devDependencies": {
         "@types/bun": "latest",
@@ -24,6 +24,6 @@
 
     "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
-    "visage": ["visage@git+ssh://git@github.com/agent-habilis/visage.git#ff7f9bb757e3b425c03da6cdc5e58e4235b4deee", {}, "ff7f9bb757e3b425c03da6cdc5e58e4235b4deee"],
+    "visage": ["visage@git+ssh://git@github.com/agent-habilis/visage.git#13fddd179bb4c39b290944c2e554490a85641f78", {}, "13fddd179bb4c39b290944c2e554490a85641f78"],
   }
 }
