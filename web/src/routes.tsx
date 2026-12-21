@@ -34,5 +34,9 @@ const Shell = component(function* Shell() {
 export const ROUTES: readonly RouteEntry[] = [
   { route: shell, component: Shell },
   { route: home, component: HomePage },
-  { route: dashboard, component: lazy(() => import('./pages/share/index.tsx').then((module) => module.SharePage)) },
+  // Most visitors go on to share a folder, so the Share page is in the cache before the move.
+  {
+    route: dashboard,
+    component: lazy(() => import('./pages/share/index.tsx').then((module) => module.SharePage), { preload: true }),
+  },
 ]

@@ -7,7 +7,7 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "visage": "git+ssh://git@github.com/agent-habilis/visage.git#13fddd179bb4c39b290944c2e554490a85641f78"
+    "visage": "git+ssh://git@github.com/agent-habilis/visage.git#8f31247de70ddcd1c1d95e8be5a81dc171a1e868"
   },
   "devDependencies": {
     "@types/bun": "latest",

@@ -118,11 +118,15 @@ async function rendered(): Promise<Rendered> {
   return parsed
 }
 const { slots, scripts, chunks } = await rendered()
-/** A page with its slots filled; `app` fills APP, the app's HTML at the page's path. */
-const page = async (name: string, app = '') =>
+/**
+ * A page with its slots filled; `app` fills APP, the app's HTML at the page's
+ * path, and `preload` fills PRELOAD, the modulepreload links of its chunks.
+ */
+const page = async (name: string, app = '', preload = '') =>
   (await Bun.file(path.join(WEB, name)).text())
     .replace('{{WASM_PATH}}', binary.path)
     .replace('{{APP}}', app)
+    .replace('{{PRELOAD}}', preload)
     .replace(/\{\{([A-Z]+)\}\}/g, (slot, name: string) => slots[name] ?? slot)
 const text = (name: string) => Bun.file(path.join(WEB, name)).text()
 // `dot`: a hidden file keeps its folder in the snapshot, as a pick does.
@@ -163,8 +167,8 @@ const CSS = { 'content-type': 'text/css; charset=utf-8', ...EDGE }
 
 const APP: Record<string, Asset> = {
   // The 2 screens of 1 page, each rendered at its own path: the first paint is the right one, with no script.
-  [HOME_PATH]: asset(await page('home.html', slots.APP_HOME), HTML),
-  [DASHBOARD_PATH]: asset(await page('home.html', slots.APP_DASHBOARD), HTML),
+  [HOME_PATH]: asset(await page('home.html', slots.APP_HOME, slots.PRELOAD_HOME), HTML),
+  [DASHBOARD_PATH]: asset(await page('home.html', slots.APP_DASHBOARD, slots.PRELOAD_DASHBOARD), HTML),
   '/home.js': asset(scripts.home, JS),
   // The code that the scripts load later, such as the Share page's.
   ...Object.fromEntries(Object.entries(chunks).map(([name, code]) => [`/${name}`, asset(code, JS)])),

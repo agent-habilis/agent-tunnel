@@ -7,21 +7,28 @@
  */
 import path from 'node:path'
 
-import { buildClient } from 'visage-dom/build'
+import { buildClient, type ClientBuild } from 'visage-dom/build'
 
 import { homeSlots } from './home-page.tsx'
 import { viewerSlots } from './viewer-page.tsx'
 
 /** A page's script, and the chunks it loads later, by file name. */
-async function script(page: string): Promise<{ entry: string; chunks: Record<string, string> }> {
+async function script(page: string): Promise<{ build: ClientBuild; entry: string; chunks: Record<string, string> }> {
   const build = await buildClient({ pages: [path.join(import.meta.dir, page)] })
   // A warning is a server component that ships for nothing: fail the start.
   if (build.warnings.length > 0) throw new Error(build.warnings.join('\n'))
   const chunks = build.outputs.filter((output) => output !== build.entry)
   return {
+    build,
     entry: await build.entry.text(),
     chunks: Object.fromEntries(await Promise.all(chunks.map(async (chunk) => [path.basename(chunk.path), await chunk.text()]))),
   }
+}
+
+/** The chunks to preload when the browser is idle, as the meta tag that the page script reads. */
+function idleMeta(build: ClientBuild): string {
+  const files = build.idle.map((file) => `/${path.basename(file.path)}`).join(' ')
+  return files === '' ? '' : `<meta name="visage-preload" content="${files}" />`
 }
 
 export async function renderPages(): Promise<{
@@ -31,7 +38,7 @@ export async function renderPages(): Promise<{
 }> {
   const [home, shell] = await Promise.all([script('home-page.tsx'), script('viewer-page.tsx')])
   return {
-    slots: { ...(await homeSlots()), ...viewerSlots() },
+    slots: { ...(await homeSlots(home.build)), ...viewerSlots(), IDLE: idleMeta(home.build) },
     scripts: { home: home.entry, shell: shell.entry },
     chunks: { ...home.chunks, ...shell.chunks },
   }
