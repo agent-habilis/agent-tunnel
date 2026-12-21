@@ -126,6 +126,20 @@ over the tunnel. So:
 
 <br>
 
+## Relay identity
+
+The native provider tells our relays which app connects. It sends
+`User-Agent: agent-tunnel/<version>` on the connection to a relay under
+`*.agent-habilis.com`, so the operator can count clients by app and version.
+Nothing else goes with it. The n0 relays and a relay of your own (`--relay`)
+get no header, and the browser client sends none.
+
+To opt out, set `DO_NOT_TRACK` to any value except empty, `0` or `false`, as in
+agent-gossip (`DO_NOT_TRACK=1` is the usual one). A build with a prerelease
+version sends nothing either. Only an `https` relay gets the header.
+
+<br>
+
 ## Architecture
 
 ```mermaid

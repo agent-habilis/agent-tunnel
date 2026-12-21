@@ -13,6 +13,7 @@
 //! assert_eq!(html, "text/html; charset=utf-8");
 //! ```
 
+pub mod client_identity;
 pub mod coding;
 pub mod encoding;
 pub mod http_acceptor;

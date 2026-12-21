@@ -13,10 +13,11 @@ use crate::list_entry::ListEntry;
 use crate::listing;
 use crate::mime;
 
-/// How the share reads its files, for the viewer's status: `live` here.
+/// How the share reads its files, for the viewer's status.
 ///
-/// A file reply sends it, as each request reads the file from disk. The same
-/// header as the browser provider's (`web/src/client/utils/site/index.ts`).
+/// A file or listing reply sends it: `live` here, as each request reads the
+/// disk. The same header as the browser provider's
+/// (`web/src/client/utils/site/index.ts`).
 pub const MODE_HEADER: &str = "x-agent-tunnel-mode";
 
 /// What 1 request resolves to.
@@ -275,6 +276,7 @@ impl Site {
                     pair("content-type", "text/html; charset=utf-8"),
                     pair("content-length", &length),
                     pair("cache-control", "no-cache"),
+                    pair(MODE_HEADER, "live"),
                 ],
             },
             body: if body { html.into_bytes() } else { Vec::new() },
@@ -674,6 +676,11 @@ mod tests {
             header(&head, "content-length"),
             Some(length.as_str()),
             "the head counts the bytes of the page"
+        );
+        assert_eq!(
+            header(&head, MODE_HEADER),
+            Some("live"),
+            "a listing says the mode, as a file reply does"
         );
         assert!(
             html.contains("<h1>Index of /files/</h1>"),
