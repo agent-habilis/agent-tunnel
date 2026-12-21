@@ -14,7 +14,15 @@ import { pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
-import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './utils/messages.ts'
+import {
+  isFetchRequest,
+  isOwnerQuery,
+  isStaleNotice,
+  type FetchRequest,
+  type ForgetRequest,
+  type ShellReply,
+  type WorkerSignal,
+} from './utils/messages.ts'
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect/index.ts'
 import { reloadPlan, swapStylesheets } from './utils/reload/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
@@ -71,6 +79,9 @@ export function startViewer(frame: HTMLIFrameElement): void {
   // shell of a hash, and a slow answer holds up the requests of the other tabs.
   navigator.serviceWorker.addEventListener('message', (event) => {
     if (isOwnerQuery(event.data)) event.ports[0]?.postMessage(event.data.frame === frameId)
+    // The page the frame shows came from the worker's kept copy, and it has
+    // changed since: show it again, now from the new copy.
+    if (isStaleNotice(event.data) && frame.contentWindow?.location.href === event.data.url) frame.contentWindow.location.reload()
   })
   // Back online, or back in view (a laptop that slept): try now, not at the end of the backoff.
   window.addEventListener('online', () => wait.wake())
@@ -111,7 +122,7 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
       // The page may have missed changes, or requests, while the tunnel was down.
       frame.contentWindow?.location.reload()
     }
-    void reloadOnChange(open, frame)
+    void reloadOnChange(open, frame, hash)
 
     while (!open.closed) await new Promise((resolve) => setTimeout(resolve, CLOSED_POLL_MS))
     open.close()
@@ -140,7 +151,7 @@ async function connect(hash: string, first: boolean): Promise<Tunnel> {
  * provider with nothing to watch never opens the stream, and `events()`
  * fails when the tunnel closes.
  */
-async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement): Promise<void> {
+async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement, hash: string): Promise<void> {
   let events: TunnelEvents
   try {
     events = await open.events()
@@ -151,10 +162,30 @@ async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement): Promise<v
     const change = await events.next()
     if (!change) return
     const { paths } = JSON.parse(change) as { paths: string[] }
+    await forgetKept(hash)
     const doc = frame.contentDocument
     if (reloadPlan(paths) === 'styles' && doc) swapStylesheets(doc, stamp)
     else frame.contentWindow?.location.reload()
   }
+}
+
+/** How long a reload waits for the worker to drop the kept pages: a stopped worker starts slow. */
+const FORGET_TIMEOUT_MS = 1000
+
+/** The files changed on disk: the worker drops its kept pages of `hash`, so the reload gets the new ones. */
+function forgetKept(hash: string): Promise<void> {
+  const worker = navigator.serviceWorker.controller
+  if (!worker) return Promise.resolve()
+  return new Promise((resolve) => {
+    const channel = new MessageChannel()
+    const timer = setTimeout(resolve, FORGET_TIMEOUT_MS)
+    channel.port1.onmessage = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const request: ForgetRequest = { type: 'forget', hash }
+    worker.postMessage(request, [channel.port2])
+  })
 }
 
 /**
