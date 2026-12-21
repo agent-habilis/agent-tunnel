@@ -213,10 +213,10 @@ h1 {
   color: var(--label);
   text-decoration: none;
 }
-/* The line between rows, inset to the rows' content: from the icon to the
-   size, as the rows' own padding. 1px of a lighter colour than visage's
-   half-pixel hairline: Safari drops a 0.5px line on a row that starts
-   between 2 device pixels. */
+/* The line between rows, as iOS draws it: from the name to the size, past
+   the icon (the rows' padding, the icon's column and the gap). 1px of a
+   lighter colour than visage's half-pixel hairline: Safari drops a 0.5px line
+   on a row that starts between 2 device pixels. */
 .files li + li {
   position: relative;
 }
@@ -224,7 +224,7 @@ h1 {
   content: '';
   position: absolute;
   top: 0;
-  left: 12px;
+  left: calc(12px + 32px + 12px);
   right: 12px;
   border-top: 1px solid rgb(84 84 88 / 0.36);
 }

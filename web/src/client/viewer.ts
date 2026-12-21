@@ -11,8 +11,9 @@ import { signal } from 'visage-dom'
 import { endProgress, showError, startProgress } from './components/toast/index.tsx'
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
+import { pageKind } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
-import { opensInOwnTab } from './utils/mime.ts'
+import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
 import {
   isFetchRequest,
@@ -290,6 +291,7 @@ function followFrame(frame: HTMLIFrameElement): void {
     if (link && link !== location.pathname + location.search + location.hash) history.replaceState(null, '', link)
     document.title = view.document.title || 'agent-tunnel'
   }
+  openPhotosInPlace(view, sync)
   sync()
   // A page that changes its own URL fires no `load`. The Navigation API sees
   // every change, `pushState` too. Without it, see fragments and Back.
@@ -300,6 +302,66 @@ function followFrame(frame: HTMLIFrameElement): void {
     view.addEventListener('hashchange', sync)
     view.addEventListener('popstate', sync)
   }
+}
+
+/** The history state of a photo shown in place: its URL. */
+type PhotoState = { agentTunnelPhoto: string }
+
+const PHOTO_LAYER = 'agent-tunnel-photo'
+
+function isPhotoState(state: unknown): state is PhotoState {
+  return typeof state === 'object' && state !== null && typeof (state as PhotoState).agentTunnelPhoto === 'string'
+}
+
+/**
+ * A link to an image shows it in place: on black, over the page that links
+ * it, at the image's own address (`pushState`). Back takes the layer away in
+ * the same document. A new document for the image would make Back swap 2
+ * documents, and Safari, which shows its snapshot of the page behind during
+ * the swipe, draws the image's document again for 1 frame before the page
+ * behind comes: a blink. A reload, or the image's address opened by itself,
+ * still gets the image's own dark page (utils/file-page).
+ */
+function openPhotosInPlace(view: Window, sync: () => void): void {
+  const doc = view.document
+  const show = (src: string) => {
+    hide()
+    const layer = doc.createElement('div')
+    layer.id = PHOTO_LAYER
+    layer.setAttribute(
+      'style',
+      'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#000;cursor:zoom-out',
+    )
+    const image = doc.createElement('img')
+    image.src = src
+    image.alt = decodeURIComponent(new URL(src).pathname.split('/').at(-1) ?? '')
+    image.setAttribute('style', 'display:block;max-width:100%;max-height:100%;object-fit:contain')
+    layer.append(image)
+    // A tap on it goes back, as Back does.
+    layer.addEventListener('click', () => view.history.back())
+    doc.body.append(layer)
+  }
+  const hide = () => doc.getElementById(PHOTO_LAYER)?.remove()
+  doc.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return
+    const url = new URL(link.href, view.location.href)
+    if (url.origin !== location.origin || !siteRequest(url)) return
+    const name = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
+    if (name === '' || pageKind(contentType(name)) !== 'image') return
+    event.preventDefault()
+    const state: PhotoState = { agentTunnelPhoto: url.href }
+    view.history.pushState(state, '', url.href)
+    show(url.href)
+    sync()
+  })
+  // Back closes it, Forward opens it again: the same document all along.
+  view.addEventListener('popstate', (event) => {
+    if (isPhotoState(event.state)) show(event.state.agentTunnelPhoto)
+    else hide()
+    sync()
+  })
 }
 
 async function registerWorker(): Promise<void> {
