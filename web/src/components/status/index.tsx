@@ -26,7 +26,7 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
   if (typeof document !== 'undefined') document.addEventListener(
     'click',
     (event) => {
-      if (root && !root.contains(event.target as Node)) open.value = false
+      if (root && !(event.target instanceof Node && root.contains(event.target))) open.value = false
     },
     { signal: this.aborted },
   )

@@ -22,7 +22,7 @@ export const InfoTip = component<{ id: string; label: string; children?: Child |
   if (typeof document !== 'undefined') document.addEventListener(
     'pointerdown',
     (event) => {
-      if (open.value && root && !root.contains(event.target as Node)) open.value = false
+      if (open.value && root && !(event.target instanceof Node && root.contains(event.target))) open.value = false
     },
     { signal: this.aborted },
   )
