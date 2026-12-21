@@ -4,7 +4,7 @@ import type { Scenario } from "../lib/scenario";
 
 export default {
   name: "folder-bar-layout",
-  checks: "the viewer bar fits from 1024 px down to 320 px, and drops its parts in order",
+  checks: "the viewer status floats in the corner over a full-viewport site, and opens into a panel that fits down to 320 px",
   async run(ctx) {
     const { page } = await viewSample(ctx);
     await checkBarLayout(page, "viewer", (m) => ctx.log(m));

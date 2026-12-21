@@ -69,6 +69,7 @@ dependencies = [
  "habilis-network-iroh-webrtc-transport",
  "js-sys",
  "serde_json",
+ "tokio",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

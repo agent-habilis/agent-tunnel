@@ -1,18 +1,24 @@
 #!/usr/bin/env bun
 /**
- * Build the web app image for the homelab and push it to the Gitea registry,
- * as `:latest` and `:<short-sha>`. Then print the digest that the homelab
- * stack pins.
+ * Build the web app image and push it to a registry, as `:latest` and
+ * `:<short-sha>`. Then print the digest, which a deploy pins.
  *
- * The tree must be clean: the sha tag says which commit is in the image.
+ *   AGENT_TUNNEL_IMAGE=<registry>/<name> bun scripts/web-image.ts
+ *
+ * `AGENT_TUNNEL_PLATFORM` is the platform of the host that runs it
+ * (`linux/arm64` if unset). The tree must be clean: the sha tag says which
+ * commit is in the image.
  */
 import { ROOT, fail, run } from './tools.ts'
 
-const IMAGE = 'srvc-gitea.tetra-ostrich.ts.net/caiogondim/agent-tunnel-web'
-/** nyc-macmini2 runs Linux on arm64. */
-const PLATFORM = 'linux/arm64'
+const IMAGE =
+  process.env['AGENT_TUNNEL_IMAGE'] ?? fail(['error: set AGENT_TUNNEL_IMAGE to <registry>/<name>, the image to push.'])
+const PLATFORM = process.env['AGENT_TUNNEL_PLATFORM'] ?? 'linux/arm64'
 
-const git = (args: string[]) => Bun.spawnSync(['git', ...args], { cwd: ROOT }).stdout.toString().trim()
+const git = (args: string[]) =>
+  Bun.spawnSync(['git', ...args], { cwd: ROOT })
+    .stdout.toString()
+    .trim()
 
 if (git(['status', '--porcelain'])) fail(['error: the tree has changes. Commit them first.'])
 const sha = git(['rev-parse', '--short=8', 'HEAD'])

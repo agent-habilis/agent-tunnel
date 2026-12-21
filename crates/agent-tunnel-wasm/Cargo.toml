@@ -10,13 +10,14 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.93"
 publish = false
+license = "MIT"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 habilis-network-iroh-webrtc-transport = { git = "https://github.com/agent-habilis/habilis-network", rev = "a9fca8947ad4be32bdf5dc8b701395218c01539e", features = ["web"] }
-agent-tunnel-proto = { path = "../agent-tunnel-proto" }
+agent-tunnel-proto = { path = "../agent-tunnel-proto", default-features = false, features = ["web"] }
 
 anyhow = "1"
 serde_json = "1"
@@ -26,7 +27,10 @@ wasm-bindgen = "=0.2.126"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 console_error_panic_hook = "0.1"
-web-sys = { version = "0.3", features = ["console"] }
+web-sys = { version = "0.3", features = ["console", "RtcPeerConnection"] }
+# The changes of a live folder go to each viewer: a broadcast, as in the
+# native provider, and a select that ends with the connection.
+tokio = { version = "1", default-features = false, features = ["sync", "macros"] }
 
 # Each getrandom generation in the graph is switched to its wasm backend a
 # different way. A transitive dependency cannot turn its own backend on.
@@ -36,13 +40,37 @@ getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 brotli-decompressor = "5"
 
+# The lints of the root workspace, copied: this crate is a workspace of its
+# own, so it cannot inherit them. `cargo task lint` fails when the 2 differ.
 [lints.rust]
+# `cfg(kani)` gates the Kani proof modules: Kani sets it, cargo does not know it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 rust_2018_idioms = { level = "warn", priority = -1 }
 unsafe_code = "deny"
 unreachable_pub = "warn"
 unused_qualifications = "warn"
 missing_debug_implementations = "warn"
 non_ascii_idents = "deny"
+# Every public item states its contract, as in agent-gossip.
+missing_docs = "warn"
+# `///` documents an item, `//` holds a note: a `///` on a statement, an
+# expression or a match arm is an error.
+unused_doc_comments = "deny"
+# An explicit `unsafe {}` block inside any `unsafe fn`.
+unsafe_op_in_unsafe_fn = "deny"
+
+# The rustdoc lints that judge a doc comment, as in agent-gossip. `deny`:
+# `cargo task doc` runs with `-D warnings`, and a level of `warn` would hide
+# behind the flag.
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+invalid_html_tags = "deny"
+bare_urls = "deny"
+redundant_explicit_links = "deny"
+unescaped_backticks = "deny"
+invalid_rust_codeblocks = "deny"
+invalid_codeblock_attributes = "deny"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
@@ -57,6 +85,36 @@ allow_attributes = "warn"
 # A new variant must be handled, not swallowed by `_ =>`.
 wildcard_enum_match_arm = "warn"
 module_name_repetitions = "allow"
+# A `ProtocolHandler` impl stays async like its trait.
+unused_async_trait_impl = "allow"
+# Cargo.toml hygiene (metadata, wildcard deps, feature names). Duplicate
+# crate versions are allowed one by one in clippy.toml.
+cargo = { level = "warn", priority = -1 }
+excessive_nesting = "warn"
+# A public enum or struct with public fields is `#[non_exhaustive]`, so a new
+# variant or field is not a breaking change.
+exhaustive_enums = "warn"
+exhaustive_structs = "warn"
+# A clone is a copy that is needed: `Arc::clone(&x)` shows that it only bumps
+# a count, and no clone is made out of habit.
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+implicit_clone = "warn"
+map_clone = "warn"
+cloned_instead_of_copied = "warn"
+assigning_clones = "warn"
+unnecessary_to_owned = "warn"
+needless_pass_by_value = "warn"
+string_add = "warn"
+# A doc comment's first paragraph is its summary: short.
+too_long_first_doc_paragraph = "warn"
+doc_include_without_cfg = "warn"
+# A failure is handled or carried with `?`, tests included: an `unwrap()`
+# panics with no word on what was expected.
+unwrap_used = "warn"
+# Import the type or its parent module: a path names at most 3 segments
+# (clippy.toml).
+absolute_paths = "warn"
 
 [profile.release]
 # The binary goes over the wire to a tab: size matters more than speed.

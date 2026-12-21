@@ -1,6 +1,6 @@
 import type { Page } from "../lib/chrome";
 import type { Scenario } from "../lib/scenario";
-import { shareFromHome } from "../lib/setup";
+import { sampleFolder, shareFromHome } from "../lib/setup";
 import { barSays, sampleRenders } from "../lib/viewer";
 
 export default {
@@ -11,7 +11,7 @@ export default {
 
     async function share(): Promise<{ provider: Page; viewer: Page }> {
       const provider = await providerChrome.newPage();
-      const link = await shareFromHome(ctx, provider, "#share-sample");
+      const link = await shareFromHome(ctx, provider, "#share-folder", sampleFolder());
       const viewer = await viewerChrome.newPage(link);
       await sampleRenders(viewer);
       await barSays(viewer, "connected");
@@ -21,6 +21,8 @@ export default {
     const stopped = await share();
     let started = Date.now();
     await stopped.provider.evaluate(`document.querySelector('#stop').click()`);
+    // Stop sharing asks first.
+    await stopped.provider.evaluate(`document.querySelector('#stop-confirm').click()`);
     await barSays(stopped.viewer, "disconnected", 5_000);
     ctx.log(`Stop sharing: seen in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="agent-tunnel-wasm" content="{{WASM_PATH}}" />
+    <title>agent-tunnel</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/bar.css" />
+    <link rel="stylesheet" href="/info-tip.css" />
+    <link rel="stylesheet" href="/shell.css" />
+  </head>
+  <body>
+    <!-- The server renders the status into this, at start (ssr.ts, server.ts). -->
+    <div id="viewer-root">{{VIEWER}}</div>
+    <!-- In the HTML, not made by a script: on Back after a refresh, the browser
+         restores the frame's page only for a frame the parser made. -->
+    <iframe id="site" title="Shared site"></iframe>
+    <script type="module" src="/shell.js"></script>
+  </body>
+</html>

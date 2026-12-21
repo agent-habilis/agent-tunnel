@@ -1,32 +1,21 @@
-//! Content codings: which responses to compress, and with what. The same
-//! rules as `web/src/encoding.ts`; `fixtures/encoding-cases.json` is the spec
-//! of both.
+//! Content codings: which responses to compress, and with what.
+//!
+//! The same rules as `web/src/client/utils/encoding/index.ts`;
+//! `fixtures/encoding-cases.json` is the spec of both.
 
 use agent_tunnel_proto::{Headers, RequestHead, ResponseHead};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Coding {
-    Br,
-    Gzip,
-}
-
-impl Coding {
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Br => "br",
-            Self::Gzip => "gzip",
-        }
-    }
-}
+use crate::coding::Coding;
 
 /// What the native provider can send, best first.
 pub const OFFER: [Coding; 2] = [Coding::Br, Coding::Gzip];
 
 /// Choose the coding of the response `head` to `request`, and set the
-/// headers to match: `vary` on every eligible response; `content-encoding`,
-/// and no `content-length`, on a compressed one. The end of the stream ends
-/// a compressed body.
+/// headers to match.
+///
+/// `vary` goes on every eligible response; `content-encoding`, and no
+/// `content-length`, on a compressed one. The end of the stream ends a
+/// compressed body.
 pub fn apply(request: &RequestHead, head: &mut ResponseHead) -> Option<Coding> {
     let length = header(&head.headers, "content-length").and_then(|value| value.parse().ok());
     let content_type = header(&head.headers, "content-type").unwrap_or_default();
@@ -38,23 +27,25 @@ pub fn apply(request: &RequestHead, head: &mut ResponseHead) -> Option<Coding> {
     head.headers
         .retain(|(name, _)| !name.eq_ignore_ascii_case("content-length"));
     head.headers
-        .push(("content-encoding".into(), coding.as_str().into()));
+        .push(("content-encoding".into(), coding.name().into()));
     Some(coding)
 }
 
 fn header<'a>(headers: &'a Headers, name: &str) -> Option<&'a str> {
-    headers
+    let (_, value) = headers
         .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.as_str())
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))?;
+    Some(value.as_str())
 }
 
 /// A smaller body gains less than the framing of a compressed one costs.
 pub const MIN_LENGTH: u64 = 1024;
 
 /// The coding from `offer` that `accept` (an Accept-Encoding value) weighs
-/// highest, the earlier in `offer` on a tie; `None` for no coding. No header
-/// means identity: a client that sends nothing gets no compression.
+/// highest, or `None` for no coding.
+///
+/// The earlier in `offer` wins a tie. No header means identity: a client
+/// that sends nothing gets no compression.
 #[must_use]
 pub fn negotiate(accept: Option<&str>, offer: &[Coding]) -> Option<Coding> {
     let mut weights: Vec<(String, u16)> = Vec::new();
@@ -94,7 +85,7 @@ pub fn negotiate(accept: Option<&str>, offer: &[Coding]) -> Option<Coding> {
     let mut best = None;
     let mut best_weight = 0;
     for &coding in offer {
-        let weight = weight_of(coding.as_str());
+        let weight = weight_of(coding.name());
         if weight > best_weight {
             (best, best_weight) = (Some(coding), weight);
         }
@@ -103,12 +94,18 @@ pub fn negotiate(accept: Option<&str>, offer: &[Coding]) -> Option<Coding> {
 }
 
 /// A q-value of RFC 9110 §12.4.2 in thousandths, or `None` if it is not one.
-fn qvalue(text: &str) -> Option<u16> {
+pub(crate) fn qvalue(text: &str) -> Option<u16> {
     let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
-    if fraction.len() > 3 || !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
+    if fraction.len() > 3 {
         return None;
     }
-    let thousandths: u16 = format!("{fraction:0<3}").parse().ok()?;
+    let mut thousandths: u16 = 0;
+    for (byte, place) in fraction.bytes().zip([100, 10, 1]) {
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        thousandths += u16::from(byte - b'0') * place;
+    }
     match whole {
         "0" => Some(thousandths),
         "1" if thousandths == 0 => Some(1000),
@@ -144,53 +141,79 @@ fn compressible(content_type: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
+    use anyhow::Result;
+    use serde::Deserialize;
 
-    use super::*;
+    use super::{Coding, eligible, negotiate};
 
     const TABLE: &str = include_str!("../../../fixtures/encoding-cases.json");
 
-    fn coding(value: &Value) -> Option<Coding> {
-        match value.as_str()? {
-            "br" => Some(Coding::Br),
-            "gzip" => Some(Coding::Gzip),
-            other => panic!("no coding {other}"),
+    /// The shared cases of `fixtures/encoding-cases.json`, which the browser
+    /// provider runs too.
+    #[derive(Deserialize)]
+    struct Table {
+        negotiate: Vec<Negotiate>,
+        eligible: Vec<Eligible>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct Negotiate {
+        accept: Option<String>,
+        offer: Vec<Name>,
+        expect: Option<Name>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct Eligible {
+        method: String,
+        status: u16,
+        #[serde(rename = "type")]
+        content_type: String,
+        length: Option<u64>,
+        expect: bool,
+    }
+
+    /// A coding by its name in the table.
+    #[derive(Debug, Clone, Copy, Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    enum Name {
+        Br,
+        Gzip,
+    }
+
+    impl From<Name> for Coding {
+        fn from(name: Name) -> Self {
+            match name {
+                Name::Br => Self::Br,
+                Name::Gzip => Self::Gzip,
+            }
         }
     }
 
     #[test]
-    fn negotiate_a_content_coding() {
-        let table: Value = serde_json::from_str(TABLE).unwrap();
-        for case in table["negotiate"].as_array().unwrap() {
-            let offer: Vec<Coding> = case["offer"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|value| coding(value).unwrap())
-                .collect();
+    fn negotiate_a_content_coding() -> Result<()> {
+        let table: Table = serde_json::from_str(TABLE)?;
+        for case in table.negotiate {
+            let offer: Vec<Coding> = case.offer.iter().copied().map(Coding::from).collect();
             assert_eq!(
-                negotiate(case["accept"].as_str(), &offer),
-                coding(&case["expect"]),
-                "{case}"
+                negotiate(case.accept.as_deref(), &offer),
+                case.expect.map(Coding::from),
+                "{case:?}"
             );
         }
+        Ok(())
     }
 
     #[test]
-    fn only_a_large_200_of_a_compressible_type_is_eligible() {
-        let table: Value = serde_json::from_str(TABLE).unwrap();
-        for case in table["eligible"].as_array().unwrap() {
-            let status = u16::try_from(case["status"].as_u64().unwrap()).unwrap();
+    fn only_a_large_200_of_a_compressible_type_is_eligible() -> Result<()> {
+        let table: Table = serde_json::from_str(TABLE)?;
+        for case in table.eligible {
             assert_eq!(
-                eligible(
-                    case["method"].as_str().unwrap(),
-                    status,
-                    case["type"].as_str().unwrap(),
-                    case["length"].as_u64(),
-                ),
-                case["expect"].as_bool().unwrap(),
-                "{case}"
+                eligible(&case.method, case.status, &case.content_type, case.length),
+                case.expect,
+                "{case:?}"
             );
         }
+        Ok(())
     }
 }

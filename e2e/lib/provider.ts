@@ -24,15 +24,16 @@ export class Provider {
 
   /** The provider on the remote host. `args` already name its paths there. */
   private static async startRemote(name: string, args: string[], webUrl: string, opts: ProcOptions): Promise<Provider> {
-    let pid: string | undefined;
+    // Set once the remote host prints it; the signal handler reads it.
+    const remote: { pid?: string } = {};
     const proc = new Proc(name, remoteArgv(name, [REMOTE_BINARY, ...args, "--web-url", webUrl]), {
       ...opts,
       signal: (signal) => {
-        if (pid) remoteKill(pid, signal);
+        if (remote.pid) remoteKill(remote.pid, signal);
       },
     });
-    [, pid] = await proc.waitFor(/^PID (\d+)$/m);
-    opts.record(`${name} runs on ${REMOTE} as pid ${pid}`);
+    remote.pid = (await proc.waitFor(/^PID (\d+)$/m))[1];
+    opts.record(`${name} runs on ${REMOTE} as pid ${remote.pid}`);
     // The first build of a provider on a small host, and its relay, can be slow.
     const [, link] = await proc.waitFor(/open {2}(\S+)/, 120_000);
     return new Provider(proc, link!);

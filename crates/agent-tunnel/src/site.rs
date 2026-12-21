@@ -1,5 +1,6 @@
 //! A folder of static files, and the answer to 1 request for it.
 
+use std::fs::Metadata;
 use std::io;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
@@ -8,29 +9,50 @@ use std::time::UNIX_EPOCH;
 use agent_tunnel_proto::{Headers, RequestHead, ResponseHead};
 use percent_encoding::percent_decode_str;
 
-use crate::listing::{ListEntry, render_listing};
+use crate::list_entry::ListEntry;
+use crate::listing;
 use crate::mime;
+
+/// How the share reads its files, for the viewer's status: `live` here.
+///
+/// A file reply sends it, as each request reads the file from disk. The same
+/// header as the browser provider's (`web/src/client/utils/site/index.ts`).
+pub const MODE_HEADER: &str = "x-agent-tunnel-mode";
 
 /// What 1 request resolves to.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Answer {
     /// Send these bytes of this file. `body` is false for `HEAD`.
     File {
+        /// The status and the headers.
         head: ResponseHead,
+        /// The file on disk.
         path: PathBuf,
+        /// The byte range of the file to send: all of it, or the range asked
+        /// for.
         bytes: Range<u64>,
+        /// False for `HEAD`: the head alone.
         body: bool,
     },
     /// Send this head and this short body.
-    Fixed { head: ResponseHead, body: Vec<u8> },
+    Fixed {
+        /// The status and the headers.
+        head: ResponseHead,
+        /// The whole body.
+        body: Vec<u8>,
+    },
 }
 
+/// A folder of static files, served by the rules of a static web server.
 #[derive(Debug, Clone)]
 pub struct Site {
     root: PathBuf,
 }
 
 impl Site {
+    /// The site of the folder at `root`.
+    ///
     /// # Errors
     /// The folder does not exist or is not a directory.
     pub fn open(root: &Path) -> io::Result<Self> {
@@ -44,11 +66,14 @@ impl Site {
         Ok(Self { root })
     }
 
+    /// The folder, canonical.
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
     }
 
+    /// What `request` resolves to: a file, a listing, a redirect or a
+    /// refusal.
     pub async fn answer(&self, request: &RequestHead) -> Answer {
         let body = match request.method.as_str() {
             "GET" => true,
@@ -121,13 +146,13 @@ impl Site {
                 )
             }
         };
+        let length = (bytes.end - bytes.start).to_string();
         headers.extend([
-            (
-                "content-length".into(),
-                (bytes.end - bytes.start).to_string(),
-            ),
-            ("accept-ranges".into(), "bytes".into()),
-            ("cache-control".into(), "no-cache".into()),
+            pair("content-length", &length),
+            pair("accept-ranges", "bytes"),
+            pair("cache-control", "no-cache"),
+            // Each request reads the file from disk: the viewer's status says `live`.
+            pair(MODE_HEADER, "live"),
         ]);
         Answer::File {
             head: ResponseHead { status, headers },
@@ -140,7 +165,7 @@ impl Site {
 
 /// What part of a file a request asks for.
 #[derive(Debug, PartialEq, Eq)]
-enum Ranged {
+pub(crate) enum Ranged {
     Whole,
     /// A part, end exclusive. Never empty.
     Part(Range<u64>),
@@ -151,16 +176,10 @@ enum Ranged {
 /// several ranges, or an `If-Range` give the whole file: an `If-Range` can
 /// never match, because no reply carries a validator.
 fn requested_range(headers: &Headers, size: u64) -> Ranged {
-    let find = |name: &str| {
-        headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.trim())
-    };
-    let Some(value) = find("range") else {
+    let Some(value) = header_value(headers, "range") else {
         return Ranged::Whole;
     };
-    if find("if-range").is_some() {
+    if header_value(headers, "if-range").is_some() {
         return Ranged::Whole;
     }
     let Some((first, last)) = value
@@ -169,33 +188,71 @@ fn requested_range(headers: &Headers, size: u64) -> Ranged {
     else {
         return Ranged::Whole;
     };
-    // `u64::from_str` takes a leading `+`, which a range must not have.
-    let digits = |text: &str| {
-        text.bytes()
-            .all(|byte| byte.is_ascii_digit())
-            .then(|| text.parse::<u64>().ok())
-            .flatten()
+    let spec = match (first, last) {
+        ("", suffix) => digits(suffix).map(Spec::Suffix),
+        (start, "") => digits(start).map(Spec::From),
+        (start, end) => digits(start)
+            .zip(digits(end))
+            .map(|(start, end)| Spec::Span(start, end)),
     };
-    let (start, end) = match (first, last) {
-        ("", suffix) => match digits(suffix) {
-            None => return Ranged::Whole,
-            Some(0) => return Ranged::Unsatisfiable,
-            Some(suffix) => (size.saturating_sub(suffix), u64::MAX),
-        },
-        (start, "") => match digits(start) {
-            None => return Ranged::Whole,
-            Some(start) => (start, u64::MAX),
-        },
-        (start, end) => match (digits(start), digits(end)) {
-            (Some(start), Some(end)) if start <= end => (start, end),
-            _ => return Ranged::Whole,
-        },
+    spec.map_or(Ranged::Whole, |spec| resolve(spec, size))
+}
+
+/// 1 byte range as a `Range` header writes it, before the size of the file
+/// is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Spec {
+    /// `bytes=-N`: the last N bytes.
+    Suffix(u64),
+    /// `bytes=N-`: from byte N to the end.
+    From(u64),
+    /// `bytes=N-M`: bytes N to M, both included.
+    Span(u64, u64),
+}
+
+/// The part of a file of `size` bytes that `spec` names. A span that ends
+/// before it starts is malformed: the whole file.
+pub(crate) fn resolve(spec: Spec, size: u64) -> Ranged {
+    let (start, end) = match spec {
+        Spec::Suffix(0) => return Ranged::Unsatisfiable,
+        Spec::Suffix(suffix) => (size.saturating_sub(suffix), u64::MAX),
+        Spec::From(start) => (start, u64::MAX),
+        Spec::Span(start, end) if start > end => return Ranged::Whole,
+        Spec::Span(start, end) => (start, end),
     };
     if start >= size {
         Ranged::Unsatisfiable
     } else {
         Ranged::Part(start..end.min(size - 1) + 1)
     }
+}
+
+/// The value of the header `name`, trimmed, matched without case.
+fn header_value<'a>(headers: &'a Headers, name: &str) -> Option<&'a str> {
+    let (_, value) = headers
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))?;
+    Some(value.trim())
+}
+
+/// A number of a range: ASCII digits only. `u64::from_str` takes a leading
+/// `+`, which a range must not have.
+fn digits(text: &str) -> Option<u64> {
+    if !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+/// A header as the head holds it.
+fn pair(name: &str, value: &str) -> (String, String) {
+    (name.to_owned(), value.to_owned())
+}
+
+/// When a file last changed, in milliseconds since the Unix epoch.
+fn modified_millis(metadata: &Metadata) -> Option<i64> {
+    let since = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(since.as_millis()).ok()
 }
 
 impl Site {
@@ -209,14 +266,15 @@ impl Site {
             folder.push_str(&part.to_string_lossy());
             folder.push('/');
         }
-        let html = render_listing(&folder, &entries);
+        let html = listing::render_listing(&folder, &entries);
+        let length = html.len().to_string();
         Answer::Fixed {
             head: ResponseHead {
                 status: 200,
                 headers: vec![
-                    ("content-type".into(), "text/html; charset=utf-8".into()),
-                    ("content-length".into(), html.len().to_string()),
-                    ("cache-control".into(), "no-cache".into()),
+                    pair("content-type", "text/html; charset=utf-8"),
+                    pair("content-length", &length),
+                    pair("cache-control", "no-cache"),
                 ],
             },
             body: if body { html.into_bytes() } else { Vec::new() },
@@ -250,11 +308,7 @@ impl Site {
                 name,
                 dir: metadata.is_dir(),
                 size: if metadata.is_dir() { 0 } else { metadata.len() },
-                modified: metadata
-                    .modified()
-                    .ok()
-                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                    .and_then(|since| i64::try_from(since.as_millis()).ok()),
+                modified: modified_millis(&metadata),
             });
         }
         Some(entries)
@@ -308,16 +362,31 @@ fn fixed(status: u16, mut headers: Headers, text: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
 
-    fn site() -> (tempfile::TempDir, Site) {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("index.html"), "<h1>home</h1>").unwrap();
-        std::fs::create_dir(dir.path().join("docs")).unwrap();
-        std::fs::write(dir.path().join("docs/index.html"), "docs").unwrap();
-        std::fs::write(dir.path().join("a b.css"), "body{}").unwrap();
-        let site = Site::open(dir.path()).unwrap();
-        (dir, site)
+    use anyhow::Result;
+    use tempfile::{TempDir, tempdir};
+
+    use super::{Answer, MODE_HEADER, RequestHead, ResponseHead, Site};
+
+    fn site() -> Result<(TempDir, Site)> {
+        let dir = tempdir()?;
+        fs::write(dir.path().join("index.html"), "<h1>home</h1>")?;
+        fs::create_dir(dir.path().join("docs"))?;
+        fs::write(dir.path().join("docs/index.html"), "docs")?;
+        fs::write(dir.path().join("a b.css"), "body{}")?;
+        let site = Site::open(dir.path())?;
+        Ok((dir, site))
+    }
+
+    /// The status of a fixed answer (a refusal, a redirect, a listing).
+    async fn fixed_status(site: &Site, path: &str) -> u16 {
+        let Answer::Fixed { head, .. } = site.answer(&get(path)).await else {
+            panic!("expected a fixed answer for {path}");
+        };
+        head.status
     }
 
     fn get(path: &str) -> RequestHead {
@@ -336,88 +405,124 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_root_serves_index_html() {
-        let (_dir, site) = site();
+    async fn the_root_serves_index_html() -> Result<()> {
+        let (_dir, site) = site()?;
         let Answer::File {
             head, path, body, ..
         } = site.answer(&get("/")).await
         else {
             panic!("expected a file");
         };
-        assert_eq!(head.status, 200);
-        assert!(body);
-        assert!(path.ends_with("index.html"));
+        assert_eq!(
+            head.status, 200,
+            "the root of a folder with an index is found"
+        );
+        assert!(body, "a GET reply carries the file");
+        assert!(
+            path.ends_with("index.html"),
+            "the root resolves to {}",
+            path.display()
+        );
         assert_eq!(
             header(&head, "content-type"),
-            Some("text/html; charset=utf-8")
+            Some("text/html; charset=utf-8"),
+            "an HTML page says its charset"
         );
-        assert_eq!(header(&head, "content-length"), Some("13"));
+        assert_eq!(
+            header(&head, "content-length"),
+            Some("13"),
+            "the bytes of <h1>home</h1>"
+        );
+        assert_eq!(
+            header(&head, MODE_HEADER),
+            Some("live"),
+            "each request reads the file from disk"
+        );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_percent_encoded_name_is_decoded() {
-        let (_dir, site) = site();
+    async fn a_percent_encoded_name_is_decoded() -> Result<()> {
+        let (_dir, site) = site()?;
         let Answer::File { path, .. } = site.answer(&get("/a%20b.css?v=1")).await else {
             panic!("expected a file");
         };
-        assert!(path.ends_with("a b.css"));
+        assert!(
+            path.ends_with("a b.css"),
+            "%20 is a space, and the query is cut: {}",
+            path.display()
+        );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_directory_without_a_slash_redirects() {
-        let (_dir, site) = site();
+    async fn a_directory_without_a_slash_redirects() -> Result<()> {
+        let (_dir, site) = site()?;
         let Answer::Fixed { head, .. } = site.answer(&get("/docs?x=1")).await else {
             panic!("expected a redirect");
         };
-        assert_eq!(head.status, 301);
-        assert_eq!(header(&head, "location"), Some("docs/?x=1"));
+        assert_eq!(head.status, 301, "a folder named without its slash moves");
+        assert_eq!(
+            header(&head, "location"),
+            Some("docs/?x=1"),
+            "the move is relative and keeps the query"
+        );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_directory_with_a_slash_serves_its_index() {
-        let (_dir, site) = site();
+    async fn a_directory_with_a_slash_serves_its_index() -> Result<()> {
+        let (_dir, site) = site()?;
         let Answer::File { path, .. } = site.answer(&get("/docs/")).await else {
             panic!("expected a file");
         };
-        assert!(path.ends_with("docs/index.html"));
+        assert!(
+            path.ends_with("docs/index.html"),
+            "a folder resolves to {}",
+            path.display()
+        );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_missing_file_is_404() {
-        let (_dir, site) = site();
+    async fn a_missing_file_is_404() -> Result<()> {
+        let (_dir, site) = site()?;
         let Answer::Fixed { head, .. } = site.answer(&get("/nope.js")).await else {
             panic!("expected a 404");
         };
-        assert_eq!(head.status, 404);
+        assert_eq!(head.status, 404, "no file of that name in the folder");
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_parent_component_is_refused() {
-        let (_dir, site) = site();
+    async fn a_parent_component_is_refused() -> Result<()> {
+        let (_dir, site) = site()?;
         for path in ["/../etc/passwd", "/docs/../../x", "/%2e%2e/x"] {
-            let Answer::Fixed { head, .. } = site.answer(&get(path)).await else {
-                panic!("expected a refusal for {path}");
-            };
-            assert_eq!(head.status, 400, "{path}");
+            assert_eq!(
+                fixed_status(&site, path).await,
+                400,
+                "{path} climbs out of the root"
+            );
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_symlink_out_of_the_root_is_404() {
-        let outside = tempfile::tempdir().unwrap();
-        std::fs::write(outside.path().join("secret.txt"), "secret").unwrap();
-        let (dir, site) = site();
-        std::os::unix::fs::symlink(outside.path().join("secret.txt"), dir.path().join("s.txt"))
-            .unwrap();
+    async fn a_symlink_out_of_the_root_is_404() -> Result<()> {
+        let outside = tempdir()?;
+        fs::write(outside.path().join("secret.txt"), "secret")?;
+        let (dir, site) = site()?;
+        symlink(outside.path().join("secret.txt"), dir.path().join("s.txt"))?;
         let Answer::Fixed { head, .. } = site.answer(&get("/s.txt")).await else {
             panic!("expected a 404");
         };
-        assert_eq!(head.status, 404);
+        assert_eq!(head.status, 404, "the link's real path is outside the root");
+        Ok(())
     }
 
     #[tokio::test]
-    async fn head_has_no_body() {
-        let (_dir, site) = site();
+    async fn head_has_no_body() -> Result<()> {
+        let (_dir, site) = site()?;
         let request = RequestHead {
             method: "HEAD".into(),
             ..get("/")
@@ -425,12 +530,13 @@ mod tests {
         let Answer::File { body, .. } = site.answer(&request).await else {
             panic!("expected a file");
         };
-        assert!(!body);
+        assert!(!body, "a HEAD reply carries the head alone");
+        Ok(())
     }
 
     #[tokio::test]
-    async fn post_is_405() {
-        let (_dir, site) = site();
+    async fn post_is_405() -> Result<()> {
+        let (_dir, site) = site()?;
         let request = RequestHead {
             method: "POST".into(),
             ..get("/")
@@ -438,7 +544,11 @@ mod tests {
         let Answer::Fixed { head, .. } = site.answer(&request).await else {
             panic!("expected a 405");
         };
-        assert_eq!(head.status, 405);
+        assert_eq!(
+            head.status, 405,
+            "a folder of files answers GET and HEAD only"
+        );
+        Ok(())
     }
 
     fn ranged(range: &str) -> RequestHead {
@@ -449,11 +559,11 @@ mod tests {
         }
     }
 
-    fn media() -> (tempfile::TempDir, Site) {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("a.mp3"), "0123456789").unwrap();
-        let site = Site::open(dir.path()).unwrap();
-        (dir, site)
+    fn media() -> Result<(TempDir, Site)> {
+        let dir = tempdir()?;
+        fs::write(dir.path().join("a.mp3"), "0123456789")?;
+        let site = Site::open(dir.path())?;
+        Ok((dir, site))
     }
 
     fn head_of(answer: Answer) -> ResponseHead {
@@ -463,15 +573,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_full_file_says_it_accepts_ranges() {
-        let (_dir, site) = media();
+    async fn a_full_file_says_it_accepts_ranges() -> Result<()> {
+        let (_dir, site) = media()?;
         let head = head_of(site.answer(&get("/a.mp3")).await);
-        assert_eq!(header(&head, "accept-ranges"), Some("bytes"));
+        assert_eq!(
+            header(&head, "accept-ranges"),
+            Some("bytes"),
+            "a whole file tells the player it can seek"
+        );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_range_is_206_with_its_content_range() {
-        let (_dir, site) = media();
+    async fn a_range_is_206_with_its_content_range() -> Result<()> {
+        let (_dir, site) = media()?;
         for (range, content_range, length) in [
             ("bytes=2-5", "bytes 2-5/10", "4"),
             ("bytes=7-", "bytes 7-9/10", "3"),
@@ -480,110 +595,159 @@ mod tests {
             ("bytes=-50", "bytes 0-9/10", "10"),
         ] {
             let head = head_of(site.answer(&ranged(range)).await);
-            assert_eq!(head.status, 206, "{range}");
+            assert_eq!(head.status, 206, "{range} is a part of the 10 bytes");
             assert_eq!(
                 header(&head, "content-range"),
                 Some(content_range),
-                "{range}"
+                "{range} clamps to the 10 bytes"
             );
-            assert_eq!(header(&head, "content-length"), Some(length), "{range}");
+            assert_eq!(
+                header(&head, "content-length"),
+                Some(length),
+                "{range}: the length of the part, not of the file"
+            );
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_range_past_the_end_is_416() {
-        let (_dir, site) = media();
+    async fn a_range_past_the_end_is_416() -> Result<()> {
+        let (_dir, site) = media()?;
         for range in ["bytes=10-", "bytes=-0"] {
             let head = head_of(site.answer(&ranged(range)).await);
-            assert_eq!(head.status, 416, "{range}");
-            assert_eq!(header(&head, "content-range"), Some("bytes */10"));
+            assert_eq!(head.status, 416, "{range} starts past the 10 bytes");
+            assert_eq!(
+                header(&head, "content-range"),
+                Some("bytes */10"),
+                "{range}: the refusal gives the size"
+            );
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn a_malformed_or_multiple_range_or_if_range_gives_the_whole_file() {
-        let (_dir, site) = media();
+    async fn a_malformed_or_multiple_range_or_if_range_gives_the_whole_file() -> Result<()> {
+        let (_dir, site) = media()?;
         for range in ["bytes=5-2", "bytes=a-b", "lines=1-2", "bytes=0-1,4-5"] {
             let head = head_of(site.answer(&ranged(range)).await);
-            assert_eq!(head.status, 200, "{range}");
+            assert_eq!(head.status, 200, "{range} is ignored, the whole file goes");
         }
         let mut request = ranged("bytes=0-1");
         request.headers.push(("If-Range".into(), "\"x\"".into()));
-        assert_eq!(head_of(site.answer(&request).await).status, 200);
+        assert_eq!(
+            head_of(site.answer(&request).await).status,
+            200,
+            "an If-Range never matches: no reply has a validator"
+        );
+        Ok(())
     }
 
-    fn files() -> (tempfile::TempDir, Site) {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("files/sub")).unwrap();
-        std::fs::write(dir.path().join("files/a b.txt"), "12345").unwrap();
-        std::fs::write(dir.path().join("files/.hidden"), "x").unwrap();
-        std::fs::create_dir(dir.path().join("empty")).unwrap();
-        let site = Site::open(dir.path()).unwrap();
-        (dir, site)
+    fn files() -> Result<(TempDir, Site)> {
+        let dir = tempdir()?;
+        fs::create_dir_all(dir.path().join("files/sub"))?;
+        fs::write(dir.path().join("files/a b.txt"), "12345")?;
+        fs::write(dir.path().join("files/.hidden"), "x")?;
+        fs::create_dir(dir.path().join("empty"))?;
+        let site = Site::open(dir.path())?;
+        Ok((dir, site))
     }
 
-    fn listing_of(answer: Answer) -> (ResponseHead, String) {
+    fn listing_of(answer: Answer) -> Result<(ResponseHead, String)> {
         let Answer::Fixed { head, body } = answer else {
             panic!("expected a listing");
         };
-        (head, String::from_utf8(body).unwrap())
+        Ok((head, String::from_utf8(body)?))
     }
 
     #[tokio::test]
-    async fn a_folder_with_no_index_lists_its_entries() {
-        let (_dir, site) = files();
-        let (head, html) = listing_of(site.answer(&get("/files/")).await);
-        assert_eq!(head.status, 200);
+    async fn a_folder_with_no_index_lists_its_entries() -> Result<()> {
+        let (_dir, site) = files()?;
+        let (head, html) = listing_of(site.answer(&get("/files/")).await)?;
+        assert_eq!(head.status, 200, "a folder with no index gets a listing");
         assert_eq!(
             header(&head, "content-type"),
-            Some("text/html; charset=utf-8")
+            Some("text/html; charset=utf-8"),
+            "a listing is an HTML page"
         );
+        let length = html.len().to_string();
         assert_eq!(
             header(&head, "content-length"),
-            Some(html.len().to_string().as_str())
+            Some(length.as_str()),
+            "the head counts the bytes of the page"
         );
-        assert!(html.contains("<h1>Index of /files/</h1>"));
-        assert!(html.contains("<a href=\"sub/\">sub/</a>"));
-        assert!(html.contains("<a href=\"a%20b.txt\">a b.txt</a>"));
-        assert!(!html.contains(".hidden"));
+        assert!(
+            html.contains("<h1>Index of /files/</h1>"),
+            "the title names the folder: {html}"
+        );
+        assert!(
+            html.contains("<a href=\"sub/\">sub/</a>"),
+            "a subfolder links with its slash: {html}"
+        );
+        assert!(
+            html.contains("<a href=\"a%20b.txt\">a b.txt</a>"),
+            "a name links percent-encoded: {html}"
+        );
+        assert!(!html.contains(".hidden"), "a dot file stays out: {html}");
+        Ok(())
     }
 
     #[tokio::test]
-    async fn the_root_with_no_index_lists_too() {
-        let (_dir, site) = files();
-        let (head, html) = listing_of(site.answer(&get("/")).await);
-        assert_eq!(head.status, 200);
-        assert!(html.contains("<h1>Index of /</h1>"));
-        assert!(!html.contains("Parent Directory"));
+    async fn the_root_with_no_index_lists_too() -> Result<()> {
+        let (_dir, site) = files()?;
+        let (head, html) = listing_of(site.answer(&get("/")).await)?;
+        assert_eq!(head.status, 200, "the root with no index gets a listing");
+        assert!(
+            html.contains("<h1>Index of /</h1>"),
+            "the title names the root: {html}"
+        );
+        assert!(
+            !html.contains("Parent Directory"),
+            "the root has no folder above it: {html}"
+        );
+        Ok(())
     }
 
     #[tokio::test]
-    async fn head_of_a_listing_has_no_body() {
-        let (_dir, site) = files();
+    async fn head_of_a_listing_has_no_body() -> Result<()> {
+        let (_dir, site) = files()?;
         let mut request = get("/empty/");
         request.method = "HEAD".into();
         let Answer::Fixed { head, body } = site.answer(&request).await else {
             panic!("expected a listing");
         };
-        assert_eq!(head.status, 200);
-        assert!(body.is_empty());
-        assert_ne!(header(&head, "content-length"), Some("0"));
+        assert_eq!(
+            head.status, 200,
+            "a HEAD of a folder gets the listing's head"
+        );
+        assert_eq!(body, b"", "a HEAD reply carries no page");
+        assert_ne!(
+            header(&head, "content-length"),
+            Some("0"),
+            "the head still counts the page a GET would get"
+        );
+        Ok(())
     }
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn a_listing_leaves_out_a_symlink_out_of_the_root() {
-        let outside = tempfile::tempdir().unwrap();
-        std::fs::write(outside.path().join("secret.txt"), "secret").unwrap();
-        let (dir, site) = files();
-        std::os::unix::fs::symlink(
+    async fn a_listing_leaves_out_a_symlink_out_of_the_root() -> Result<()> {
+        let outside = tempdir()?;
+        fs::write(outside.path().join("secret.txt"), "secret")?;
+        let (dir, site) = files()?;
+        symlink(
             outside.path().join("secret.txt"),
             dir.path().join("files/link.txt"),
-        )
-        .unwrap();
-        let (head, html) = listing_of(site.answer(&get("/files/")).await);
-        assert_eq!(head.status, 200);
-        assert!(html.contains("a b.txt"));
-        assert!(!html.contains("link.txt"));
+        )?;
+        let (head, html) = listing_of(site.answer(&get("/files/")).await)?;
+        assert_eq!(head.status, 200, "the folder still lists");
+        assert!(
+            html.contains("a b.txt"),
+            "a file inside the root stays: {html}"
+        );
+        assert!(
+            !html.contains("link.txt"),
+            "a link out of the root would 404: {html}"
+        );
+        Ok(())
     }
 }

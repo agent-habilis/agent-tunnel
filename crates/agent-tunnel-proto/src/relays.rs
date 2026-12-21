@@ -22,19 +22,26 @@ const RELAY_LADDER: &[&str] = &[
 /// Never: each URL is a constant, and a test parses them all.
 #[must_use]
 pub fn relay_ladder() -> Vec<RelayUrl> {
-    RELAY_LADDER
-        .iter()
-        .map(|url| url.parse().expect("a constant relay URL"))
-        .collect()
+    RELAY_LADDER.iter().copied().map(parse).collect()
+}
+
+/// 1 URL of [`RELAY_LADDER`], parsed.
+fn parse(url: &str) -> RelayUrl {
+    url.parse()
+        .expect("a constant of RELAY_LADDER, which a test parses")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{RELAY_LADDER, relay_ladder};
 
     #[test]
     fn every_relay_url_parses() {
-        assert_eq!(relay_ladder().len(), RELAY_LADDER.len());
+        assert_eq!(
+            relay_ladder().len(),
+            RELAY_LADDER.len(),
+            "a URL that does not parse would panic, and none is dropped"
+        );
     }
 
     #[test]

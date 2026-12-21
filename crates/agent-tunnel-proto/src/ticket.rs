@@ -10,9 +10,15 @@ use crate::ProtoError;
 /// No IP addresses: a browser cannot dial one, and they would only make the
 /// string longer. The relay is in the ticket so that the tab does not need a
 /// DNS lookup before it can dial.
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "a wire type: its fields are the protocol, and the native provider and the wasm client both build it"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ticket {
+    /// The endpoint id of the provider.
     pub id: EndpointId,
+    /// The relay to meet the provider on, if it has one.
     pub relay: Option<RelayUrl>,
 }
 
@@ -102,55 +108,72 @@ impl Ticket {
 
 #[cfg(test)]
 mod tests {
+    use anyhow::{Context as _, Result};
     use habilis_network_iroh_webrtc_transport::iroh_base::SecretKey;
 
-    use super::*;
+    use super::{EndpointId, ProtoError, Ticket};
 
     fn id() -> EndpointId {
         SecretKey::from_bytes(&[7; 32]).public()
     }
 
     #[test]
-    fn a_ticket_with_a_relay_round_trips() {
+    fn a_ticket_with_a_relay_round_trips() -> Result<()> {
         let ticket = Ticket {
             id: id(),
-            relay: Some("https://relay.example.com./".parse().unwrap()),
+            relay: Some("https://relay.example.com./".parse()?),
         };
-        assert_eq!(Ticket::decode(&ticket.encode()).unwrap(), ticket);
+        assert_eq!(
+            Ticket::decode(&ticket.encode())?,
+            ticket,
+            "the viewer reads the same id and relay from the link"
+        );
+        Ok(())
     }
 
     #[test]
-    fn a_ticket_without_a_relay_round_trips() {
+    fn a_ticket_without_a_relay_round_trips() -> Result<()> {
         let ticket = Ticket {
             id: id(),
             relay: None,
         };
-        assert_eq!(Ticket::decode(&ticket.encode()).unwrap(), ticket);
+        assert_eq!(
+            Ticket::decode(&ticket.encode())?,
+            ticket,
+            "a link with no relay reads back with none"
+        );
+        Ok(())
     }
 
     #[test]
-    fn a_ticket_is_one_url_path_segment() {
+    fn a_ticket_is_one_url_path_segment() -> Result<()> {
         let encoded = Ticket {
             id: id(),
-            relay: Some("https://relay.example.com./".parse().unwrap()),
+            relay: Some("https://relay.example.com./".parse()?),
         }
         .encode();
-        assert!(encoded.chars().all(|char| char.is_ascii_alphanumeric()));
+        assert!(
+            encoded.chars().all(|char| char.is_ascii_alphanumeric()),
+            "{encoded} needs no escape in a URL path"
+        );
+        Ok(())
     }
 
     #[test]
-    fn a_changed_character_fails_the_checksum() {
+    fn a_changed_character_fails_the_checksum() -> Result<()> {
         let mut encoded = Ticket {
             id: id(),
             relay: None,
         }
         .encode();
-        let last = encoded.pop().unwrap();
+        let last = encoded.pop().context("a ticket is never empty")?;
         encoded.push(if last == '2' { '3' } else { '2' });
-        assert!(matches!(
-            Ticket::decode(&encoded),
-            Err(ProtoError::Ticket("is not valid Base58Check"))
-        ));
+        let refused = Ticket::decode(&encoded);
+        assert!(
+            matches!(refused, Err(ProtoError::Ticket("is not valid Base58Check"))),
+            "a typo in a pasted link is caught, got {refused:?}"
+        );
+        Ok(())
     }
 
     #[test]
@@ -159,12 +182,16 @@ mod tests {
         payload.extend_from_slice(id().as_bytes());
         payload.extend_from_slice(&0u16.to_le_bytes());
         let encoded = bs58::encode(payload).with_check().into_string();
-        assert!(matches!(
-            Ticket::decode(&encoded),
-            Err(ProtoError::TicketVersion {
-                found: 9,
-                expected: 1
-            })
-        ));
+        let refused = Ticket::decode(&encoded);
+        assert!(
+            matches!(
+                refused,
+                Err(ProtoError::TicketVersion {
+                    found: 9,
+                    expected: 1
+                })
+            ),
+            "a link from a newer build names its version, got {refused:?}"
+        );
     }
 }

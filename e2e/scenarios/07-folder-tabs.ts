@@ -1,4 +1,4 @@
-import { SAMPLE_MS } from "../../web/src/bar.ts";
+import { SAMPLE_MS } from "../../web/src/client/utils/bar/index.ts";
 import type { Page } from "../lib/chrome";
 import { viewSample } from "../lib/setup";
 import { IDLE_RATE, barSays, sampleRenders } from "../lib/viewer";
@@ -26,7 +26,9 @@ export default {
         if ((await bothIdle()) && (await Bun.sleep(SAMPLE_MS + 200), await bothIdle())) break;
         await Bun.sleep(200);
       }
-      await fetcher.evaluate(`document.querySelector('#site').contentWindow.fetch('video/test-pattern.mp4').then((r) => r.arrayBuffer())`);
+      await fetcher.evaluate(
+        `document.querySelector('#site').contentWindow.fetch('video/test-pattern.mp4').then((r) => r.arrayBuffer())`,
+      );
       const seen = { fetcher: false, other: false };
       for (let i = 0; i < 12; i++) {
         if ((await rateOf(fetcher)) !== IDLE_RATE) seen.fetcher = true;

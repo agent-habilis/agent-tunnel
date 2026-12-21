@@ -1,5 +1,5 @@
 {
-  "about": "The folder listing page, rendered from the same input by crates/agent-tunnel/src/listing.rs and web/src/listing.ts. Both test suites read this file. `modified` is milliseconds since the Unix epoch, or null if not known. `html` is the page, 1 line per item.",
+  "about": "The folder listing page, rendered from the same input by crates/agent-tunnel/src/listing.rs and web/src/client/utils/listing/index.ts. Both test suites read this file. `modified` is milliseconds since the Unix epoch, or null if not known. `html` is the page, 1 line per item.",
   "cases": [
     {
       "name": "the root has no parent row; folders come first; hidden names are left out",

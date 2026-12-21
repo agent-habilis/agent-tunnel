@@ -1,0 +1,3 @@
+
+# Target implements FromStr: `from_str` is the trait's method, not a constructor of our naming.
+from_name|crates/agent-tunnel/src/target.rs|1|from_str is the method of the FromStr trait

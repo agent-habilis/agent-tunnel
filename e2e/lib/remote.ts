@@ -13,6 +13,7 @@
 import { basename, join } from "node:path";
 import type { Subprocess } from "bun";
 
+import type { Signal } from "./proc";
 import { until } from "./wait";
 
 /** The ssh host, or undefined for a local run. */
@@ -34,9 +35,7 @@ function host(): string {
 
 /** A command line for a remote shell, each argument quoted (a leading `~/` stays expandable). */
 export function shellLine(args: string[]): string {
-  return args
-    .map((arg) => (arg.startsWith("~/") ? `~/${quote(arg.slice(2))}` : quote(arg)))
-    .join(" ");
+  return args.map((arg) => (arg.startsWith("~/") ? `~/${quote(arg.slice(2))}` : quote(arg))).join(" ");
 }
 
 function quote(arg: string): string {
@@ -64,7 +63,7 @@ export function remoteArgv(name: string, args: string[]): string[] {
 }
 
 /** Send `signal` to a remote pid. Best-effort: the process may be gone. */
-export function remoteKill(pid: string, signal: "INT" | "KILL") {
+export function remoteKill(pid: string, signal: Signal) {
   try {
     ssh(`kill -${signal} ${pid} 2>/dev/null || true`);
   } catch {

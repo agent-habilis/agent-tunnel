@@ -21,9 +21,11 @@ use crate::util::repo_root;
 ///
 /// `Cargo.toml`/`Cargo.lock` are cargo's own spelling, and `Dockerfile` is
 /// what `docker build .` reads with no `-f`. `README.md`, `LICENSE`,
-/// `CLAUDE.md` and `AGENTS.md` are the names tools look for.
+/// `CLAUDE.md` and `AGENTS.md` are the names tools look for, and knope writes
+/// the release notes to `CHANGELOG.md`.
 const ALLOWED: &[&str] = &[
     "AGENTS.md",
+    "CHANGELOG.md",
     "CLAUDE.md",
     "Cargo.lock",
     "Cargo.toml",
@@ -32,9 +34,11 @@ const ALLOWED: &[&str] = &[
     "README.md",
 ];
 
-/// Trees whose names are test data, not names anybody picks: the sample site
-/// serves `café.txt` and `name with spaces.txt` to test percent-encoding.
-const EXEMPT: &[&str] = &["fixtures/site/files/"];
+/// Trees whose names nobody picks. The sample site serves `café.txt` and
+/// `name with spaces.txt` to test percent-encoding, and `knope
+/// document-change` names a change file from its summary, in snake_case; the
+/// next release deletes it.
+const EXEMPT: &[&str] = &["fixtures/site/files/", ".changeset/"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Zone {
@@ -106,7 +110,7 @@ pub(crate) fn run(sh: &Shell) -> TaskOutcome {
 ///
 /// `-z` because `git ls-files` shell-quotes any path it considers unusual,
 /// which would then fail the check on the quotes it added itself.
-fn tracked_files(sh: &Shell) -> Result<Vec<String>, xshell::Error> {
+pub(crate) fn tracked_files(sh: &Shell) -> Result<Vec<String>, xshell::Error> {
     let listing = cmd!(sh, "git ls-files -z").quiet().read()?;
     Ok(listing
         .split('\0')

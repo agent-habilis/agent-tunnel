@@ -7,11 +7,26 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
 - `crates/agent-tunnel-proto`: the wire protocol, the ticket, the relays.
 - `crates/agent-tunnel`: the native provider: `folder` and `port`.
 - `crates/agent-tunnel-wasm`: the browser client and the browser provider.
-- `web/`: the web server, the pages, and the TS code.
-- `scripts/`: setup, the wasm build, and the fixture generator.
+- `web/`: the web app. Its code is all in `web/src/`:
+  - `client/`: the browser side: the entry points (`home.tsx`, `shell.tsx`,
+    `sw.ts`), `pages/` (a screen each), `components/` (the parts they
+    share), `utils/` (the libraries), on
+    [visage-dom](https://github.com/agent-habilis/visage).
+  - `server/`: the server: `dev.ts` (from the sources), `main.ts` (the
+    compiled binary), `routes/`, `assets/`, `build.ts` and the server render
+    of the pages.
+  - `static/`: the HTML, the CSS, the favicon and the icons.
+
+  Beside `src/`: `vendor/` (visage-dom and visage's CSS, vendored) and
+  `cloudflare/` (the zone's rules). A module with tests is a folder:
+  `<name>/index.ts` beside `<name>/index.test.ts`, as in visage.
+
+- `scripts/`: setup, the wasm build, the type check of every project, and
+  the fixture generator.
 - `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
 - `tasks/`: the `cargo task` runner: the CI gate and the dev tasks.
 - `fixtures/`: the sample site and the shared case tables.
+- `.changeset/`: the change files of the next release (see Releasing).
 
 ## Run from source
 
@@ -19,14 +34,16 @@ Prerequisites:
 
 - [rustup](https://rustup.rs). The pinned nightly in `rust-toolchain.toml`
   installs at the first build.
-- [Bun](https://bun.sh).
+- [Bun](https://bun.sh) 1.5 or newer: `packageManager` in `package.json` pins it. Its own
+  tools are the only TypeScript tools: `bun check`, `bun lint`, `bun fmt` and `bun test`.
 - On macOS: `brew install llvm`. Apple clang cannot compile C to wasm.
 
 Build the app and start the web server:
 
 ```sh
+bun install                 # the workspace: Bun's type declarations, its only dev dependency
 cargo task web-wasm         # the pinned wasm-bindgen into .tools/, then the build
-bun web/server.ts           # http://localhost:3000/app/
+bun web/src/server/dev.ts           # http://localhost:3000/
 ```
 
 Share a folder from a terminal:
@@ -38,6 +55,24 @@ cargo task run folder fixtures/site
 The command prints the link. The link opens the production site,
 https://agent-tunnel.net. To open the link on the local web server, add
 `--web-url http://localhost:3000`.
+
+### The whole workflow, from another machine
+
+`cargo task dev` builds the wasm and the provider, serves the web app, and
+shares `fixtures/site` with a link on that web app. Ctrl-C stops all of it.
+
+```sh
+cargo task dev                       # http://localhost:3000
+cargo task dev --tailnet             # https://<this machine>.<tailnet>.ts.net:3000
+cargo task dev --tailnet folder ~/x  # args after the options go to agent-tunnel
+```
+
+`--tailnet` puts the web app on this machine's tailnet name with
+`tailscale serve`, over HTTPS and for the tailnet only, so another machine of
+the tailnet opens the printed link. HTTPS, because a browser runs the service
+worker of the viewer page on HTTPS or `localhost` only. The tailnet needs HTTPS
+certificates on (the DNS page of the Tailscale admin console). The browsers
+still meet on the public relay, so both machines need the internet.
 
 Install the binary from the checkout into `~/.cargo/bin`:
 
@@ -55,6 +90,36 @@ docker build -t agent-tunnel-web .
 docker run --rm -p 3000:3000 agent-tunnel-web
 ```
 
+It holds 1 file, on a distroless glibc base: the server compiled by
+`bun compile`. `web/src/server/build.ts` builds every file the server sends ahead of
+time (the bundles, the rendered pages, their br and gzip bytes, the wasm and
+the sample site) into `web/dist/`, and the compile embeds that folder. The
+compiled entry, `web/src/server/main.ts`, only reads and serves it. The same, outside
+Docker:
+
+```sh
+cd web && bun run binary    # web/agent-tunnel-web, for this machine
+```
+
+### The edge
+
+The app is resolved in the browser, so Cloudflare serves it from its cache
+and the origin is hit once per deploy. The zone's rules are code, in
+`web/cloudflare/zone.ts`:
+
+- every shell path, `/share/<hash>/<path>`, is rewritten to `/share/` before
+  the cache, so 1 copy answers every hash;
+- the cache keeps what the origin marks with `s-maxage` (pages, scripts,
+  styles), and never redirects, 404s or a frame's navigation.
+
+```sh
+bun scripts/cloudflare.ts plan    # which phases differ from zone.ts; reads only
+bun scripts/cloudflare.ts apply   # validate, then replace the phases that differ
+bun scripts/cloudflare.ts purge   # after a deploy, once the new container serves
+```
+
+A deploy that skips the purge keeps the old build at the edge.
+
 ## Tests
 
 `cargo task` runs every layer. `cargo task --help` lists the tasks.
@@ -66,18 +131,83 @@ cargo task e2e      # end to end, see e2e/README.md
 
 The gate, in order:
 
-| Step | Task | What it checks |
-| --- | --- | --- |
-| Names | `cargo task naming` | snake_case inside a crate, kebab-case elsewhere |
-| Format | `cargo task fmt` | rustfmt, both workspaces |
-| Lints | `cargo task lint` | clippy with `-D warnings`, native and wasm32 |
-| Tests | `cargo task test` | the Rust unit and integration tests |
-| Docs | `cargo task doc` | rustdoc with `-D warnings`: no broken link |
-| Advisories | `cargo task audit` | RustSec, both lockfiles (`deny.toml`) |
-| Web | `cargo task web` | `tsc` and `bun test` for `web/` |
+| Step            | Task                         | What it checks                                                                                                |
+| --------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Names           | `cargo task naming`          | snake_case inside a crate, kebab-case elsewhere                                                               |
+| Script language | `cargo task script-language` | every script is TypeScript: no shell, Python or JavaScript                                                    |
+| Style           | `cargo task style`           | the style rules that no lint checks (`scripts/`), with counted exceptions in each `.allow` file               |
+| Format          | `cargo task fmt`             | rustfmt, both workspaces                                                                                      |
+| Lints           | `cargo task lint`            | clippy with `-D warnings`, native and wasm32; the browser client's copy of the lint tables matches the root's |
+| Tests           | `cargo task test`            | the Rust unit and integration tests                                                                           |
+| Docs            | `cargo task doc`             | rustdoc with `-D warnings`: no broken link                                                                    |
+| Advisories      | `cargo task audit`           | RustSec, both lockfiles (`deny.toml`)                                                                         |
+| Web             | `cargo task web`             | `bun check` on each project, `bun lint`, `bun fmt --check`, and `bun test` for `web/`                         |
 
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
+
+### Kani proofs
+
+`cargo task kani` runs the [Kani](https://model-checking.github.io/kani/)
+proofs of the pure cores: the head length of the wire, the byte range of a
+`Range` header, the q-value of `Accept-Encoding`, and the date of a listing.
+Each crate keeps them in a `proofs.rs` behind `#[cfg(kani)]`. They need CBMC,
+so the gate leaves them out, and CI runs them in a job of their own. To run
+them here:
+
+```sh
+cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup
+cargo task kani                                  # every proof
+cargo task kani --harness any_time_gives_a_real_date
+```
+
+Kani passes a cover that no execution reaches, and a proof module that did
+not compile in: the task fails both. A proof gets a `kani::cover!` for each
+branch it means to reach, and stays under 30 s.
 
 CI runs the gate in `.github/workflows/ci.yml`, and the e2e suite in
 `.github/workflows/e2e.yml`. The e2e tests need Google Chrome and the
 internet.
+
+## Releasing
+
+A release is declared by a change file and cut by merging a PR. `knope`
+(`knope.toml`) does the versioning. Nothing publishes to crates.io.
+
+1. In the feature PR, add a change file with `knope document-change`, or
+   write `.changeset/<summary>.md` by hand:
+   ```md
+   ---
+   default: patch
+   ---
+
+   # Share a single file
+   ```
+   The key is `default`, not the package name: a named package makes knope
+   tag `agent-tunnel/v<version>`, which the `v*` release trigger never sees.
+   Commit messages do not count (`[changes] ignore_conventional_commits`).
+   While the version is `0.x`, knope shifts the levels down one, as Cargo's
+   semver does: `major` gives `0.2.0`, and `minor` and `patch` both give
+   `0.1.1`.
+2. Merge the feature PR. Nothing else needs a human. On each push to `main`
+   with change files, `.github/workflows/auto-release.yml` runs
+   `knope release`: it commits the version bump (the workspace `Cargo.toml`,
+   `Cargo.lock`, `CHANGELOG.md`, change files deleted) as "chore: release
+   <version>", pushes it straight to `main` with `GITHUB_TOKEN` (`main` has
+   no protection to bypass), and creates the GitHub Release and its
+   `v<version>` tag. CI does not gate the bump commit.
+3. `auto-release.yml` then calls `.github/workflows/release.yml` through
+   `workflow_call`: the tag comes from `GITHUB_TOKEN`, which does not fire
+   `release.yml`'s `push: tags`. `release.yml` builds `agent-tunnel` for
+   Linux (x86_64, arm64) and macOS (arm64, x86_64), and uploads each archive
+   and its `.sha256` to the release.
+
+A push to `main` with no change files and no tag for the version in
+`Cargo.toml` runs `knope publish` (the `Release` step only). That cuts the
+first release, and recovers a run that pushed the bump but failed before the
+tag. A push from `GITHUB_TOKEN` starts no workflow, so to retry by hand,
+start `auto-release.yml` with **Run workflow**.
+
+If a second merge lands during a run, the push to `main` fails and the next
+push to `main` releases the change files that are still there.
+
+Pushing a `v*` tag by hand still runs `release.yml` directly, as a fallback.

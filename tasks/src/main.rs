@@ -1,3 +1,5 @@
+//! `cargo task`: the build, the checks and the gate of this repository.
+
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -8,14 +10,18 @@ mod build;
 mod ci;
 mod clean;
 mod coverage;
+mod dev;
 mod doc;
 mod e2e;
 mod fmt;
 mod install;
+mod kani;
 mod lint;
 mod naming;
 mod release;
 mod run;
+mod script_language;
+mod style;
 mod test;
 mod util;
 mod web;
@@ -38,7 +44,7 @@ struct Cli {
 enum Task {
     /// Run the Rust tests.
     Test,
-    /// Run the CI gate: names, fmt --check, clippy (native and wasm32), tests,
+    /// Run the CI gate: names, script languages, style rules, fmt --check, clippy (native and wasm32), tests,
     /// doc links, advisories, and the web app's typecheck and tests.
     Ci,
     /// Format source files.
@@ -52,6 +58,16 @@ enum Task {
     /// Check file and directory names: snake_case inside a crate, kebab-case
     /// everywhere else.
     Naming,
+    /// Check that every script is TypeScript: no shell, Python or JavaScript.
+    ScriptLanguage,
+    /// Check the style rules that no lint checks (`scripts/`, run with bun).
+    Style,
+    /// Run the Kani proofs (needs `cargo kani`; not in the gate). Extra args go
+    /// to `cargo kani` (e.g. `cargo task kani --harness any_time_gives_a_real_date`).
+    Kani {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Typecheck and test the web app (`web/`).
     Web,
     /// Build the browser client into `crates/agent-tunnel-wasm/dist/`.
@@ -60,8 +76,22 @@ enum Task {
         #[arg(long)]
         debug: bool,
     },
+    /// Serve the web app and share a folder with the provider built here.
+    /// Extra args go to `agent-tunnel` (default: `folder fixtures/site`).
+    Dev {
+        /// Also serve the web app on this machine's tailnet name, over HTTPS,
+        /// for a look from another machine of the tailnet.
+        #[arg(long)]
+        tailnet: bool,
+        /// The local port of the web app, and its HTTPS port on the tailnet.
+        #[arg(long, default_value_t = 3000)]
+        port: u16,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Run the end-to-end suite in `e2e/` (real providers, headless Chrome).
-    /// Extra args go to `e2e/run.ts` (e.g. `cargo task e2e 10-folder-reload`).
+    /// Extra args go to `e2e/run.ts` (e.g. `cargo task e2e folder-reload`).
+    /// `--remote <ssh host>` runs the providers on another machine.
     E2e {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
@@ -106,8 +136,16 @@ fn main() -> ExitCode {
         Task::Doc => doc::run(&sh),
         Task::Audit => audit::run(&sh),
         Task::Naming => naming::run(&sh),
+        Task::ScriptLanguage => script_language::run(&sh),
+        Task::Style => style::run(&sh),
+        Task::Kani { args } => kani::run(&sh, &args),
         Task::Web => web::run(&sh),
         Task::WebWasm { debug } => web_wasm::run(&sh, debug),
+        Task::Dev {
+            tailnet,
+            port,
+            args,
+        } => dev::run(&sh, tailnet, port, &args),
         Task::E2e { args } => e2e::run(&sh, &args),
         Task::Build { release } => build::run(&sh, release),
         Task::Release => release::run(&sh),

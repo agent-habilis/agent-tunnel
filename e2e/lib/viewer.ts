@@ -1,7 +1,7 @@
-// Reading a viewer: the shell page at `/app/<hash>/`, with its status bar and the shared site
+// Reading a viewer: the shell page at `/share/<hash>/`, with its status bar and the shared site
 // in the `#site` frame.
 
-import { formatRate } from "../../web/src/format.ts";
+import { formatRate } from "../../web/src/client/utils/format/index.ts";
 import type { Page } from "./chrome";
 import { until } from "./wait";
 
@@ -20,10 +20,14 @@ export function readBar(page: Page): Promise<Bar | null> {
 
 /** Wait until the bar says `state`, and return it. */
 export function barSays(page: Page, state: string, timeoutMs?: number): Promise<Bar> {
-  return until(`the bar says ${state}`, async () => {
-    const bar = await readBar(page);
-    return bar?.state === state && bar;
-  }, timeoutMs);
+  return until(
+    `the bar says ${state}`,
+    async () => {
+      const bar = await readBar(page);
+      return bar?.state === state && bar;
+    },
+    timeoutMs,
+  );
 }
 
 /** Evaluate `expression` with `doc` and `win` bound to the frame's document and window. */
@@ -47,16 +51,34 @@ export async function h1Is(page: Page, text: string): Promise<void> {
       page,
       `doc.location.pathname + ' | ' + doc.readyState + ' | ' + (doc.body?.innerText ?? '').slice(0, 120)`,
     ).catch(() => "nothing");
-    throw new Error(`${(error as Error).message}; the frame shows ${seen}`);
+    throw new Error(`${(error as Error).message}; the frame shows ${seen}`, { cause: error });
   }
 }
 
 export const click = (page: Page, selector: string) => inFrame(page, `doc.querySelector(${JSON.stringify(selector)}).click()`);
 
+/**
+ * A real mouse click on `selector` in the frame, at its place on the screen: a user gesture, which
+ * a click from a script is not, so the page may open a tab with it.
+ */
+export async function tap(page: Page, selector: string): Promise<void> {
+  const point = await page.evaluate<{ x: number; y: number }>(`(() => {
+    const frame = document.querySelector('#site')
+    const target = frame.contentDocument.querySelector(${JSON.stringify(selector)})
+    target.scrollIntoView({ block: 'center' })
+    const outer = frame.getBoundingClientRect()
+    const inner = target.getBoundingClientRect()
+    return { x: outer.left + inner.left + inner.width / 2, y: outer.top + inner.top + inner.height / 2 }
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await page.send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+  }
+}
+
 /** The shell's path: the deep link that the address bar shows. */
 export const shellPath = (page: Page) => page.evaluate<string>("location.pathname");
 
-/** The frame's path, below `/app/_site/<hash>/<frame>/`. */
+/** The frame's path, below `/share/_site/<hash>/<frame>/`. */
 export const framePath = (page: Page) => inFrame<string>(page, "doc.location.pathname");
 
 /** `fetch` from the frame, as the shared site would. */

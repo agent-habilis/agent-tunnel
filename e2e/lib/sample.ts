@@ -3,8 +3,8 @@
 //
 // Each takes a viewer that shows the sample site's home, and leaves it on some other page.
 
-import type { Page } from "./chrome";
-import { click, h1Is, inFrame, shellPath } from "./viewer";
+import type { Chrome, Page } from "./chrome";
+import { click, h1Is, inFrame, shellPath, tap } from "./viewer";
 import { assert, assertEqual, until } from "./wait";
 
 type Log = (message: string) => void;
@@ -64,7 +64,10 @@ export async function checkGallery(page: Page, open: (url: string) => Promise<Pa
   await click(page, 'a[href="gallery/"]');
   await h1Is(page, "Gallery");
   await until("the 6 thumbnails load", () =>
-    inFrame<boolean>(page, `[...doc.querySelectorAll('.grid img')].filter((img) => img.complete && img.naturalWidth === 800).length === 6`),
+    inFrame<boolean>(
+      page,
+      `[...doc.querySelectorAll('.grid img')].filter((img) => img.complete && img.naturalWidth === 800).length === 6`,
+    ),
   );
   await click(page, 'a[href="cellular.html"]');
   await h1Is(page, "Cellular automaton");
@@ -103,7 +106,7 @@ export async function checkGallery(page: Page, open: (url: string) => Promise<Pa
   await page.front();
 }
 
-export async function checkListing(page: Page, log: Log) {
+export async function checkListing(page: Page, chrome: Chrome, log: Log) {
   const root = await shellPath(page);
   await click(page, 'a[href="files/"]');
   await h1Is(page, "Index of /files/");
@@ -111,7 +114,17 @@ export async function checkListing(page: Page, log: Log) {
   log(`files/ lists: ${names.join(", ")}`);
   assertEqual(
     names,
-    ["Parent Directory", "docs/", "empty/", "café.txt", "data.json", "name with spaces.txt", "photo.jpg", "readme.txt", "table.csv"],
+    [
+      "Parent Directory",
+      "docs/",
+      "empty/",
+      "café.txt",
+      "data.json",
+      "name with spaces.txt",
+      "photo.jpg",
+      "readme.txt",
+      "table.csv",
+    ],
     "the listing shows folders first, then files, without hidden names",
   );
   await click(page, 'a[href="docs/"]');
@@ -121,51 +134,88 @@ export async function checkListing(page: Page, log: Log) {
   await click(page, 'a[href="../"]');
   await h1Is(page, "Index of /files/docs/");
   assertEqual(await shellPath(page), `${root}files/docs/`, "Parent Directory goes 1 folder up");
-  await click(page, 'a[href="guide.md"]');
-  const guide = await until("the file opens from the listing", () =>
-    inFrame<string | null>(page, `doc.body?.innerText.includes('# Guide') ? doc.body.innerText : null`),
+  // Plain text opens in a tab of its own, reflowed to the screen; the viewer stays on the listing.
+  await tap(page, 'a[href="guide.md"]');
+  const tab = await chrome.openedPage("/files/docs/guide.md");
+  const guide = await until("the file opens from the listing in a tab of its own", () =>
+    tab.evaluate<string | null>(`document.body?.innerText.includes('# Guide') ? document.body.innerText : null`),
   );
   assert(guide.startsWith("# Guide"), "a file opens from the listing");
-  assertEqual(await shellPath(page), `${root}files/docs/guide.md`, "the address bar follows into the listing");
+  assertEqual(await shellPath(page), `${root}files/docs/`, "the viewer stays on the listing");
+  await tab.close();
 }
 
 /**
- * The status bar on a narrow screen: at each width it must not overflow, and it drops its parts
- * in a fixed order: the rate, then the path detail. The dot and the state word always stay. The
- * bar never shows the hash.
- *
- * Each width is on one side of a breakpoint in `web/shell.css`, and the bar holds its longest
- * texts, so the check fails if a breakpoint is too low.
+ * The status: a 56 px glass circle in the bottom-left corner, over the shared site, which takes
+ * the whole viewport. A click opens it into a panel with the state, the path or viewers, and the
+ * rate; Escape folds it back. At each width, with its longest texts, the open panel stays on
+ * screen, shows every part, and does not overflow.
  */
 export async function checkBarLayout(page: Page, label: string, log: Log) {
-  const longest = { state: "disconnected", detail: "WebRTC direct · 999 ms", rate: "999 KB/s" };
-  const expected: [width: number, visible: string[]][] = [
-    [1024, ["state", "detail", "rate"]],
-    [440, ["state", "detail", "rate"]],
-    [439, ["state", "detail"]],
-    [340, ["state", "detail"]],
-    [339, ["state"]],
-    [320, ["state"]],
-  ];
-  for (const [width, visible] of expected) {
+  const longest = { state: "reconnecting", detail: "reconnecting in 15 s", rate: "999 KB/s" };
+  for (const width of [1024, 390, 320]) {
     await page.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: true });
-    const seen = await page.evaluate<{ overflow: boolean; visible: string[] }>(`(() => {
+    const box = (open: boolean) => `(() => {
+      const bar = document.querySelector('#bar')
+      const r = bar.getBoundingClientRect()
+      const site = document.querySelector('#site')?.getBoundingClientRect()
+      const shown = (part) => { const e = bar.querySelector(part); const b = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && b.width > 0 && b.right <= r.right + 0.5 }
+      return {
+        open: bar.dataset.open === ${open ? "'true'" : "'false'"},
+        left: r.left, bottom: innerHeight - r.bottom, right: innerWidth - r.right, width: r.width, height: r.height,
+        overflow: bar.scrollWidth > bar.clientWidth,
+        site: site ? [site.width, site.height].join('x') === [innerWidth, innerHeight].join('x') : true,
+        parts: ['.state-text', '.detail', '.rate'].filter(shown).length,
+      }
+    })()`;
+    type Box = {
+      open: boolean;
+      left: number;
+      bottom: number;
+      right: number;
+      width: number;
+      height: number;
+      overflow: boolean;
+      site: boolean;
+      parts: number;
+    };
+    const folded = await page.evaluate<Box>(box(false));
+    assert(
+      folded.open && Math.round(folded.width) === 56 && Math.round(folded.height) === 56,
+      `the ${label} status is a 56 px circle at ${width} px (got ${folded.width}x${folded.height})`,
+    );
+    assert(
+      Math.abs(folded.left - 12) < 1 && Math.abs(folded.bottom - 12) < 1,
+      `the ${label} status sits 12 px from the bottom-left corner at ${width} px (got left ${folded.left}, bottom ${folded.bottom})`,
+    );
+    assert(folded.site, `the ${label} site takes the whole viewport at ${width} px`);
+
+    await page.evaluate(`(() => {
       const bar = document.querySelector('#bar')
       const longest = ${JSON.stringify(longest)}
       bar.querySelector('.state-text').textContent = longest.state
       for (const part of ['detail', 'rate']) bar.querySelector('.' + part).textContent = longest[part]
-      const shown = (selector) => {
-        const part = bar.querySelector(selector)
-        return part !== null && getComputedStyle(part).display !== 'none'
-      }
-      return {
-        overflow: bar.scrollWidth > bar.clientWidth,
-        visible: ['state', 'hash', 'detail', 'rate'].filter((part) => shown('.' + part)),
-      }
+      bar.querySelector('.status-toggle').click()
     })()`);
-    log(`${label} bar at ${width} px: ${seen.visible.join(", ")}${seen.overflow ? ", OVERFLOW" : ""}`);
-    assert(!seen.overflow, `the ${label} bar fits at ${width} px`);
-    assertEqual(seen.visible, visible, `the ${label} bar at ${width} px shows ${visible.join(", ")}`);
+    await Bun.sleep(600); // the open and the fold take 0.4 s
+    const opened = await page.evaluate<Box>(box(true));
+    log(
+      `${label} status at ${width} px: open ${Math.round(opened.width)}x${Math.round(opened.height)}, ${opened.parts} parts${opened.overflow ? ", OVERFLOW" : ""}`,
+    );
+    assert(opened.open, `the ${label} status opens on a click at ${width} px`);
+    assert(opened.right >= 0 && !opened.overflow, `the open ${label} status fits at ${width} px`);
+    assertEqual(opened.parts, 3, `the open ${label} status shows the state, the detail and the rate at ${width} px`);
+
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    // The fold takes 0.4 s: wait until it is a circle again, not a fixed time.
+    await until(
+      `Escape folds the ${label} status at ${width} px`,
+      async () => {
+        const after = await page.evaluate<Box>(box(false));
+        return after.open && Math.round(after.width) === 56 && Math.round(after.height) === 56;
+      },
+      3_000,
+    );
   }
   await page.send("Emulation.clearDeviceMetricsOverride");
 }

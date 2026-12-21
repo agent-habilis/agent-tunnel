@@ -59,7 +59,7 @@ cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel
 ```
 
 To share from a browser tab, there is nothing to install: open
-https://agent-tunnel.net/app/.
+https://agent-tunnel.net/.
 
 <br>
 
@@ -96,17 +96,17 @@ Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
 
 ### From a browser tab
 
-1. Open https://agent-tunnel.net/app/.
-2. Click **Try the sample site**, **Share a folder**, or **Share a live
-   folder**.
+1. Open https://agent-tunnel.net/.
+2. Click **Share a folder** or **Share a file**.
 3. Open the link in another browser, or on another device.
 
-Keep the provider tab open: it is the server of the folder.
+Keep the provider tab open: it is the server of what it shares.
 
-- **Share a folder** sends a snapshot of the folder at the time of the pick.
-- **Share a live folder** reads each file at request time, so an edit on
-  disk shows at the next reload. It needs the File System Access API
-  (Chrome or Edge).
+- Where the browser has the File System Access API (Chrome or Edge), the
+  share is live: each request reads the file as it is on disk then.
+  Elsewhere it is a snapshot of the files at the time of the pick.
+- A file share opens the file itself. An HTML file's links to other files
+  find nothing.
 
 <br>
 
@@ -157,13 +157,14 @@ flowchart TD
 
 ### The parts
 
-- **Web server** (`web/server.ts`): sends the home page, the shell, the
-  service worker, the JS, and the wasm. It has no state, and it does not
-  take part in a share.
-- **Shell** (`web/src/shell.ts`): the page at the link. It holds 1 tunnel
+- **Web server** (`web/src/server/routes/index.ts`): sends the home page, the shell, the
+  service worker, the JS, and the wasm, all built ahead of time
+  (`web/src/server/build.ts`). It has no state, and it does not take part in a share.
+  In production it is 1 binary, compiled by `bun compile` (`web/src/server/main.ts`).
+- **Shell** (`web/src/client/shell.ts`): the page at the link. It holds 1 tunnel
   to the provider, shows the status bar, and shows the shared site in a
   frame.
-- **Service worker** (`web/src/sw.ts`): catches each request of the frame
+- **Service worker** (`web/src/client/sw.ts`): catches each request of the frame
   and gives it to the shell. The shell sends the request over the tunnel
   and streams the response back.
 - **wasm client** (`crates/agent-tunnel-wasm`): a habilis-network endpoint
@@ -172,8 +173,9 @@ flowchart TD
 - **Provider**: answers the requests from the folder, or from the local
   server.
   - Native: `crates/agent-tunnel`, a Rust binary.
-  - Browser: the home page (`web/src/home.ts`), with the wasm `Provider`
-    and the TS rules in `web/src/site.ts`.
+  - Browser: the sharer dashboard (`web/src/client/pages/share`), started from the
+    home page (`web/src/client/pages/home`), with the wasm `Provider` and the TS
+    rules in `web/src/client/utils/site/index.ts`.
 - **Relay and pkarr**: the habilis-network relay carries the WebRTC
   signalling (the JSEP offer and answer). pkarr finds a provider from its
   endpoint id. If no WebRTC session is possible, the relay carries the QUIC
@@ -184,7 +186,7 @@ flowchart TD
 ### The link
 
 ```
-https://agent-tunnel.net/app/<hash>/<path>
+https://agent-tunnel.net/share/<hash>/<path>
 ```
 
 - `<hash>` is the provider's ticket in Base58Check: its endpoint id and,
@@ -215,7 +217,7 @@ of edits on disk. No paths means "something changed".
 
 ### Root-absolute URLs
 
-The frame lives at `/app/_site/<hash>/<frame>/`, so `/api/x` in the shared
+The frame lives at `/share/_site/<hash>/<frame>/`, so `/api/x` in the shared
 site would reach the web app. 2 places map it back below the frame:
 
 - **Service worker**: a request whose client is a frame goes over that
@@ -245,8 +247,12 @@ The Rust code and the TS code run the same case tables in `fixtures/`
 
 ## Links
 
-- [Web app](https://agent-tunnel.net/app/)
+- [Web app](https://agent-tunnel.net/)
 - [Contributing](contributing.md)
 - [agent-habilis](https://agent-habilis.com)
 - [habilis-network](https://github.com/agent-habilis/habilis-network)
 - [iroh](https://www.iroh.computer/)
+
+## License
+
+[MIT](LICENSE).

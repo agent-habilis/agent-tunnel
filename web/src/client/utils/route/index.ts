@@ -1,0 +1,135 @@
+/**
+ * The URL layout:
+ *
+ * - `/`                          the landing page.
+ * - `/dashboard`                 the sharer dashboard, the app: share a folder
+ *                                from this tab, and watch the share. The
+ *                                landing page starts a share and moves here,
+ *                                with no load: the tab is the server.
+ * - `/share/<hash>/<path>`       the shell page: status bar + iframe. The
+ *                                address bar shows the site path, so the URL is
+ *                                the deep link to share, and a refresh lands on
+ *                                the same page. Every one is the same document:
+ *                                the edge serves 1 cached copy for all of them.
+ * - `/share/_site/<hash>/<frame>/<path>`
+ *                                the frame: the shared site itself. The service
+ *                                worker answers these over the tunnel; they
+ *                                never reach the server. `<frame>` names the
+ *                                shell that holds the frame, so that a request
+ *                                goes over that shell's tunnel even when 2 tabs
+ *                                show the same hash.
+ *
+ * `_` is not Base58, so the frame prefix can never be a hash, and a shared
+ * folder of any name is an ordinary deep link.
+ *
+ * The first layout had all of these under `/app/`: {@link legacyPath} maps
+ * its links, which released binaries print, to this one.
+ */
+
+/** The address of the landing page. */
+export const HOME_PATH = '/'
+
+/** The address of the sharer dashboard. */
+export const DASHBOARD_PATH = '/dashboard'
+
+/** The scope of the service worker: the shells and their frames. */
+export const SHARE_PREFIX = '/share/'
+const FRAME_PREFIX = '/share/_site/'
+const SHELL_URL = new RegExp(`^${SHARE_PREFIX}([^/]+)(/.*)?$`)
+const FRAME_URL = new RegExp(`^${FRAME_PREFIX}([^/]+)/([0-9a-f]+)(/.*)?$`)
+
+/** A hash is Base58: letters and digits, no `0`, `O`, `I`, `l`. */
+const HASH = /^[1-9A-HJ-NP-Za-km-z]+$/
+
+export type ShellRoute = {
+  hash: string
+  /** The path below the site root, starting with `/`. */
+  path: string
+}
+
+export type SiteRequest = {
+  hash: string
+  frame: string
+  /** The path below the site root, starting with `/`. With the query, if the URL has one. */
+  path: string
+}
+
+/** The hash and site path of a shell path, `/share/<hash>/<path>`, or `null`. */
+export function shellRoute(pathname: string): ShellRoute | null {
+  const match = SHELL_URL.exec(pathname)
+  if (!match || !HASH.test(match[1]!)) return null
+  return { hash: match[1]!, path: match[2] ?? '/' }
+}
+
+/** Is the window at `clientUrl` a shell page of `hash`? */
+export function isShellOf(clientUrl: string, hash: string): boolean {
+  return shellRoute(new URL(clientUrl).pathname)?.hash === hash
+}
+
+/** The tunnel request for a frame URL, or `null` if the URL is not one. */
+export function siteRequest(url: URL): SiteRequest | null {
+  const match = FRAME_URL.exec(url.pathname)
+  if (!match || !HASH.test(match[1]!)) return null
+  return { hash: match[1]!, frame: match[2]!, path: (match[3] ?? '/') + url.search }
+}
+
+/** A new id for the frame of 1 shell page. */
+export function newFrameId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8))
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** `path` starts with `/`, and can carry a query and a fragment. */
+export function shellPath(hash: string, path = '/'): string {
+  return `${SHARE_PREFIX}${hash}${path}`
+}
+
+/** `path` starts with `/`, and can carry a query and a fragment. */
+export function sitePath(hash: string, frame: string, path = '/'): string {
+  return `${FRAME_PREFIX}${hash}/${frame}${path}`
+}
+
+/** The shell link that shows the frame at `frameUrl`, or `null` if it is not a frame URL. */
+export function shellLinkFor(frameUrl: URL): string | null {
+  const site = siteRequest(frameUrl)
+  return site && shellPath(site.hash, site.path + frameUrl.hash)
+}
+
+/**
+ * A root-absolute URL in the shared site, `/api/x`, would leave the frame
+ * prefix and reach the web app. These map it back below the frame.
+ */
+
+/** The location of a site response, with a root-absolute one moved below the frame. */
+export function siteLocation(location: string, { hash, frame }: Pick<SiteRequest, 'hash' | 'frame'>): string {
+  return location.startsWith('/') && !location.startsWith('//') ? sitePath(hash, frame, location) : location
+}
+
+/**
+ * The frame URL for a request that the shared site made to a root-absolute
+ * URL, or `null` if `url` is a frame URL already or `from` is not a frame.
+ * `from` is the URL of the page or worker that made the request.
+ */
+export function frameUrlFor(url: URL, from: string | null | undefined): string | null {
+  if (!from || siteRequest(url)) return null
+  let source: URL
+  try {
+    source = new URL(from)
+  } catch {
+    return null
+  }
+  if (source.origin !== url.origin) return null
+  const site = siteRequest(source)
+  return site && new URL(sitePath(site.hash, site.frame, url.pathname + url.search), url).href
+}
+
+/**
+ * The address in this layout of an address of the first one, under `/app/`,
+ * or `null` if `pathname` is not one: `/app/` is the landing page,
+ * `/app/share/` the dashboard, and `/app/<rest>` is `/share/<rest>`.
+ */
+export function legacyPath(pathname: string): string | null {
+  if (pathname === '/app' || pathname === '/app/') return HOME_PATH
+  if (pathname === '/app/share' || pathname === '/app/share/') return DASHBOARD_PATH
+  return pathname.startsWith('/app/') ? `${SHARE_PREFIX}${pathname.slice('/app/'.length)}` : null
+}

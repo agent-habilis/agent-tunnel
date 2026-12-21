@@ -1,0 +1,49 @@
+# Versioning, by knope: a change file in `.changeset/` declares a release, and
+# auto-release.yml cuts it on the push to main (contributing.md, "Releasing").
+
+[package]
+# The version lives in the workspace manifest (`[workspace.package]`), and
+# the crates take it with `version.workspace = true`: knope bumps the root
+# file, never a member's. Cargo.lock names each workspace crate with it.
+versioned_files = [
+  "Cargo.toml",
+  { path = "Cargo.lock", dependency = "agent-tunnel" },
+  { path = "Cargo.lock", dependency = "agent-tunnel-proto" },
+]
+changelog = "CHANGELOG.md"
+
+[[workflows]]
+name = "document-change"
+
+[[workflows.steps]]
+type = "CreateChangeFile"
+
+[[workflows]]
+name = "release"
+
+[[workflows.steps]]
+type = "PrepareRelease"
+
+[[workflows.steps]]
+type = "Command"
+command = "git commit -m \"chore: release $version\""
+
+[[workflows.steps]]
+type = "Command"
+command = "git push origin HEAD:main"
+
+[[workflows.steps]]
+type = "Release"
+
+[[workflows]]
+name = "publish"
+
+[[workflows.steps]]
+type = "Release"
+
+[changes]
+ignore_conventional_commits = true
+
+[github]
+owner = "agent-habilis"
+repo = "agent-tunnel"

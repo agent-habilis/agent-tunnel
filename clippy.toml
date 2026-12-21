@@ -11,18 +11,69 @@ allowed-idents-below-min-chars = ["_", "T", "E", "K", "V", "R", "S", "i", "j"]
 # Complexity ceilings (favor small, readable functions).
 cognitive-complexity-threshold = 20
 too-many-lines-threshold = 120
+excessive-nesting-threshold = 4
+
+# A path names at most 3 segments; a longer one imports its parent module or
+# its type (absolute_paths, Cargo.toml), as in agent-gossip.
+absolute-paths-max-segments = 3
 
 # Domain terms that must not trip clippy::doc_markdown.
 doc-valid-idents = [
-    "..",
-    "iroh",
-    "QUIC",
-    "WebRTC",
-    "GitHub",
-    "JavaScript",
-    "TypeScript",
-    "RustSec",
-    "PascalCase",
-    "camelCase",
-    "snake_case",
+  "..",
+  "iroh",
+  "QUIC",
+  "WebRTC",
+  "GitHub",
+  "JavaScript",
+  "TypeScript",
+  "RustSec",
+  "PascalCase",
+  "camelCase",
+  "snake_case",
+]
+
+# clippy::cargo's multiple_crate_versions: each crate that comes in 2
+# versions, all through the network stack (habilis-network, iroh, WebRTC).
+# A new duplicate fails the gate until it is named here.
+allowed-duplicate-crates = [
+  # 2 generations of RustCrypto, `rand` and `getrandom`.
+  "base16ct",
+  "base64",
+  "block-buffer",
+  "const-oid",
+  "cpufeatures",
+  "crypto-common",
+  "der",
+  "digest",
+  "getrandom",
+  "pem-rfc7468",
+  "pkcs8",
+  "r-efi",
+  "rand",
+  "rand_core",
+  "sha2",
+  "signature",
+  "spki",
+  # Proc-macro and error crates of 2 major versions.
+  "syn",
+  "synstructure",
+  "thiserror",
+  "thiserror-impl",
+  # `dimpl` uses `nom` 8; 2 lines of `embedded-io` under the network stack.
+  "nom",
+  "embedded-io",
+  # 2 generations of the platform bindings under the network and TLS stack.
+  "jni",
+  "jni-sys",
+  "untrusted",
+  "windows-link",
+  "windows-sys",
+  "windows-targets",
+  "windows_aarch64_gnullvm",
+  "windows_aarch64_msvc",
+  "windows_i686_gnu",
+  "windows_i686_msvc",
+  "windows_x86_64_gnu",
+  "windows_x86_64_gnullvm",
+  "windows_x86_64_msvc",
 ]

@@ -13,10 +13,11 @@ use habilis_network_iroh_webrtc_transport::iroh::{
 /// The domain of the relays that get the identity.
 const OUR_RELAY_DOMAIN: &str = "agent-habilis.com";
 
-/// The identity of this build, or `None` when `DO_NOT_TRACK` is set to anything
-/// but an empty value, `0` or `false`, or the version is not a plain
-/// `major.minor.patch` (a prerelease such as `0.2.0-rc.1`). Nothing is sent
-/// then, and nothing fails.
+/// The identity of this build, or `None` to send nothing.
+///
+/// `None` when `DO_NOT_TRACK` is set to anything but an empty value, `0` or
+/// `false`, or the version is not a plain `major.minor.patch` (a prerelease
+/// such as `0.2.0-rc.1`). Nothing fails then.
 #[must_use]
 pub fn client_identity(version: &str, do_not_track: Option<&str>) -> Option<ClientIdentity> {
     if do_not_track.is_some_and(is_truthy) {
@@ -56,7 +57,10 @@ pub fn is_our_relay(url: &RelayUrl) -> bool {
 
 /// The relay map of `urls`, with `identity` on each relay of ours.
 #[must_use]
-pub fn relay_map(urls: Vec<RelayUrl>, identity: Option<&ClientIdentity>) -> RelayMap {
+pub fn relay_map(
+    urls: impl IntoIterator<Item = RelayUrl>,
+    identity: Option<&ClientIdentity>,
+) -> RelayMap {
     urls.into_iter()
         .map(|url| {
             let ours = is_our_relay(&url);
@@ -79,10 +83,11 @@ fn is_truthy(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{RelayUrl, client_identity, is_our_relay, relay_map};
 
     fn url(text: &str) -> RelayUrl {
-        text.parse().expect("a relay URL")
+        text.parse()
+            .expect("each URL of these tests is a valid relay URL")
     }
 
     #[test]
@@ -95,7 +100,10 @@ mod tests {
 
     #[test]
     fn a_prerelease_version_sends_nothing() {
-        assert!(client_identity("0.2.0-rc.1", None).is_none());
+        assert!(
+            client_identity("0.2.0-rc.1", None).is_none(),
+            "a prerelease is not counted as the app"
+        );
     }
 
     #[test]
@@ -124,7 +132,10 @@ mod tests {
             "https://NYC-Relay1.Agent-Habilis.com/",
             "https://a.b.agent-habilis.com./",
         ] {
-            assert!(is_our_relay(&url(ours)), "{ours}");
+            assert!(
+                is_our_relay(&url(ours)),
+                "{ours} is under agent-habilis.com, over https"
+            );
         }
         for other in [
             "https://evil-agent-habilis.com/",
@@ -135,21 +146,38 @@ mod tests {
             "https://use1-1.relay.n0.iroh.link/",
             "http://127.0.0.1:3340/",
         ] {
-            assert!(!is_our_relay(&url(other)), "{other}");
+            assert!(
+                !is_our_relay(&url(other)),
+                "{other} is not ours: it gets no identity"
+            );
         }
     }
 
     #[test]
     fn only_our_relays_get_the_identity() {
-        let identity = client_identity("0.2.0", None).expect("an identity");
+        let identity = client_identity("0.2.0", None)
+            .expect("a release version with no DO_NOT_TRACK has an identity");
         let ours = url("https://nyc-relay1.agent-habilis.com/");
         let n0 = url("https://use1-1.relay.n0.iroh.link/");
         let map = relay_map(vec![ours.clone(), n0.clone()], Some(&identity));
-        let sent = |relay: &RelayUrl| map.get(relay).expect("in the map").client_identity.clone();
-        assert_eq!(sent(&ours), Some(identity));
-        assert_eq!(sent(&n0), None);
+        let sent = |relay: &RelayUrl| {
+            let config = map.get(relay).expect("the map has each relay it was given");
+            config.client_identity.clone()
+        };
+        assert_eq!(
+            sent(&ours),
+            Some(identity),
+            "our relays count clients by app, from this identity"
+        );
+        assert_eq!(sent(&n0), None, "an n0 relay gets nothing");
 
         let bare = relay_map(vec![ours.clone()], None);
-        assert_eq!(bare.get(&ours).expect("in the map").client_identity, None);
+        let config = bare
+            .get(&ours)
+            .expect("the map has each relay it was given");
+        assert_eq!(
+            config.client_identity, None,
+            "no identity, nothing sent: DO_NOT_TRACK or a prerelease"
+        );
     }
 }

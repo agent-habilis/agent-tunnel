@@ -3,6 +3,7 @@ name = "agent-tunnel-proto"
 description = "Wire vocabulary shared by the agent-tunnel provider and the browser client"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
@@ -10,10 +11,22 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-# No backend feature: only the protocol half, for `iroh_base` types. This
-# crate builds for the host and for wasm32 from the same source.
-habilis-network-iroh-webrtc-transport.workspace = true
 bs58.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+# The transport exposes `iroh` types (a stream, its read error, which this
+# crate names) only with a backend on. The crate builds for the host and for
+# wasm32 from the same source: `native` by default, so it builds by itself
+# (`-p agent-tunnel-proto`, Kani), and the browser client asks for `web` with
+# no default features. Never both.
+habilis-network-iroh-webrtc-transport.workspace = true
+
+[features]
+default = ["native"]
+native = ["habilis-network-iroh-webrtc-transport/native"]
+web = ["habilis-network-iroh-webrtc-transport/web"]
+
+[dev-dependencies]
+anyhow.workspace = true
