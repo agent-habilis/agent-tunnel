@@ -24,14 +24,15 @@ html {
 }
 
 /* Glass as Apple's Liquid Glass in the dark (iOS 26's keyboard bar): a
-   grey fill, clear enough to take the colour behind it (blur 12px, saturate
-   200%), and a rim of light all round that is brighter along the top and the
-   bottom than at the sides, as a bevel catches it. No sheen across the fill.
+   dark fill, darker than the cards so the content carries the page, clear
+   enough to take the colour behind it (blur 12px, saturate 200%), and a rim
+   of light all round that is brighter along the top and the bottom than at
+   the sides, as a bevel catches it. No sheen across the fill.
    Its refraction (backdrop-filter: url(#svg)) renders in Chromium only
    (WebKit bug 245510), so not on any iPhone: left out. */
 :root {
-  --glass-fill: color-mix(in srgb, var(--gray5) 72%, transparent);
-  --glass-fill-thick: color-mix(in srgb, var(--gray5) 88%, transparent);
+  --glass-fill: color-mix(in srgb, var(--bg) 64%, transparent);
+  --glass-fill-thick: color-mix(in srgb, var(--bg) 82%, transparent);
   --glass-blur: blur(12px) saturate(200%);
   /* The rim is drawn by ::before (below); the edge keeps a soft glow inside it. */
   --glass-edge: inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04);
@@ -71,8 +72,8 @@ html {
 /* Solid again where visage makes it solid, which the tokens above override. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root {
-    --glass-fill: var(--gray6);
-    --glass-fill-thick: var(--gray6);
+    --glass-fill: var(--bg);
+    --glass-fill-thick: var(--bg);
     --glass-blur: none;
   }
 }
