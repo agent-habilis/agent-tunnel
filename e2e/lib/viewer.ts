@@ -20,10 +20,14 @@ export function readBar(page: Page): Promise<Bar | null> {
 
 /** Wait until the bar says `state`, and return it. */
 export function barSays(page: Page, state: string, timeoutMs?: number): Promise<Bar> {
-  return until(`the bar says ${state}`, async () => {
-    const bar = await readBar(page);
-    return bar?.state === state && bar;
-  }, timeoutMs);
+  return until(
+    `the bar says ${state}`,
+    async () => {
+      const bar = await readBar(page);
+      return bar?.state === state && bar;
+    },
+    timeoutMs,
+  );
 }
 
 /** Evaluate `expression` with `doc` and `win` bound to the frame's document and window. */

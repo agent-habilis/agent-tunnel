@@ -20,6 +20,7 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
   Beside `src/`: `vendor/` (visage-dom and visage's CSS, vendored) and
   `cloudflare/` (the zone's rules). A module with tests is a folder:
   `<name>/index.ts` beside `<name>/index.test.ts`, as in visage.
+
 - `scripts/`: setup, the wasm build, the type check of every project, and
   the fixture generator.
 - `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
@@ -130,17 +131,17 @@ cargo task e2e      # end to end, see e2e/README.md
 
 The gate, in order:
 
-| Step | Task | What it checks |
-| --- | --- | --- |
-| Names | `cargo task naming` | snake_case inside a crate, kebab-case elsewhere |
-| Script language | `cargo task script-language` | every script is TypeScript: no shell, Python or JavaScript |
-| Style | `cargo task style` | the style rules that no lint checks (`scripts/`), with counted exceptions in each `.allow` file |
-| Format | `cargo task fmt` | rustfmt, both workspaces |
-| Lints | `cargo task lint` | clippy with `-D warnings`, native and wasm32; the browser client's copy of the lint tables matches the root's |
-| Tests | `cargo task test` | the Rust unit and integration tests |
-| Docs | `cargo task doc` | rustdoc with `-D warnings`: no broken link |
-| Advisories | `cargo task audit` | RustSec, both lockfiles (`deny.toml`) |
-| Web | `cargo task web` | `bun check` on each project, `bun lint`, `bun fmt --check`, and `bun test` for `web/` |
+| Step            | Task                         | What it checks                                                                                                |
+| --------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Names           | `cargo task naming`          | snake_case inside a crate, kebab-case elsewhere                                                               |
+| Script language | `cargo task script-language` | every script is TypeScript: no shell, Python or JavaScript                                                    |
+| Style           | `cargo task style`           | the style rules that no lint checks (`scripts/`), with counted exceptions in each `.allow` file               |
+| Format          | `cargo task fmt`             | rustfmt, both workspaces                                                                                      |
+| Lints           | `cargo task lint`            | clippy with `-D warnings`, native and wasm32; the browser client's copy of the lint tables matches the root's |
+| Tests           | `cargo task test`            | the Rust unit and integration tests                                                                           |
+| Docs            | `cargo task doc`             | rustdoc with `-D warnings`: no broken link                                                                    |
+| Advisories      | `cargo task audit`           | RustSec, both lockfiles (`deny.toml`)                                                                         |
+| Web             | `cargo task web`             | `bun check` on each project, `bun lint`, `bun fmt --check`, and `bun test` for `web/`                         |
 
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 

@@ -13,7 +13,15 @@ import type { FileSource } from './sources.ts'
  * 1 request this tab answered: what the sharer dashboard lists. `viewer` is
  * the id of the connection it came on, `agent` what that viewer runs.
  */
-export type Served = { id: number; viewer: number; agent: string | null; method: string; path: string; status: number; at: number }
+export type Served = {
+  id: number
+  viewer: number
+  agent: string | null
+  method: string
+  path: string
+  status: number
+  at: number
+}
 
 let servedCount = 0
 

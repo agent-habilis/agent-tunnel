@@ -29,15 +29,11 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
       kind === 'folder'
         ? pickFolder().then((folder) => (Array.isArray(folder) ? snapshotSource(pickedEntries(folder)) : liveSource(folder)))
         : pickAnyFile().then(fileSource)
-    void share(
-      picked,
-      `a ${kind}`,
-      { report: showError, progress: { start: startProgress, end: endProgress } },
-      (apply) =>
-        changeScreen(() => {
-          toDashboard()
-          apply()
-        }),
+    void share(picked, `a ${kind}`, { report: showError, progress: { start: startProgress, end: endProgress } }, (apply) =>
+      changeScreen(() => {
+        toDashboard()
+        apply()
+      }),
     )
   }
 
@@ -61,7 +57,13 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
     return (
       <div class="stack picker" id={id('pick')}>
         <div class="row row--wrap fill-row">
-          <button type="button" class="btn btn--primary btn--lg" id={id('share-folder')} disabled={busy} onclick={() => pick('folder')}>
+          <button
+            type="button"
+            class="btn btn--primary btn--lg"
+            id={id('share-folder')}
+            disabled={busy}
+            onclick={() => pick('folder')}
+          >
             Share a folder
           </button>
           <button type="button" class="btn btn--lg" id={id('share-file')} disabled={busy} onclick={() => pick('file')}>

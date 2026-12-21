@@ -51,7 +51,8 @@ function onBackdrop(event: MouseEvent): void {
   const open = event.currentTarget as HTMLDialogElement
   if (event.target !== open) return
   const box = open.getBoundingClientRect()
-  const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom
+  const inside =
+    event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom
   if (!inside) finish(false)
 }
 
@@ -71,8 +72,12 @@ export const StopDialog = component(function* () {
       <span class="i-badge i-badge--lg" dataset={{ hue: 'red' }} attrs={{ 'aria-hidden': 'true' }}>
         <span class="i i-alert"></span>
       </span>
-      <h2 class="h3" id="stop-title">Stop sharing?</h2>
-      <p class="quiet" id="stop-text">The viewers lose the site at once, and this link stops working.</p>
+      <h2 class="h3" id="stop-title">
+        Stop sharing?
+      </h2>
+      <p class="quiet" id="stop-text">
+        The viewers lose the site at once, and this link stops working.
+      </p>
       <div class="dialog-actions">
         <button type="button" class="btn" autofocus onclick={() => finish(false)}>
           Cancel

@@ -14,9 +14,17 @@ const STEPS = [
 ]
 
 const FEATURES = [
-  { icon: 'network', title: 'Peer to peer', text: 'The bytes go from the provider to the viewer. The web server sends only the app.' },
+  {
+    icon: 'network',
+    title: 'Peer to peer',
+    text: 'The bytes go from the provider to the viewer. The web server sends only the app.',
+  },
   { icon: 'lock', title: 'Encrypted', text: 'Every tunnel runs over QUIC with TLS 1.3, inside a WebRTC data channel.' },
-  { icon: 'globe', title: 'No install to view', text: 'A viewer needs only a browser. The address bar follows the pages of the shared site.' },
+  {
+    icon: 'globe',
+    title: 'No install to view',
+    text: 'A viewer needs only a browser. The address bar follows the pages of the shared site.',
+  },
   { icon: 'folders', title: 'Folder or port', text: 'Share a folder of static files, or put a local HTTP server behind a link.' },
   { icon: 'devices', title: 'Terminal or tab', text: ['The provider is the ', 'agent-tunnel', ' binary, or this browser tab.'] },
   {
@@ -24,8 +32,16 @@ const FEATURES = [
     title: 'Live reload',
     text: 'An edit on disk reloads the open pages, from the binary or a live folder in this tab. A CSS edit swaps the styles in place.',
   },
-  { icon: 'film', title: 'Media', text: 'Byte ranges get a 206, so audio and video seek. A folder with no index gets a file listing.' },
-  { icon: 'earth', title: 'Multi-machine', text: 'Same host, the local network, or across the public internet, with a relay as the fallback.' },
+  {
+    icon: 'film',
+    title: 'Media',
+    text: 'Byte ranges get a 206, so audio and video seek. A folder with no index gets a file listing.',
+  },
+  {
+    icon: 'earth',
+    title: 'Multi-machine',
+    text: 'Same host, the local network, or across the public internet, with a relay as the fallback.',
+  },
 ] as const
 
 const hidden = { 'aria-hidden': 'true' }
@@ -52,8 +68,8 @@ export const HomePage = component(function* () {
         </div>
         <div class="stack hero-body">
           <div class="lead">
-            Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No
-            server stores a byte.
+            Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No server stores a
+            byte.
           </div>
           <Picker landing />
         </div>
@@ -72,7 +88,12 @@ export const HomePage = component(function* () {
               <span>{step.label}</span>
               <span class="field field--block">
                 <span class="mono">{step.command}</span>
-                <button class="icon-btn" type="button" attrs={{ 'aria-label': 'Copy the command' }} onclick={() => void copy(step.command)}>
+                <button
+                  class="icon-btn"
+                  type="button"
+                  attrs={{ 'aria-label': 'Copy the command' }}
+                  onclick={() => void copy(step.command)}
+                >
                   <span class="i i-copy"></span>
                 </button>
               </span>
@@ -106,7 +127,6 @@ export const HomePage = component(function* () {
           </div>
         </section>
       ))}
-
     </main>
   )
 })

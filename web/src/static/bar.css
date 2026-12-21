@@ -12,7 +12,13 @@
   --status-glass: color-mix(in srgb, rgb(44 44 46) 72%, transparent);
   --status-blur: blur(12px) saturate(200%);
   --status-edge: inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04);
-  --status-rim: linear-gradient(to bottom, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.07) 30%, rgb(255 255 255 / 0.06) 70%, rgb(255 255 255 / 0.1));
+  --status-rim: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.18),
+    rgb(255 255 255 / 0.07) 30%,
+    rgb(255 255 255 / 0.06) 70%,
+    rgb(255 255 255 / 0.1)
+  );
   /* The site bar is 56px high, its 32px brand badge 12px from its top and
      bottom: the same badge and the same glass around it, on every side. */
   --status-size: 56px;
@@ -24,7 +30,6 @@
   /* As the site bar of visage: 12px from the edge it floats on (--space-3). */
   --status-edge-gap: 12px;
 }
-
 
 #bar[hidden] {
   display: none;
@@ -54,7 +59,11 @@
   /* No drop shadow, as every floating layer: the glass and its edge. */
   box-shadow: var(--status-edge);
   color: rgb(255 255 255);
-  font: 15px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font:
+    15px/1.35 -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
   transition:
     width var(--status-motion),
     border-radius var(--status-motion);
@@ -69,15 +78,25 @@
   padding: 1px;
   border-radius: inherit;
   background: var(--status-rim);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
   pointer-events: none;
 }
 
-#bar[data-tone='ok'] { --tone: var(--status-green); }
-#bar[data-tone='wait'] { --tone: var(--status-yellow); }
-#bar[data-tone='down'] { --tone: var(--status-red); }
+#bar[data-tone='ok'] {
+  --tone: var(--status-green);
+}
+#bar[data-tone='wait'] {
+  --tone: var(--status-yellow);
+}
+#bar[data-tone='down'] {
+  --tone: var(--status-red);
+}
 
 #bar[data-open='true'] {
   width: 280px;
@@ -206,8 +225,12 @@
 }
 
 @keyframes status-breathe {
-  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone, var(--status-yellow)) 70%, transparent); }
-  to { box-shadow: 0 0 0 10px transparent; }
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone, var(--status-yellow)) 70%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
 }
 
 /* A change of state: the badge pops, as an iOS status does (keyed by state, so it remounts). */
@@ -216,9 +239,15 @@
 }
 
 @keyframes status-pop {
-  0% { transform: scale(1); }
-  35% { transform: scale(1.14); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* A change of state: the state row of the panel fades in with its new word. */
@@ -227,8 +256,14 @@
 }
 
 @keyframes status-fade {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -236,10 +271,14 @@
   .status-badge,
   .status-name,
   .status-panel,
-  .status-body { transition: none !important; }
+  .status-body {
+    transition: none !important;
+  }
   .status-badge::after,
   .status-badge.status-pop,
-  .state.status-fade { animation: none; }
+  .state.status-fade {
+    animation: none;
+  }
 }
 
 .status-panel {
@@ -289,7 +328,9 @@
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
-  transition: color var(--status-tint), background var(--status-tint);
+  transition:
+    color var(--status-tint),
+    background var(--status-tint);
 }
 .status-panel .state-text::before {
   content: '';

@@ -19,13 +19,14 @@ export const InfoTip = component<{ id: string; label: string; children?: Child |
   // A press outside closes it. `pointerdown`, not `click`: iOS sends no click
   // for a tap on what is not a control.
   // Not on the server, which renders it.
-  if (typeof document !== 'undefined') document.addEventListener(
-    'pointerdown',
-    (event) => {
-      if (open.peek() && root && !root.contains(event.target as Node)) open.value = false
-    },
-    { signal: ctx.aborted },
-  )
+  if (typeof document !== 'undefined')
+    document.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (open.peek() && root && !root.contains(event.target as Node)) open.value = false
+      },
+      { signal: ctx.aborted },
+    )
   yield () => (
     <span class="info-tip" ref={(element) => (root = element)} dataset={{ open: String(open.value) }}>
       <button

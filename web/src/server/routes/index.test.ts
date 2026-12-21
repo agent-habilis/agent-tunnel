@@ -38,7 +38,20 @@ test('every file that starts the app goes out compressed as the browser accepts'
   const home = await (await fetch(`${BASE}/`)).text()
   const wasm = home.match(/\/wasm\/[^"']+\.wasm/)?.[0]
   expect(wasm).toBeDefined()
-  const paths = ['/', '/dashboard', '/home.js', '/home.css', '/visage.css', '/bar.css', '/shell.js', '/shell.css', '/sw.js', '/share/7g2fmCKyZdoZAM/', '/share/', wasm!]
+  const paths = [
+    '/',
+    '/dashboard',
+    '/home.js',
+    '/home.css',
+    '/visage.css',
+    '/bar.css',
+    '/shell.js',
+    '/shell.css',
+    '/sw.js',
+    '/share/7g2fmCKyZdoZAM/',
+    '/share/',
+    wasm!,
+  ]
   for (const pathname of paths) {
     const plain = await raw(pathname, 'identity')
     expect(plain.response.headers.get('content-encoding'), pathname).toBeNull()
@@ -85,7 +98,10 @@ test('the web app is not moved for a frame of its own, or a page with no frame r
     headers: { 'sec-fetch-dest': 'iframe', referer: `${BASE}/` },
   })
   expect(shell.status).toBe(200)
-  const home = await fetch(`${BASE}/`, { redirect: 'manual', headers: { referer: `${BASE}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/` } })
+  const home = await fetch(`${BASE}/`, {
+    redirect: 'manual',
+    headers: { referer: `${BASE}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/` },
+  })
   expect(home.status).toBe(200)
 })
 
@@ -108,6 +124,9 @@ test('a link of the first layout, under /app/, moves to this one', async () => {
   ] as const) {
     const response = await fetch(BASE + from, { redirect: 'manual' })
     expect(response.status, from).toBe(301)
-    expect(new URL(response.headers.get('location')!, BASE).pathname + new URL(response.headers.get('location')!, BASE).search, from).toBe(to)
+    expect(
+      new URL(response.headers.get('location')!, BASE).pathname + new URL(response.headers.get('location')!, BASE).search,
+      from,
+    ).toBe(to)
   }
 })

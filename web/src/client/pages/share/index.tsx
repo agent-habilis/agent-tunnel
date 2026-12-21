@@ -80,7 +80,13 @@ const LinkCard = component<{ current: Session }>(function* (props) {
           <div class="row row--wrap link-row">
             <span class="field field--block grow">
               <input id="link" class="mono" type="text" readOnly value={current.link} attrs={{ 'aria-label': 'Viewer link' }} />
-              <button id="copy" type="button" class="icon-btn" attrs={{ 'aria-label': 'Copy the viewer link' }} onclick={() => void copy(current.link)}>
+              <button
+                id="copy"
+                type="button"
+                class="icon-btn"
+                attrs={{ 'aria-label': 'Copy the viewer link' }}
+                onclick={() => void copy(current.link)}
+              >
                 <span class="i i-copy"></span>
               </button>
             </span>
@@ -250,8 +256,12 @@ const ActivityCard = component(function* () {
                   <li class="activity-row">
                     <span class="mono quiet">{request.method}</span>
                     <span class="mono activity-path">{request.path}</span>
-                    <span class={`activity-status${request.status >= 400 ? ' activity-error' : ''}`}>{String(request.status)}</span>
-                    <span class="quiet">{new Date(request.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                    <span class={`activity-status${request.status >= 400 ? ' activity-error' : ''}`}>
+                      {String(request.status)}
+                    </span>
+                    <span class="quiet">
+                      {new Date(request.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    </span>
                   </li>
                 ),
               )}

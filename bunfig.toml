@@ -11,7 +11,14 @@ ignorePatterns = ["web/vendor/", "**/dist/", "**/node_modules/", ".tools/", "tar
 # The e2e suite and the style scripts ported from agent-gossip keep their own
 # style: semicolons and double quotes.
 [[fmt.overrides]]
-files = ["e2e/**", "scripts/style-check/**", "scripts/macro-rules/**", "scripts/pub-trait/**", "scripts/module-layout/**", "scripts/rust-naming/**"]
+files = [
+  "e2e/**",
+  "scripts/style-check/**",
+  "scripts/macro-rules/**",
+  "scripts/pub-trait/**",
+  "scripts/module-layout/**",
+  "scripts/rust-naming/**",
+]
 options = { semi = true, singleQuote = false }
 
 [lint]

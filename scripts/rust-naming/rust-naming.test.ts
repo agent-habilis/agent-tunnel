@@ -67,7 +67,13 @@ test("a from_<x> fn with no impl From is refused", () => {
 });
 
 test("a from_<x> fn beside an impl From is clean", () => {
-  expectExit({ [file]: "impl From<u8> for A {\n    fn from(b: u8) -> Self { A(b) }\n}\nimpl A {\n    pub fn from_bytes(b: u8) -> Self { A(b) }\n}" }, 0);
+  expectExit(
+    {
+      [file]:
+        "impl From<u8> for A {\n    fn from(b: u8) -> Self { A(b) }\n}\nimpl A {\n    pub fn from_bytes(b: u8) -> Self { A(b) }\n}",
+    },
+    0,
+  );
 });
 
 test("a counted from_<x> fn passes", () => {

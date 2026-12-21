@@ -5,7 +5,15 @@
  */
 import { NO_CACHE, SAMPLE_PREFIX, type Asset, type Assets } from '../assets/index.ts'
 import { negotiate } from '../../client/utils/encoding/index.ts'
-import { DASHBOARD_PATH, frameUrlFor, legacyPath, SHARE_PREFIX, shellPath, shellRoute, siteRequest } from '../../client/utils/route/index.ts'
+import {
+  DASHBOARD_PATH,
+  frameUrlFor,
+  legacyPath,
+  SHARE_PREFIX,
+  shellPath,
+  shellRoute,
+  siteRequest,
+} from '../../client/utils/route/index.ts'
 
 const CODINGS = ['br', 'gzip'] as const
 

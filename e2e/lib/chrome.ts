@@ -61,10 +61,17 @@ export class Chrome {
     })();
     opts.record(`spawn chrome ${name} on ${REMOTE}, DevTools port ${port}`);
     const forward = await Forward.open(port, false, opts.record);
-    await until(`${name} DevTools on ${REMOTE}`, () => {
-      if (proc.exitCode !== null) throw new Error(`chrome ${name} on ${REMOTE} exited`);
-      return fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.ok, () => false);
-    }, 60_000);
+    await until(
+      `${name} DevTools on ${REMOTE}`,
+      () => {
+        if (proc.exitCode !== null) throw new Error(`chrome ${name} on ${REMOTE} exited`);
+        return fetch(`http://127.0.0.1:${port}/json/version`).then(
+          (r) => r.ok,
+          () => false,
+        );
+      },
+      60_000,
+    );
     opts.record(`chrome ${name} runs on ${REMOTE} as pid ${pid}`);
     const stop = async () => {
       if (pid) remoteKill(pid, "KILL");

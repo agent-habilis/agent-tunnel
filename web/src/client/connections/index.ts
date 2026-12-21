@@ -68,12 +68,15 @@ function isPage(path: string): boolean {
 /** Each request: what its viewer runs, and its page. */
 export function trackServed(request: Served): void {
   if (request.agent) agents.set(request.viewer, request.agent)
-  if (request.method === 'GET' && request.status < 400 && isPage(request.path)) pages.set(request.viewer, request.path.split('?')[0]!)
+  if (request.method === 'GET' && request.status < 400 && isPage(request.path))
+    pages.set(request.viewer, request.path.split('?')[0]!)
 }
 
 /** A private address: the viewer is on this network. */
 export function isPrivate(ip: string): boolean {
-  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.)/.test(ip) || /^(fc|fd|fe80)/i.test(ip) || ip.endsWith('.local')
+  return (
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.)/.test(ip) || /^(fc|fd|fe80)/i.test(ip) || ip.endsWith('.local')
+  )
 }
 
 /** The address and the network of the candidate pair a peer connection uses. */
@@ -85,14 +88,24 @@ async function whereOf(peer: RTCPeerConnection): Promise<Where> {
   })
   let pair: RTCIceCandidatePairStats | undefined
   stats.forEach((report) => {
-    if (report.type === 'candidate-pair' && (report.id === pairId || (!pairId && report.nominated && report.state === 'succeeded'))) pair = report
+    if (
+      report.type === 'candidate-pair' &&
+      (report.id === pairId || (!pairId && report.nominated && report.state === 'succeeded'))
+    )
+      pair = report
   })
-  const remote = pair ? (stats.get(pair.remoteCandidateId) as { address?: string; ip?: string; candidateType?: string } | undefined) : undefined
+  const remote = pair
+    ? (stats.get(pair.remoteCandidateId) as { address?: string; ip?: string; candidateType?: string } | undefined)
+    : undefined
   if (!remote) return { ip: null, network: null }
   const raw = remote.address || remote.ip || ''
   const hidden = raw === '' || raw.endsWith('.local')
   const network =
-    remote.candidateType === 'relay' ? 'TURN' : remote.candidateType === 'host' || hidden || isPrivate(raw) ? 'local network' : 'internet'
+    remote.candidateType === 'relay'
+      ? 'TURN'
+      : remote.candidateType === 'host' || hidden || isPrivate(raw)
+        ? 'local network'
+        : 'internet'
   return { ip: hidden ? HIDDEN_IP : raw, network }
 }
 
@@ -110,7 +123,11 @@ export function sampleViewers(provider: Provider): void {
   if (ticks++ % STATS_EVERY_S === 0) {
     for (const one of raw) {
       const peer = one.transport === 'webrtc' ? provider.peerConnection(one.id) : undefined
-      if (peer) void whereOf(peer).then((where) => wheres.set(one.id, where), () => {})
+      if (peer)
+        void whereOf(peer).then(
+          (where) => wheres.set(one.id, where),
+          () => {},
+        )
     }
   }
   viewers.value = raw.map((one) => {

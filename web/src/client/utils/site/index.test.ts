@@ -186,8 +186,7 @@ test('a live source tells folders, files and misses apart', async () => {
 
 describe('byte ranges', () => {
   const media = () => snapshotSource([{ path: 'a.mp3', file: file('a.mp3', '0123456789') }])
-  const ranged = (range: string, extra: [string, string][] = []) =>
-    answer(media(), 'GET', '/a.mp3', [['range', range], ...extra])
+  const ranged = (range: string, extra: [string, string][] = []) => answer(media(), 'GET', '/a.mp3', [['range', range], ...extra])
 
   test('a full file says it accepts ranges', async () => {
     expect(header(await answer(media(), 'GET', '/a.mp3'), 'accept-ranges')).toBe('bytes')

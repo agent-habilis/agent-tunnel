@@ -23,13 +23,14 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
   let shownTone: string | undefined
   let shownLabel: string | undefined
   // A click anywhere else, or Escape, folds it back. Not on the server, which renders it.
-  if (typeof document !== 'undefined') document.addEventListener(
-    'click',
-    (event) => {
-      if (root && !root.contains(event.target as Node)) open.value = false
-    },
-    { signal: ctx.aborted },
-  )
+  if (typeof document !== 'undefined')
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (root && !root.contains(event.target as Node)) open.value = false
+      },
+      { signal: ctx.aborted },
+    )
   if (typeof document !== 'undefined')
     document.addEventListener('keydown', (event) => event.key === 'Escape' && (open.value = false), { signal: ctx.aborted })
 
@@ -60,7 +61,11 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
           <button
             class="status-toggle"
             type="button"
-            attrs={{ 'aria-expanded': String(isOpen), 'aria-controls': 'status-panel', 'aria-label': `Connection: ${label}. Show the details` }}
+            attrs={{
+              'aria-expanded': String(isOpen),
+              'aria-controls': 'status-panel',
+              'aria-label': `Connection: ${label}. Show the details`,
+            }}
             onclick={() => (open.value = !open.peek())}
           >
             <span class={`status-badge${changes > 0 ? ' status-pop' : ''}`} key={`badge-${tone}`}>

@@ -49,5 +49,7 @@ export function modeWord(live: boolean): string {
 
 /** What the mode means, for its InfoTip. */
 export function modeText(live: boolean): string {
-  return live ? 'Live: each request reads the file as it is on disk now.' : 'Snapshot: the files as they were when you picked them.'
+  return live
+    ? 'Live: each request reads the file as it is on disk now.'
+    : 'Snapshot: the files as they were when you picked them.'
 }
