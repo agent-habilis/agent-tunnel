@@ -8,7 +8,7 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
 - `crates/agent-tunnel`: the native provider: `folder` and `port`.
 - `crates/agent-tunnel-wasm`: the browser client and the browser provider.
 - `web/`: the web server, the pages, and the TS code. In `web/src/`: the
-  entry points (`home.tsx`, `shell.ts`, `sw.ts`), `pages/` (a screen each),
+  entry points (`home-page.tsx`, `viewer-page.tsx`, `sw.ts`), `pages/` (a screen each),
   `components/` (the parts they share), `utils/` (the libraries), on
   visage-dom (see [visage](#visage)).
 - `scripts/`: setup, the wasm build, and the fixture generator.

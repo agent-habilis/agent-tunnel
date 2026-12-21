@@ -75,7 +75,7 @@ export async function copy(text: string): Promise<void> {
 /** The host and its toast. The host is a live region: a screen reader reads the toast out. */
 export const ToastView = component(function* ToastView() {
   this.aborted.addEventListener('abort', () => clearTimeout(hideTimer))
-  yield () => {
+  const render = () => {
     const now = content.value
     return (
       <div class="toast-host" role="status" attrs={{ 'aria-live': 'polite' }} dataset={{ shown: String(shown.value) }}>
@@ -114,4 +114,6 @@ export const ToastView = component(function* ToastView() {
       </div>
     )
   }
+  yield this.client(render)
+  yield render
 })

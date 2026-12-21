@@ -5,7 +5,7 @@
 import { component } from 'visage-dom'
 
 import { Picker } from '../../components/picker/index.tsx'
-import { copy } from '../../components/toast/index.tsx'
+import { CopyButton } from '../../components/copy-button/index.tsx'
 
 const STEPS = [
   { label: 'Install the binary', command: 'cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel' },
@@ -72,9 +72,7 @@ export const HomePage = component(function* HomePage() {
               <span>{step.label}</span>
               <span class="field field--block">
                 <span class="mono">{step.command}</span>
-                <button class="icon-btn" type="button" attrs={{ 'aria-label': 'Copy the command' }} onclick={() => void copy(step.command)}>
-                  <span class="i i-copy"></span>
-                </button>
+                <CopyButton text={step.command} label="Copy the command" />
               </span>
             </li>
           ))}

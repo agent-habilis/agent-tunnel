@@ -36,7 +36,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
 
       # The pinned wasm-bindgen goes into .tools/; cargo install takes minutes, so cache it.
       - uses: actions/cache@v4

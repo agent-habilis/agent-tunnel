@@ -267,7 +267,7 @@ const Sharing = component<{ current: Session }>(function* Sharing(props) {
 
 /** The page's content: the idle card, or the share. */
 export const SharePage = component(function* SharePage() {
-  yield () => {
+  const render = () => {
     const current = session.value
     return (
       <main class="bento dashboard" id="app">
@@ -280,4 +280,6 @@ export const SharePage = component(function* SharePage() {
       </main>
     )
   }
+  yield this.client(render)
+  yield render
 })

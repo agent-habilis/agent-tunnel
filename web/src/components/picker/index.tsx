@@ -41,7 +41,7 @@ export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
     )
   }
 
-  yield () => {
+  const render = () => {
     const busy = phase.value !== 'idle'
     const id = (name: string) => (props.landing ? name : undefined)
     const current = session.value
@@ -71,4 +71,6 @@ export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
       </div>
     )
   }
+  yield this.client(render)
+  yield render
 })

@@ -29,28 +29,11 @@ const NO_CACHE = { 'cache-control': 'no-cache' }
  */
 const EDGE = { 'cache-control': 'public, max-age=0, must-revalidate, s-maxage=31536000' }
 
-/**
- * visage's development checks and warnings stay on unless its flag module says
- * otherwise. The flag reads NODE_ENV, but Bun does not carry that constant into
- * the modules that import it, so no define turns it off (measured). This loads
- * the flag as `false`: the checks never run in the browser.
- */
-const visageProduction: import('bun').BunPlugin = {
-  name: 'visage-production',
-  setup(build) {
-    build.onLoad({ filter: /[\\/]visage-dom[\\/]src[\\/]dev[\\/]flag\.ts$/ }, () => ({
-      contents: 'export const DEV = false',
-      loader: 'ts',
-    }))
-  },
-}
-
 async function bundle(entry: string): Promise<string> {
   const result = await Bun.build({
     entrypoints: [path.join(WEB, 'src', entry)],
     target: 'browser',
     minify: true,
-    plugins: [visageProduction],
   })
   if (!result.success) {
     for (const log of result.logs) console.error(log)
@@ -100,28 +83,41 @@ async function wasm(): Promise<{ path: string; asset: Asset }> {
   return { path: `/wasm/agent_tunnel_wasm_bg.${digest}.wasm`, asset: { headers, identity: identity!, br: br!, gzip: gzip! } }
 }
 
-const [shellJs, homeJs, swJs, binary] = await Promise.all([
-  bundle('shell.tsx'),
-  bundle('home.tsx'),
-  bundle('sw.ts'),
-  wasm(),
-])
+const [swJs, binary] = await Promise.all([bundle('sw.ts'), wasm()])
+type Rendered = { slots: Record<string, string>; scripts: { home: string; shell: string } }
+
+function isTexts(value: unknown): value is Record<string, string> {
+  return typeof value === 'object' && value !== null && Object.values(value).every((text) => typeof text === 'string')
+}
+
+function isRendered(value: unknown): value is Rendered {
+  if (typeof value !== 'object' || value === null || !('slots' in value) || !('scripts' in value)) return false
+  const { slots, scripts } = value
+  return isTexts(slots) && isTexts(scripts) && 'home' in scripts && 'shell' in scripts
+}
+
 /**
- * The HTML of the components, rendered once at start (render-pages.tsx): the pages are
- * painted before a script runs, and the browser renders the same over them.
- * In a child process run from web/: Bun reads the tsconfig of the directory it
- * starts in, and web/'s has the JSX and visage-dom of the components.
+ * The HTML of the components and the script of each page, made once at start
+ * (render-pages.tsx): the pages are painted before a script runs, and each
+ * script hydrates only the page's client components. In a child process run
+ * from web/: Bun reads the tsconfig of the directory it starts in, and web/'s
+ * has the JSX and visage-dom of the components.
  */
-async function rendered(): Promise<Record<string, string>> {
+async function rendered(): Promise<Rendered> {
   const child = Bun.spawn(['bun', path.join('src', 'render-pages.tsx')], { cwd: WEB, stdout: 'pipe', stderr: 'inherit' })
   const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
   if (code !== 0) {
     console.error('error: the pages did not render')
     process.exit(1)
   }
-  return JSON.parse(out) as Record<string, string>
+  const parsed: unknown = JSON.parse(out)
+  if (!isRendered(parsed)) {
+    console.error('error: the pages rendered to an unknown shape')
+    process.exit(1)
+  }
+  return parsed
 }
-const slots = await rendered()
+const { slots, scripts } = await rendered()
 const page = async (name: string, view = '') =>
   (await Bun.file(path.join(WEB, name)).text())
     .replace('{{WASM_PATH}}', binary.path)
@@ -169,7 +165,7 @@ const APP: Record<string, Asset> = {
   [HOME_PATH]: asset(await page('home.html', 'landing'), HTML),
   // The sharer dashboard: the same page as home, which shows it at this address.
   [DASHBOARD_PATH]: asset(await page('home.html', 'app'), HTML),
-  '/home.js': asset(homeJs, JS),
+  '/home.js': asset(scripts.home, JS),
   '/home.css': asset(await homeCss(), CSS),
   '/visage.css': asset(await text('visage/system.css'), CSS),
   '/bar.css': asset(await text('bar.css'), CSS),
@@ -177,7 +173,7 @@ const APP: Record<string, Asset> = {
   ...icons,
   // The brand badge of the site bar, as the tab's icon, on every page.
   '/favicon.svg': asset(await text('favicon.svg'), SVG),
-  '/shell.js': asset(shellJs, JS),
+  '/shell.js': asset(scripts.shell, JS),
   '/shell.css': asset(await text('shell.css'), CSS),
   // The worker lives at `/sw.js` and controls `/share/`.
   '/sw.js': asset(swJs, { ...JS, 'service-worker-allowed': SHARE_PREFIX }),

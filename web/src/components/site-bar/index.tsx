@@ -9,7 +9,7 @@ import { onScreenLink } from '../../screen.ts'
 import { HOME_PATH } from '../../utils/route.ts'
 
 export const SiteBar = component(function* SiteBar() {
-  yield () => (
+  const render = () => (
     <header class="sitebar">
       <nav class="sitebar-box" attrs={{ 'aria-label': 'Main' }}>
         {/* To the landing page, on either screen, with no load: a share runs on. */}
@@ -36,4 +36,6 @@ export const SiteBar = component(function* SiteBar() {
       </nav>
     </header>
   )
+  yield this.client(render)
+  yield render
 })
