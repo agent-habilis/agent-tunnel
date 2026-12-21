@@ -17,3 +17,13 @@ abbrev_name|crates/agent-tunnel/src/provider.rs|1|Endpoint::addr is the name iro
 abbrev_name|crates/agent-tunnel-wasm/src/provider.rs|1|Endpoint::addr is the name iroh gives the method; this crate only calls it.
 # Provider::notify crosses into JS: wasm-bindgen takes a JS array as a Vec, never as an impl IntoIterator.
 pub_vec_param|crates/agent-tunnel-wasm/src/provider.rs|1|notify is called from JS: wasm-bindgen hands a JS array over as a Vec, and the Vec becomes the Change it sends.
+
+# visage-tui: a component is a coroutine, as a visage component is a generator (setup once, a view per resume).
+# Coroutines are nightly only; the project toolchain is a nightly. Chosen for the terminal dashboard.
+feature|crates/visage-tui/src/lib.rs|1|coroutines and coroutine_trait: a component is a coroutine, as a visage component is a generator; the project toolchain is a nightly.
+# The parts of a split are indexed and zipped by their callers, as ratatui's Layout::split returns them.
+pub_vec_return|crates/visage-tui/src/layout.rs|1|Layout::split returns the parts for the callers to zip with their views or index, as ratatui's split does.
+# A wrapped line's rows are counted (the height) and drawn: the caller needs them whole.
+pub_vec_return|crates/visage-tui/src/line.rs|1|Line::wrap returns the rows that the height counts and the render draws: the caller needs them whole.
+# The text of each row of a buffer, for tests to compare as a whole screen.
+pub_vec_return|crates/visage-tui/src/buffer.rs|1|Buffer::rows returns the screen's text for tests to compare whole, as a list of rows.
