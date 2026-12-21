@@ -8,7 +8,7 @@ import { contentType } from '../mime.ts'
 import type { FileSource } from '../sources.ts'
 
 /**
- * A file reply says how the share reads it: `live` (at request time) or
+ * A file or listing reply says how the share reads it: `live` (at request time) or
  * `snapshot`. The viewer's status shows it. The native provider sends it too.
  */
 export const MODE_HEADER = 'x-agent-tunnel-mode'
@@ -95,6 +95,7 @@ async function listing(source: FileSource, method: string, segments: string[]): 
       ['content-type', 'text/html; charset=utf-8'],
       ['content-length', String(bytes.length)],
       ['cache-control', 'no-cache'],
+      [MODE_HEADER, source.live ? 'live' : 'snapshot'],
     ],
     body: method === 'HEAD' ? null : new Blob([bytes]).stream(),
   }
