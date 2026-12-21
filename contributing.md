@@ -98,7 +98,7 @@ compiled entry, `web/src/server/main.ts`, only reads and serves it. The same, ou
 Docker:
 
 ```sh
-cd web && bun run compile   # web/agent-tunnel-web, for this machine
+cd web && bun run binary    # web/agent-tunnel-web, for this machine
 ```
 
 ### The edge

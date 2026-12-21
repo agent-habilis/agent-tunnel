@@ -7,7 +7,7 @@
     "test": "bun test",
     "typecheck": "bun check",
     "build": "bun src/server/build.ts dist",
-    "compile": "bun src/server/build.ts dist && bun compile src/server/main.ts --asset dist --trim --outfile agent-tunnel-web",
-    "dev": "bun --watch src/server/dev.ts"
+    "dev": "bun --watch src/server/dev.ts",
+    "binary": "bun src/server/build.ts dist && bun compile src/server/main.ts --asset dist --trim --outfile agent-tunnel-web"
   }
 }

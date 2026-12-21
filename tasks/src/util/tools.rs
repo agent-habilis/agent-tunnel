@@ -50,7 +50,10 @@ pub(crate) fn bun_workspace(sh: &Shell) -> TaskOutcome {
     );
     if found < BUN_MINIMUM {
         let (major, minor) = BUN_MINIMUM;
-        return Err(format!("bun {version} is too old: the gate needs bun {major}.{minor} or newer").into());
+        return Err(format!(
+            "bun {version} is too old: the gate needs bun {major}.{minor} or newer"
+        )
+        .into());
     }
     let _guard = sh.push_dir(repo_root());
     if !sh.path_exists("node_modules") {
