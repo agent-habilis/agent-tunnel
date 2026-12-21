@@ -3,6 +3,7 @@ name = "agent-tunnel"
 description = "Share a folder or a local port with browsers, peer to peer, over iroh and WebRTC"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
