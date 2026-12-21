@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { differs, PHASES, SHELL_PATHS, type Rule } from './zone.ts'
-import { shellRoute, siteRequest } from '../src/utils/route.ts'
+import { shellRoute, siteRequest } from '../src/client/utils/route/index.ts'
 
 test('the rewrite names the shell prefix and the frame prefix of route.ts', () => {
   const hash = '7g2fmCKyZdoZAM'

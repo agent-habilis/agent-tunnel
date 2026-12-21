@@ -35,9 +35,7 @@ function host(): string {
 
 /** A command line for a remote shell, each argument quoted (a leading `~/` stays expandable). */
 export function shellLine(args: string[]): string {
-  return args
-    .map((arg) => (arg.startsWith("~/") ? `~/${quote(arg.slice(2))}` : quote(arg)))
-    .join(" ");
+  return args.map((arg) => (arg.startsWith("~/") ? `~/${quote(arg.slice(2))}` : quote(arg))).join(" ");
 }
 
 function quote(arg: string): string {
