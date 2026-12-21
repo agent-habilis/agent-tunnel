@@ -151,8 +151,27 @@ main {
   margin: 0 auto;
   padding: var(--gap) var(--gap) 96px;
 }
-h1 {
+/* The title, and the Download of the folder at its end. The viewer zips the
+   folder in the browser: the page has no script of its own. */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: var(--pad) 8px 16px;
+}
+button.btn {
+  border: 0;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+h1 {
+  margin: 0;
   font-size: 28px;
   line-height: 1.15;
   font-weight: 700;

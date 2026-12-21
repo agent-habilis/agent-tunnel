@@ -48,7 +48,8 @@ export function renderListing(path: string, entries: readonly ListEntry[]): stri
     '<body>',
     '<header class="bar"><nav class="bar-box"><span class="brand"><span class="brand-badge"><span class="i i-tram"></span></span>agent-tunnel</span><a class="btn" href="https://github.com/agent-habilis/agent-tunnel" target="_blank" rel="noopener">GitHub</a></nav></header>',
     '<main>',
-    `<h1>${title}</h1>`,
+    // The viewer zips the folder in the browser at a click (utils/folder-zip).
+    `<div class="head"><h1>${title}</h1><button class="btn" type="button" data-agent-tunnel-download>Download</button></div>`,
     '<ul class="files">',
     ...parent,
     ...rows,

@@ -8,15 +8,17 @@
 import { Tunnel, type TunnelEvents } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 import { signal } from 'visage-dom'
 
+import { endProgress, showError, startProgress } from './components/toast/index.tsx'
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
+import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './utils/messages.ts'
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect/index.ts'
 import { reloadPlan, swapStylesheets } from './utils/reload/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
-import { newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath } from './utils/route/index.ts'
+import { newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -163,6 +165,11 @@ async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement): Promise<v
 function openFilesInTab(view: Window): void {
   view.document.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0) return
+    if ((event.target as Element | null)?.closest?.('[data-agent-tunnel-download]')) {
+      event.preventDefault()
+      void downloadFolder(view)
+      return
+    }
     const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
     if (!link || link.hasAttribute('download')) return
     const url = new URL(link.href, view.location.href)
@@ -170,6 +177,51 @@ function openFilesInTab(view: Window): void {
     event.preventDefault()
     view.open(url.href, '_blank', 'noopener')
   })
+}
+
+/** The download under way, if any: 1 at a time. */
+let zipping: AbortController | null = null
+
+/**
+ * The Download of a folder listing: zip the folder that the frame shows, here
+ * in the browser (utils/folder-zip), then save it. The toast says how far it
+ * is, with Cancel. The frame's own fetch, so its worker answers each request
+ * through the tunnel.
+ */
+async function downloadFolder(view: Window): Promise<void> {
+  if (zipping) return
+  const cancel = new AbortController()
+  zipping = cancel
+  const stop = () => cancel.abort()
+  const folderUrl = new URL('.', view.location.href)
+  const name = zipName(siteRequest(folderUrl)?.path ?? '/')
+  startProgress(`Listing ${name.replace(/\.zip$/, '')}…`, 'Listing…', stop)
+  try {
+    const blob = await zipFolder(
+      folderUrl.href,
+      (url, init) => view.fetch(url, init),
+      ({ done, total }) => startProgress(`Zipping ${done} of ${total} files…`, `${done} of ${total}`, stop),
+      cancel.signal,
+    )
+    endProgress()
+    save(blob, name)
+  } catch (error) {
+    if (cancel.signal.aborted) endProgress()
+    else showError(`The download failed: ${(error as Error).message}`, 'Download failed')
+  } finally {
+    zipping = null
+  }
+}
+
+/** Hand `blob` to the browser as a file named `name`. */
+function save(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob)
+  const link = Object.assign(document.createElement('a'), { href: url, download: name })
+  document.body.append(link)
+  link.click()
+  link.remove()
+  // The browser has the file by now; free the memory a little later.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 /**

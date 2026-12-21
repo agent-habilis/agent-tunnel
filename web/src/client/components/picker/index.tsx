@@ -12,7 +12,7 @@ import { endProgress, showError, startProgress } from '../toast/index.tsx'
 import { fileSource, liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
 import { dashboard } from '../../routes.tsx'
 import { moveTo, screenLink } from '../../screen.ts'
-import { phase, session, share } from '../../state.ts'
+import { cancelStart, phase, session, share } from '../../state.ts'
 
 type Kind = 'folder' | 'file'
 
@@ -24,14 +24,17 @@ export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
     // dialog closing and the files coming, which takes a while for a big
     // folder in Safari. A cancel in the dialog ends both.
     phase.value = 'starting'
-    startProgress(`Waiting for the ${kind}…`, 'Waiting…')
+    startProgress(`Waiting for the ${kind}…`, 'Waiting…', cancelStart)
     // The picker opens in this click: an await first would spend the activation.
     const picked: Promise<FileSource> =
       kind === 'folder'
         ? pickFolder().then((folder) => (Array.isArray(folder) ? snapshotSource(pickedEntries(folder)) : liveSource(folder)))
         : pickAnyFile().then(fileSource)
-    void share(picked, `a ${kind}`, { report: showError, progress: { start: startProgress, end: endProgress } }, (apply) =>
-      moveTo(routing, dashboard, apply),
+    void share(
+      picked,
+      `a ${kind}`,
+      { report: showError, progress: { start: (title, short) => startProgress(title, short, cancelStart), end: endProgress } },
+      (apply) => moveTo(routing, dashboard, apply),
     )
   }
 

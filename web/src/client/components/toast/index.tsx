@@ -2,15 +2,17 @@
  * The toast: visage's toast, at the bottom centre. 1 element, 1 motion: it
  * rises from below the screen and sinks back, fading as it moves (home.css),
  * whatever it says. A copy says Copied for 2.5 s; a share being started says
- * so, with a spinner and Cancel, until the share is up or cancelled; an error
+ * so, with a spinner and Cancel, until the share is up or cancelled (and a
+ * folder being zipped, the same way); an error
  * stays, with Dismiss, until dismissed or replaced.
  */
 import { component, flushSync, signal } from 'visage-dom'
 
-import { cancelStart } from '../../state.ts'
-
-/** `short`: the words on a phone, where `title` would not fit beside Cancel. */
-type Content = { kind: 'ok' | 'fail' | 'error' | 'progress'; title: string; short?: string }
+/**
+ * `short`: the words on a phone, where `title` would not fit beside Cancel.
+ * `cancel`: what Cancel does, on a progress.
+ */
+type Content = { kind: 'ok' | 'fail' | 'error' | 'progress'; title: string; short?: string; cancel?: () => void }
 
 const content = signal<Content | null>(null)
 const shown = signal(false)
@@ -43,12 +45,15 @@ export function toast(ok: boolean, title: string): void {
   show({ kind: ok ? 'ok' : 'fail', title }, 2500)
 }
 
-/** A share is being started: say so until `endProgress`. `short` on a phone. */
-export function startProgress(title: string, short?: string): void {
-  show({ kind: 'progress', title, short })
+/**
+ * Something is under way: say so, with Cancel, until `endProgress`. `short`
+ * on a phone. Called again, it changes the words in place.
+ */
+export function startProgress(title: string, short: string | undefined, cancel: () => void): void {
+  show({ kind: 'progress', title, short, cancel })
 }
 
-/** The share is up, cancelled or failed: the progress toast sinks out. */
+/** Done, cancelled or failed: the progress toast sinks out. */
 export function endProgress(): void {
   if (content.value?.kind === 'progress') hide()
 }
@@ -100,7 +105,7 @@ export const ToastView = component(function* ToastView() {
               </>
             )}
             {now.kind === 'progress' && (
-              <button type="button" class="btn" id="cancel-start" onclick={cancelStart}>
+              <button type="button" class="btn" id="cancel-start" onclick={now.cancel}>
                 Cancel
               </button>
             )}
