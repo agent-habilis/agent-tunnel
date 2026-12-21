@@ -6,6 +6,9 @@
     reason = "each step reads a fresh `(head, body)` response"
 )]
 
+use std::sync::Arc;
+
+use agent_tunnel::monitor::{Echo, Monitor};
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
 use agent_tunnel::target::Target;
@@ -130,6 +133,7 @@ async fn provider(target: &str) -> Result<Provider> {
         changes: None,
         reach: Reach::Local,
         ice: IceConfig::host_only(),
+        monitor: Arc::new(Monitor::new(Echo::Silent)),
     })
     .await?;
     Ok(provider)

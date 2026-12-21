@@ -20,6 +20,7 @@ pub mod http_acceptor;
 pub mod list_entry;
 pub mod listing;
 pub mod mime;
+pub mod monitor;
 pub mod origin;
 pub mod path;
 #[cfg(kani)]
