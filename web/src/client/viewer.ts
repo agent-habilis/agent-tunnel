@@ -183,6 +183,24 @@ function openFilesInTab(view: Window): void {
 let zipping: AbortController | null = null
 
 /**
+ * The least time the toast of a Download stays: a small folder zips in a
+ * moment, and a toast that flashes says nothing of what happened.
+ */
+const ZIP_TOAST_MIN_MS = 2000
+
+/** Resolve after `ms`, or reject at once if `signal` aborts first. */
+function delay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason)
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    })
+  })
+}
+
+/**
  * The Download of a folder listing: zip the folder that the frame shows, here
  * in the browser (utils/folder-zip), then save it. The toast says how far it
  * is, with Cancel. The frame's own fetch, so its worker answers each request
@@ -195,6 +213,7 @@ async function downloadFolder(view: Window): Promise<void> {
   const stop = () => cancel.abort()
   const folderUrl = new URL('.', view.location.href)
   const name = zipName(siteRequest(folderUrl)?.path ?? '/')
+  const started = performance.now()
   startProgress(`Listing ${name.replace(/\.zip$/, '')}…`, 'Listing…', stop)
   try {
     const blob = await zipFolder(
@@ -203,6 +222,8 @@ async function downloadFolder(view: Window): Promise<void> {
       ({ done, total }) => startProgress(`Zipping ${done} of ${total} files…`, `${done} of ${total}`, stop),
       cancel.signal,
     )
+    // Ready sooner: the toast stays its least time, and Cancel still works.
+    await delay(ZIP_TOAST_MIN_MS - (performance.now() - started), cancel.signal)
     endProgress()
     save(blob, name)
   } catch (error) {

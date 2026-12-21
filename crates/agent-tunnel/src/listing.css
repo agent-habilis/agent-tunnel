@@ -124,6 +124,22 @@ body {
 .btn:active {
   background: rgb(120 120 128 / 0.36);
 }
+/* The page's 1 action: visage's primary, the accent with a bold label, and
+   the same light over it under a pointer and while pressed. */
+.btn--primary,
+.btn--primary:hover,
+.btn--primary:active {
+  background: var(--blue);
+  font-weight: 700;
+}
+@media (hover: hover) {
+  .btn--primary:hover {
+    background-image: linear-gradient(rgb(235 235 245 / 0.16), rgb(235 235 245 / 0.16));
+  }
+}
+.btn--primary:active {
+  background-image: linear-gradient(rgb(120 120 128 / 0.36), rgb(120 120 128 / 0.36));
+}
 .btn:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
