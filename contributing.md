@@ -24,12 +24,14 @@ Prerequisites:
 
 - [rustup](https://rustup.rs). The pinned nightly in `rust-toolchain.toml`
   installs at the first build.
-- [Bun](https://bun.sh).
+- [Bun](https://bun.sh) 1.5 or newer: `packageManager` in `package.json` pins it. Its own
+  tools are the only TypeScript tools: `bun check`, `bun lint`, `bun fmt` and `bun test`.
 - On macOS: `brew install llvm`. Apple clang cannot compile C to wasm.
 
 Build the app and start the web server:
 
 ```sh
+bun install                 # the workspace: Bun's type declarations, its only dev dependency
 cargo task web-wasm         # the pinned wasm-bindgen into .tools/, then the build
 bun web/server.ts           # http://localhost:3000/
 ```
@@ -118,7 +120,7 @@ The gate, in order:
 | Tests | `cargo task test` | the Rust unit and integration tests |
 | Docs | `cargo task doc` | rustdoc with `-D warnings`: no broken link |
 | Advisories | `cargo task audit` | RustSec, both lockfiles (`deny.toml`) |
-| Web | `cargo task web` | `tsc` and `bun test` for `web/` |
+| Web | `cargo task web` | `bun check` on each project, `bun lint`, `bun fmt --check`, and `bun test` for `web/` |
 
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 

@@ -8,8 +8,8 @@ test library is needed.
 ## Run
 
 ```sh
+bun install                       # at the root: the workspace
 cd e2e
-bun install
 bun run.ts all                    # build, then every scenario
 bun run.ts folder-reload port     # some scenarios: by name, or a prefix (`port` = every port-*)
 bun run.ts list                   # every scenario, with what it checks

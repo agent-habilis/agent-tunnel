@@ -43,9 +43,10 @@ jobs:
         with:
           tool: cargo-deny@0.20.2,cargo-sweep
 
+      # The version is `packageManager` in the root package.json.
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version-file: package.json
 
       # The web typecheck needs the wasm glue, which `cargo task ci` builds
       # with the pinned wasm-bindgen in .tools/. cargo install takes minutes,
