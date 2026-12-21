@@ -687,11 +687,11 @@ mod tests {
             "the title names the folder: {html}"
         );
         assert!(
-            html.contains("<a href=\"sub/\">sub/</a>"),
+            html.contains("<a href=\"sub/\"><span class=\"i i-folder\"></span><span class=\"name\">sub/</span>"),
             "a subfolder links with its slash: {html}"
         );
         assert!(
-            html.contains("<a href=\"a%20b.txt\">a b.txt</a>"),
+            html.contains("<a href=\"a%20b.txt\"><span class=\"i i-file\"></span><span class=\"name\">a b.txt</span>"),
             "a name links percent-encoded: {html}"
         );
         assert!(!html.contains(".hidden"), "a dot file stays out: {html}");

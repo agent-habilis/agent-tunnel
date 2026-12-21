@@ -110,7 +110,7 @@ export async function checkListing(page: Page, chrome: Chrome, log: Log) {
   const root = await shellPath(page);
   await click(page, 'a[href="files/"]');
   await h1Is(page, "Index of /files/");
-  const names = await inFrame<string[]>(page, `[...doc.querySelectorAll('td a')].map((a) => a.textContent)`);
+  const names = await inFrame<string[]>(page, `[...doc.querySelectorAll('.files .name')].map((name) => name.textContent)`);
   log(`files/ lists: ${names.join(", ")}`);
   assertEqual(
     names,

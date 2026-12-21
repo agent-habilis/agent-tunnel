@@ -1,8 +1,11 @@
 /**
- * The page for a folder with no `index.html`, in the style of Apache's
- * `mod_autoindex`. `crates/agent-tunnel/src/listing.rs` renders the same
- * page: `fixtures/listing-cases.json` is the shared test table.
+ * The page for a folder with no `index.html`: agent-tunnel's bar, the folder
+ * as the title, and a card with a row for each name, in the order of
+ * Apache's `mod_autoindex`. `crates/agent-tunnel/src/listing.rs` renders the
+ * same page, with the same stylesheet (`listing.css` there):
+ * `fixtures/listing-cases.json` is the shared test table.
  */
+import css from '../../../../../crates/agent-tunnel/src/listing.css' with { type: 'text' }
 
 export type ListEntry = {
   name: string
@@ -13,10 +16,14 @@ export type ListEntry = {
   modified: number | null
 }
 
+/** 1 row of the card: an icon, the name, and when it changed and its size, if known. */
+function row(href: string, icon: string, name: string, modified: string, size: string): string {
+  return `<li><a href="${href}"><span class="i i-${icon}"></span><span class="name">${name}</span><span class="modified">${modified}</span><span class="size">${size}</span></a></li>`
+}
+
 /** `path` is the decoded folder path, with its slashes: `/docs/`. */
 export function renderListing(path: string, entries: readonly ListEntry[]): string {
   const title = `Index of ${escape(path)}`
-  const rule = '<tr><th colspan="3"><hr></th></tr>'
   const rows = entries
     .filter((entry) => !entry.name.startsWith('.'))
     .sort((a, b) => Number(b.dir) - Number(a.dir) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
@@ -25,26 +32,29 @@ export function renderListing(path: string, entries: readonly ListEntry[]): stri
       const href = entry.dir ? `${encodeName(entry.name)}/` : encodeName(entry.name)
       const modified = entry.modified === null ? '-' : formatModified(entry.modified)
       const size = entry.dir ? '-' : formatSize(entry.size)
-      return `<tr><td><a href="${href}">${escape(name)}</a></td><td>${modified}</td><td align="right">${size}</td></tr>`
+      return row(href, entry.dir ? 'folder' : 'file', escape(name), modified, size)
     })
-  const parent =
-    path === '/' ? [] : ['<tr><td><a href="../">Parent Directory</a></td><td>&nbsp;</td><td align="right">-</td></tr>']
+  const parent = path === '/' ? [] : [row('../', 'up', 'Parent Directory', '', '')]
+  const empty = rows.length === 0 ? ['<li class="empty">This folder is empty</li>'] : []
   return [
     '<!DOCTYPE html>',
-    '<html>',
+    '<html lang="en">',
     '<head>',
     '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
     `<title>${title}</title>`,
+    `<style>${css}</style>`,
     '</head>',
     '<body>',
+    '<header class="bar"><div class="bar-box"><span class="brand"><span class="brand-badge"><span class="i i-tram"></span></span>agent-tunnel</span></div></header>',
+    '<main>',
     `<h1>${title}</h1>`,
-    '<table>',
-    '<tr><th>Name</th><th>Last modified</th><th>Size</th></tr>',
-    rule,
+    '<ul class="files">',
     ...parent,
     ...rows,
-    rule,
-    '</table>',
+    ...empty,
+    '</ul>',
+    '</main>',
     '</body>',
     '</html>',
     '',

@@ -1,0 +1,200 @@
+/* The page for a folder with no index.html, from either provider
+   (listing.rs, web/src/client/utils/listing): agent-tunnel's design, the
+   glass bar and a card of rows, as the web app draws them (visage, dark).
+   Inline in the page, which loads nothing else. Icons: Lucide (ISC). */
+:root {
+  color-scheme: dark;
+  --bg: rgb(0 0 0);
+  --card: rgb(28 28 30);
+  --raised: rgb(44 44 46);
+  --label: rgb(255 255 255);
+  --label2: rgb(235 235 245 / 0.6);
+  --separator: rgb(84 84 88 / 0.5);
+  --blue: rgb(0 145 255);
+  --gap: 12px;
+  --pad: 28px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+@media (max-width: 639px) {
+  :root {
+    --pad: 20px;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--label);
+  font: 17px/1.35 var(--font);
+  -webkit-text-size-adjust: 100%;
+}
+.i {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+.i-tram {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='16' height='16' x='4' y='3' rx='2'/%3E%3Cpath d='M4 11h16'/%3E%3Cpath d='M12 3v8'/%3E%3Cpath d='m8 19-2 3'/%3E%3Cpath d='m18 22-2-3'/%3E%3Cpath d='M8 15h.01'/%3E%3Cpath d='M16 15h.01'/%3E%3C/svg%3E");
+}
+.i-folder {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/%3E%3C/svg%3E");
+}
+.i-file {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E");
+}
+.i-up {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m14 9-5-5-5 5'/%3E%3Cpath d='M20 20h-7a4 4 0 0 1-4-4V4'/%3E%3C/svg%3E");
+}
+/* The bar: a capsule of dark glass with a rim of light, over the page as it scrolls. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--gap) var(--gap) 0;
+}
+.bar-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 1200px;
+  min-height: 56px;
+  margin: 0 auto;
+  padding: 6px 16px 6px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 64%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(200%);
+  backdrop-filter: blur(12px) saturate(200%);
+  box-shadow:
+    inset 0 1px 2px rgb(255 255 255 / 0.06),
+    inset 0 -1px 2px rgb(255 255 255 / 0.04);
+}
+.bar-box::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.18),
+    rgb(255 255 255 / 0.07) 30%,
+    rgb(255 255 255 / 0.06) 70%,
+    rgb(255 255 255 / 0.1)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.brand-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--blue);
+  font-size: 16px;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .bar-box {
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+/* The title over the card, as the dashboard's, then the card of rows. Room
+   at the end for the viewer's status, in the corner over the page. */
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--gap) var(--gap) 96px;
+}
+h1 {
+  margin: var(--pad) 8px 16px;
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.files {
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  border-radius: 28px;
+  background: var(--card);
+}
+.files a,
+.empty {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto 64px;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  color: var(--label);
+  text-decoration: none;
+}
+.files li + li {
+  border-top: 0.5px solid var(--separator);
+}
+.files a:hover {
+  background: var(--raised);
+}
+.files a:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.files .i {
+  justify-self: center;
+  font-size: 20px;
+  color: var(--label2);
+}
+.files .i-folder {
+  color: var(--blue);
+}
+.name {
+  overflow-wrap: anywhere;
+}
+.modified,
+.size {
+  color: var(--label2);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.size {
+  text-align: right;
+}
+/* A folder with nothing to list says so, in a row of its own. */
+.empty {
+  display: flex;
+  justify-content: center;
+  border-radius: 0;
+  color: var(--label2);
+}
+@media (max-width: 520px) {
+  .files a {
+    grid-template-columns: 32px minmax(0, 1fr) 56px;
+  }
+  .modified {
+    display: none;
+  }
+}

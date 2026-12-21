@@ -1,8 +1,9 @@
-//! The page for a folder with no `index.html`, in the style of Apache's
-//! `mod_autoindex`.
+//! The page for a folder with no `index.html`: agent-tunnel's bar, the
+//! folder as the title, and a card with a row for each name, in the order of
+//! Apache's `mod_autoindex`.
 //!
-//! `web/src/client/utils/listing/index.ts` renders the same page:
-//! `fixtures/listing-cases.json` is the shared test table.
+//! `web/src/client/utils/listing/index.ts` renders the same page, with the
+//! same stylesheet: `fixtures/listing-cases.json` is the shared test table.
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
@@ -15,13 +16,23 @@ const NAME: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'~');
 
-const RULE: &str = "<tr><th colspan=\"3\"><hr></th></tr>";
+/// The page's stylesheet, inline: the page loads nothing else.
+const CSS: &str = include_str!("listing.css");
+
+/// The bar over the page: agent-tunnel's badge and name.
+const BAR: &str = "<header class=\"bar\"><div class=\"bar-box\"><span class=\"brand\"><span class=\"brand-badge\"><span class=\"i i-tram\"></span></span>agent-tunnel</span></div></header>";
+
+/// 1 row of the card: an icon, the name, and when it changed and its size,
+/// if known.
+fn row(href: &str, icon: &str, name: &str, modified: &str, size: &str) -> String {
+    format!(
+        "<li><a href=\"{href}\"><span class=\"i i-{icon}\"></span><span class=\"name\">{name}</span><span class=\"modified\">{modified}</span><span class=\"size\">{size}</span></a></li>\n"
+    )
+}
 
 /// `path` is the decoded folder path, with its slashes: `/docs/`.
 #[must_use]
 pub fn render_listing(path: &str, entries: &[ListEntry]) -> String {
-    use std::fmt::Write as _;
-
     let mut shown: Vec<&ListEntry> = entries
         .iter()
         .filter(|entry| !entry.name.starts_with('.'))
@@ -35,28 +46,28 @@ pub fn render_listing(path: &str, entries: &[ListEntry]) -> String {
 
     let title = format!("Index of {}", escape(path));
     let mut html = format!(
-        "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>{title}</title>\n</head>\n<body>\n<h1>{title}</h1>\n<table>\n<tr><th>Name</th><th>Last modified</th><th>Size</th></tr>\n{RULE}\n"
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n<title>{title}</title>\n<style>{CSS}</style>\n</head>\n<body>\n{BAR}\n<main>\n<h1>{title}</h1>\n<ul class=\"files\">\n"
     );
     if path != "/" {
-        html.push_str("<tr><td><a href=\"../\">Parent Directory</a></td><td>&nbsp;</td><td align=\"right\">-</td></tr>\n");
+        html.push_str(&row("../", "up", "Parent Directory", "", ""));
+    }
+    if shown.is_empty() {
+        html.push_str("<li class=\"empty\">This folder is empty</li>\n");
     }
     for entry in shown {
         let slash = if entry.dir { "/" } else { "" };
-        let href = utf8_percent_encode(&entry.name, NAME);
-        let name = escape(&entry.name);
+        let href = format!("{}{slash}", utf8_percent_encode(&entry.name, NAME));
+        let name = format!("{}{slash}", escape(&entry.name));
         let modified = entry.modified.map_or_else(|| "-".into(), format_modified);
         let size = if entry.dir {
             "-".into()
         } else {
             format_size(entry.size)
         };
-        let _ = writeln!(
-            html,
-            "<tr><td><a href=\"{href}{slash}\">{name}{slash}</a></td><td>{modified}</td><td align=\"right\">{size}</td></tr>"
-        );
+        let icon = if entry.dir { "folder" } else { "file" };
+        html.push_str(&row(&href, icon, &name, &modified, &size));
     }
-    html.push_str(RULE);
-    html.push_str("\n</table>\n</body>\n</html>\n");
+    html.push_str("</ul>\n</main>\n</body>\n</html>\n");
     html
 }
 
@@ -143,7 +154,7 @@ mod tests {
     use anyhow::Result;
     use serde::Deserialize;
 
-    use super::{ListEntry, format_size, render_listing};
+    use super::{CSS, ListEntry, format_size, render_listing};
 
     const TABLE: &str = include_str!("../../../fixtures/listing-cases.json");
 
@@ -187,10 +198,14 @@ mod tests {
         let table: Table = serde_json::from_str(TABLE)?;
         for case in table.cases {
             let entries: Vec<ListEntry> = case.entries.into_iter().map(ListEntry::from).collect();
+            // `{css}` stands for the stylesheet that both providers inline.
+            let page = case.html.join("\n");
+            let pieces: Vec<&str> = page.split("{css}").collect();
+            let expected = pieces.join(CSS);
             assert_eq!(
                 render_listing(&case.path, &entries),
-                case.html.join("\n"),
-                "{}",
+                expected,
+                "the page both providers render: {}",
                 case.name
             );
         }
