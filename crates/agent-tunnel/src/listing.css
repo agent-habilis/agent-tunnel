@@ -183,7 +183,14 @@ h1 {
 .files li + li {
   border-top: 1px solid rgb(84 84 88 / 0.36);
 }
-.files a:hover {
+/* Hover only where there is a pointer: a touch screen keeps :hover on the
+   row it tapped. A press shows on every screen. */
+@media (hover: hover) {
+  .files a:hover {
+    background: var(--raised);
+  }
+}
+.files a:active {
   background: var(--raised);
 }
 .files a:focus-visible {
