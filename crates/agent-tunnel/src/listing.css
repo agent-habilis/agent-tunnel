@@ -213,9 +213,19 @@ h1 {
   color: var(--label);
   text-decoration: none;
 }
-/* 1px, a lighter colour than visage's half-pixel hairline: Safari drops a
-   0.5px border on a row that starts between 2 device pixels. */
+/* The line between rows, inset to the rows' content: from the icon to the
+   size, as the rows' own padding. 1px of a lighter colour than visage's
+   half-pixel hairline: Safari drops a 0.5px line on a row that starts
+   between 2 device pixels. */
 .files li + li {
+  position: relative;
+}
+.files li + li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
   border-top: 1px solid rgb(84 84 88 / 0.36);
 }
 /* Hover only where there is a pointer: a touch screen keeps :hover on the
@@ -232,8 +242,9 @@ h1 {
   outline: 2px solid var(--blue);
   outline-offset: -2px;
 }
+/* At the start of its column: the icons and the lines between rows share 1 edge. */
 .files .i {
-  justify-self: center;
+  justify-self: start;
   font-size: 20px;
   color: var(--label2);
 }
