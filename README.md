@@ -90,7 +90,23 @@ agent-tunnel port 3000
 port as `docker run -p` does: `3000`, `127.0.0.1:3000`, `box.lan:8080`,
 `[::1]:3000`. The host defaults to `localhost`.
 
-Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
+Both commands take `--relay`, `--web-url`, `--host-ice` and `--plain`; see
+`--help`.
+
+<br>
+
+### The dashboard
+
+In a terminal, both commands draw a dashboard of the share, as the web
+dashboard does: the link (a hyperlink where the terminal knows them), the
+status (viewers, rate, peak, bytes sent, requests, uptime), the viewers
+connected now and the path each took, and the latest requests. `q`, Esc or
+ctrl-c stops the share. Piped, or with `--plain`, they print 1 line per
+event instead, for a log.
+
+The dashboard is drawn with `crates/visage-tui`: visage's view model in a
+terminal, where a component is a coroutine that sets up once and yields its
+view on each frame, as a visage component is a generator.
 
 <br>
 
