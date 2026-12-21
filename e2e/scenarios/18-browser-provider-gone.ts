@@ -5,7 +5,8 @@ import { barSays, onWebRtc, sampleRenders } from "../lib/viewer";
 
 export default {
   name: "browser-provider-gone",
-  checks: "a viewer sees Stop sharing within 5 s, and a crashed provider tab within 20 s (Chrome: 10 s idle timeout of the data connection, seen in 11 to 13 s; Safari closes the window instead, so this part proves a closed tab only)",
+  checks:
+    "a viewer sees Stop sharing within 5 s, and a crashed provider tab within 20 s (Chrome: 10 s idle timeout of the data connection, seen in 11 to 13 s; Safari closes the window instead, so this part proves a closed tab only)",
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.browser("provider"), ctx.chrome("viewer")]);
 

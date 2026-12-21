@@ -1,0 +1,119 @@
+/* InfoTip (src/components/info-tip): an (i) button, and a tooltip over it
+   while it is open or hovered. On the home page and in the floating status of
+   the shell page, which has no visage: each token falls back to its value in
+   visage's dark palette. The tip ends at the button's right edge, so a value
+   at the right of a card keeps it in the card. */
+/* In a value cell (visage's .kv dd clips for its ellipsis): the tip shows
+   outside it. The cell stays a line of text, so the button sits on it by
+   `vertical-align: middle`: its middle on the middle of the x-height, where a
+   lowercase word looks centred, not on the middle of the line box. */
+.info-cell,
+.kv dd.info-cell {
+  overflow: visible;
+}
+.info-tip {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+}
+/* In a value cell the tip hangs from the cell's right edge, not the button's:
+   the button may sit left of the value, and the tip would leave the card. */
+.info-cell {
+  position: relative;
+}
+.info-cell .info-tip {
+  position: static;
+}
+.info-tip:not(:last-child) {
+  margin-inline-end: 4px;
+}
+.info-tip:not(:first-child) {
+  margin-inline-start: 4px;
+}
+.info-btn {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--blue, rgb(0 145 255));
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.info-btn svg {
+  width: 100%;
+  height: 100%;
+}
+/* The hit area of a touch: 44pt, around the 20px of the symbol. */
+.info-btn {
+  position: relative;
+}
+.info-btn::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
+.info-btn:hover,
+.info-btn:focus-visible {
+  color: color-mix(in srgb, var(--blue, rgb(0 145 255)) 70%, var(--label, rgb(255 255 255)));
+}
+.info-btn:focus-visible {
+  outline: 2px solid var(--focus, rgb(0 145 255));
+  outline-offset: 2px;
+}
+/* The tooltip, as visage's: a grey plate, its edge a hairline, no shadow. */
+.info-tip-text {
+  position: absolute;
+  z-index: 30;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  max-width: min(260px, 70vw);
+  padding: 5px 9px;
+  border-radius: var(--radius-sm, 10px);
+  background: var(--gray5, rgb(44 44 46));
+  box-shadow: inset 0 0 0 0.5px var(--label4, rgb(235 235 245 / 0.16));
+  color: var(--label, rgb(255 255 255));
+  font-size: var(--size-label, 13px);
+  font-weight: var(--weight-strong, 500);
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 4px;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    translate 0.15s ease,
+    visibility 0s linear 0.15s;
+}
+.info-tip[data-open='true'] .info-tip-text {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+  transition:
+    opacity 0.15s ease,
+    translate 0.15s ease;
+}
+@media (hover: hover) {
+  .info-tip:hover .info-tip-text {
+    opacity: 1;
+    visibility: visible;
+    translate: 0 0;
+    transition:
+      opacity 0.15s ease,
+      translate 0.15s ease;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .info-tip-text {
+    transition: none;
+    translate: none;
+  }
+}

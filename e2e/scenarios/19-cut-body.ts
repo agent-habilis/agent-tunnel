@@ -24,7 +24,9 @@ function cuttingServer() {
           socket.write("HTTP/1.1 200 OK\r\ncontent-type: application/octet-stream\r\ncontent-length: 1000000\r\n\r\n");
           socket.write(new Uint8Array(65536));
         } else {
-          socket.write("HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: 13\r\nconnection: close\r\n\r\n<h1>port</h1>");
+          socket.write(
+            "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: 13\r\nconnection: close\r\n\r\n<h1>port</h1>",
+          );
         }
         socket.end();
       },

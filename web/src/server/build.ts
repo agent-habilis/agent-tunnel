@@ -1,0 +1,202 @@
+#!/usr/bin/env bun
+/**
+ * Build every file the web server sends (assets.ts) from the sources: the pages,
+ * their scripts and styles, the service worker, the wasm, the icons and the
+ * sample site.
+ *
+ * As a command, it writes them into a folder, for `bun compile` to embed in
+ * the server binary:
+ *
+ *   bun web/src/server/build.ts web/dist
+ *   cd web && bun compile src/server/main.ts --asset dist --trim --outfile agent-tunnel-web
+ */
+import { rm } from 'node:fs/promises'
+import path from 'node:path'
+import zlib from 'node:zlib'
+
+import { NO_CACHE, SAMPLE_MANIFEST, SAMPLE_PREFIX, writeAssets, type Asset, type Assets } from './assets/index.ts'
+import { DASHBOARD_PATH, HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
+
+/** web/: its tsconfig.json has the JSX and visage-dom of the components. */
+const WEB = path.resolve(import.meta.dir, '..', '..')
+const CLIENT = path.join(WEB, 'src', 'client')
+const STATIC = path.join(WEB, 'src', 'static')
+const WASM_DIST = path.join(WEB, '..', 'crates', 'agent-tunnel-wasm', 'dist')
+const SAMPLE = path.join(WEB, '..', 'fixtures', 'site')
+
+/**
+ * The pages and their scripts and styles: the edge keeps them until the next
+ * deploy purges it (s-maxage), and a browser asks the edge each time
+ * (max-age=0), so a deploy shows at the next load. Redirects, 404s and the
+ * frame's way back stay NO_CACHE: the edge never stores those.
+ */
+const EDGE = { 'cache-control': 'public, max-age=0, must-revalidate, s-maxage=31536000' }
+const HTML = { 'content-type': 'text/html; charset=utf-8', ...EDGE }
+const JS = { 'content-type': 'text/javascript; charset=utf-8', ...EDGE }
+const CSS = { 'content-type': 'text/css; charset=utf-8', ...EDGE }
+const SVG = { 'content-type': 'image/svg+xml', ...EDGE }
+
+type Bytes = Uint8Array<ArrayBuffer>
+
+/** An asset with its br and gzip bytes, compressed once, at the highest level. */
+function compressed(body: string | Bytes, headers: Record<string, string>): Asset {
+  const identity = typeof body === 'string' ? new TextEncoder().encode(body) : body
+  return {
+    headers,
+    identity,
+    br: new Uint8Array(
+      zlib.brotliCompressSync(identity, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY },
+      }),
+    ),
+    gzip: new Uint8Array(Bun.gzipSync(identity, { level: 9 })),
+  }
+}
+
+async function bundle(entry: string): Promise<string> {
+  const result = await Bun.build({ entrypoints: [path.join(CLIENT, entry)], target: 'browser', minify: true })
+  if (!result.success) {
+    for (const log of result.logs) console.error(log)
+    throw new Error(`the bundle of ${entry} failed`)
+  }
+  const script = result.outputs.find((output) => output.kind === 'entry-point')
+  if (!script) throw new Error(`the bundle of ${entry} has no entry point`)
+  return script.text()
+}
+
+/** The wasm client, at a path that carries its content hash. */
+async function wasm(): Promise<{ path: string; asset: Asset }> {
+  const binary = path.join(WASM_DIST, 'agent_tunnel_wasm_bg.wasm')
+  const files = [binary, `${binary}.br`, `${binary}.gz`].map((name) => Bun.file(name))
+  if (!(await Promise.all(files.map((file) => file.exists()))).every(Boolean)) {
+    throw new Error('no wasm build. Run: bun scripts/build-wasm.ts')
+  }
+  const [identity, br, gzip] = await Promise.all(files.map((file) => file.bytes()))
+  // The name carries the content hash, so the browser can cache it forever
+  // and a rebuild can never answer with a stale binary.
+  const digest = new Bun.CryptoHasher('sha256').update(identity!).digest('hex').slice(0, 12)
+  const headers = { 'content-type': 'application/wasm', 'cache-control': 'public, max-age=31536000, immutable' }
+  return { path: `/wasm/agent_tunnel_wasm_bg.${digest}.wasm`, asset: { headers, identity: identity!, br: br!, gzip: gzip! } }
+}
+
+/**
+ * The HTML of the components (ssr.ts): the pages are painted before a script
+ * runs, and the browser renders the same over them. In a child process run
+ * from web/: Bun reads the tsconfig of the directory it starts in, and web/'s
+ * has the JSX and visage-dom of the components.
+ */
+async function rendered(): Promise<Record<string, string>> {
+  const child = Bun.spawn([process.execPath, path.join(import.meta.dir, 'render-pages.tsx')], {
+    cwd: WEB,
+    stdout: 'pipe',
+    stderr: 'inherit',
+  })
+  const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+  if (code !== 0) throw new Error('the pages did not render')
+  return JSON.parse(out) as Record<string, string>
+}
+
+/** A file of src/static/. */
+const text = (name: string) => Bun.file(path.join(STATIC, name)).text()
+
+/**
+ * home.css with each `url("/icons/<name>.svg")` inlined as a data URL. An
+ * icon is a CSS mask, and a mask that has to be fetched again draws nothing
+ * until the answer comes: a restyle, as a dialog or a change of screen, made
+ * the icons blink. Inlined, they are in memory.
+ */
+async function homeCss(): Promise<string> {
+  const css = await text('home.css')
+  const names = [...new Set([...css.matchAll(/url\("\/icons\/([\w-]+\.svg)"\)/g)].map((match) => match[1]!))]
+  const inlined = new Map(
+    await Promise.all(
+      names.map(async (name) => {
+        const svg = (await text(`icons/${name}`))
+          .replace(/<!--.*?-->/gs, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+        return [name, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`] as const
+      }),
+    ),
+  )
+  return css.replace(/url\("\/icons\/([\w-]+\.svg)"\)/g, (_, name: string) => inlined.get(name)!)
+}
+
+/**
+ * The sample site (fixtures/site), as the home page's demo loads it: its file
+ * list, then each file. No-cache, and sent as is: the provider reads it whole.
+ */
+async function sample(): Promise<Assets> {
+  // `dot`: a hidden file keeps its folder in the snapshot, as a pick does.
+  const names = [...new Bun.Glob('**/*').scanSync({ cwd: SAMPLE, dot: true })].sort()
+  const files = await Promise.all(
+    names.map(async (name) => {
+      const file = Bun.file(path.join(SAMPLE, name))
+      const asset: Asset = { headers: { 'content-type': file.type, ...NO_CACHE }, identity: await file.bytes() }
+      return [`${SAMPLE_PREFIX}${name}`, asset] as const
+    }),
+  )
+  const manifest: Asset = {
+    headers: { 'content-type': 'application/json;charset=utf-8', ...NO_CACHE },
+    identity: new TextEncoder().encode(JSON.stringify(names)),
+  }
+  return { ...Object.fromEntries(files), [SAMPLE_MANIFEST]: manifest }
+}
+
+/** Build every asset from the sources. */
+export async function buildAssets(): Promise<Assets> {
+  const [shellJs, homeJs, swJs, binary, slots] = await Promise.all([
+    bundle('shell.tsx'),
+    bundle('home.tsx'),
+    bundle('sw.ts'),
+    wasm(),
+    rendered(),
+  ])
+  const page = async (name: string, view = '') =>
+    (await text(name))
+      .replace('{{WASM_PATH}}', binary.path)
+      .replace('{{VIEW}}', view)
+      .replace(/\{\{([A-Z]+)\}\}/g, (slot, name: string) => slots[name] ?? slot)
+  /** The icons of the home page (src/static/icons/, Lucide), at `/icons/<name>.svg`. */
+  const icons = await Promise.all(
+    [...new Bun.Glob('*.svg').scanSync({ cwd: path.join(STATIC, 'icons') })].map(
+      async (name) => [`/icons/${name}`, compressed(await text(`icons/${name}`), SVG)] as const,
+    ),
+  )
+  return {
+    // The server sets the screen, so the first paint is the right one, with no script.
+    [HOME_PATH]: compressed(await page('home.html', 'landing'), HTML),
+    // The sharer dashboard: the same page as home, which shows it at this address.
+    [DASHBOARD_PATH]: compressed(await page('home.html', 'app'), HTML),
+    // The edge rewrites every shell path to this one, so 1 cached copy
+    // answers them all: the page reads its hash from the address bar.
+    [SHARE_PREFIX]: compressed(await page('shell.html'), HTML),
+    '/home.js': compressed(homeJs, JS),
+    '/home.css': compressed(await homeCss(), CSS),
+    '/visage.css': compressed(await Bun.file(path.join(WEB, 'vendor', 'visage', 'system.css')).text(), CSS),
+    '/bar.css': compressed(await text('bar.css'), CSS),
+    '/info-tip.css': compressed(await text('info-tip.css'), CSS),
+    ...Object.fromEntries(icons),
+    // The brand badge of the site bar, as the tab's icon, on every page.
+    '/favicon.svg': compressed(await text('favicon.svg'), SVG),
+    '/shell.js': compressed(shellJs, JS),
+    '/shell.css': compressed(await text('shell.css'), CSS),
+    // The worker lives at `/sw.js` and controls `/share/`.
+    '/sw.js': compressed(swJs, { ...JS, 'service-worker-allowed': SHARE_PREFIX }),
+    [binary.path]: binary.asset,
+    ...(await sample()),
+  }
+}
+
+if (import.meta.main) {
+  const out = process.argv[2]
+  if (!out) {
+    console.error('usage: bun web/src/server/build.ts <dir>')
+    process.exit(2)
+  }
+  const dir = path.resolve(out)
+  await rm(dir, { recursive: true, force: true })
+  const assets = await buildAssets()
+  await writeAssets(assets, dir)
+  console.log(`${Object.keys(assets).length} files in ${dir}`)
+}

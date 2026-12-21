@@ -21,7 +21,11 @@ export default {
     // An app reads these, Origin for a CSRF check for one. The form must send what a browser sends.
     const seen = new Map(JSON.parse((await frameFetch(tab, "/api/last-login")).text) as [string, string][]);
     assertEqual(seen.get("origin"), `http://127.0.0.1:${app.port}`, "the app gets the Origin of its own address");
-    assertEqual(seen.get("user-agent"), await tab.evaluate<string>("navigator.userAgent"), "the app gets the User-Agent of the browser");
+    assertEqual(
+      seen.get("user-agent"),
+      await tab.evaluate<string>("navigator.userAgent"),
+      "the app gets the User-Agent of the browser",
+    );
     assertEqual(seen.get("content-type"), "application/x-www-form-urlencoded", "the app gets the content type of the form");
   },
 } satisfies Scenario;

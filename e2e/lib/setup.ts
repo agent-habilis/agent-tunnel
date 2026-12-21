@@ -13,7 +13,10 @@ export type Viewing = { provider: Provider; chrome: Browser; page: Page };
 
 /** A native provider of `fixtures/site`, and a Chrome that shows it. */
 export async function viewSample(ctx: Context, args: string[] = []): Promise<Viewing> {
-  const [provider, chrome] = await Promise.all([ctx.provider("provider", ["folder", SAMPLE_SITE, ...args]), ctx.browser("viewer")]);
+  const [provider, chrome] = await Promise.all([
+    ctx.provider("provider", ["folder", SAMPLE_SITE, ...args]),
+    ctx.browser("viewer"),
+  ]);
   const page = await chrome.page();
   const started = Date.now();
   await page.goto(provider.link);
@@ -32,13 +35,16 @@ export async function shareFromHome(ctx: Context, page: Page, button: string, se
   if (setup) {
     // A setup that fails says where the page runs: a share needs a secure context.
     await page.evaluate(setup).catch(async (error: Error) => {
-      const where = await page.evaluate<string>("JSON.stringify({ href: location.href, origin: location.origin, secure: isSecureContext })").catch(() => "nothing");
+      const where = await page
+        .evaluate<string>("JSON.stringify({ href: location.href, origin: location.origin, secure: isSecureContext })")
+        .catch(() => "nothing");
       throw new Error(`${error.message}; the tab is ${where}`);
     });
   }
   const describe = async (error: Error): Promise<never> => {
     const seen = await page
-      .evaluate<string>(`JSON.stringify({
+      .evaluate<string>(
+        `JSON.stringify({
         href: location.href,
         status: document.querySelector('#status')?.textContent,
         buttonDisabled: document.querySelector(${JSON.stringify(button)})?.disabled,
@@ -47,14 +53,19 @@ export async function shareFromHome(ctx: Context, page: Page, button: string, se
         online: navigator.onLine,
         ready: document.readyState,
         script: performance.getEntriesByType('resource').filter((entry) => entry.name.endsWith('/home.js')).map((entry) => [Math.round(entry.responseEnd), entry.transferSize]),
-      })`)
+      })`,
+      )
       .catch((failure: Error) => `nothing (${failure.message})`);
     throw new Error(`${error.message}; the tab shows ${seen}`);
   };
-  await until("the home page is ready", () => page.evaluate<boolean>(`document.querySelector(${JSON.stringify(button)})?.disabled === false`)).catch(describe);
+  await until("the home page is ready", () =>
+    page.evaluate<boolean>(`document.querySelector(${JSON.stringify(button)})?.disabled === false`),
+  ).catch(describe);
   const started = Date.now();
   await page.click(button);
-  const link = await until("the home page shows a link", () => page.evaluate<string>(`document.querySelector('#link')?.value ?? ''`)).catch(describe);
+  const link = await until("the home page shows a link", () =>
+    page.evaluate<string>(`document.querySelector('#link')?.value ?? ''`),
+  ).catch(describe);
   ctx.log(`the tab shares in ${Date.now() - started} ms: ${link}`);
   return link;
 }
