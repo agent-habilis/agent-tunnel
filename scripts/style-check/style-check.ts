@@ -571,9 +571,9 @@ function countRestatingComments(raw: string): number {
   const lines = raw.split("\n");
   let count = 0;
   for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*\/\/(?![\/!])/.test(lines[i] ?? "") || /^\s*\/\/(?![\/!])/.test(lines[i - 1] ?? "")) continue;
+    if (!/^\s*\/\/(?![/!])/.test(lines[i] ?? "") || /^\s*\/\/(?![/!])/.test(lines[i - 1] ?? "")) continue;
     let end = i;
-    while (/^\s*\/\/(?![\/!])/.test(lines[end + 1] ?? "")) end++;
+    while (/^\s*\/\/(?![/!])/.test(lines[end + 1] ?? "")) end++;
     const code = (lines[end + 1] ?? "").trim();
     if (code === "" || code.startsWith("//") || code.startsWith("#[")) continue;
     const note = lines.slice(i, end + 1).map((line) => line.replace(/^\s*\/\/\s?/, "")).join(" ");
@@ -590,12 +590,12 @@ function countRestatingComments(raw: string): number {
 // already rejects a `///` on a statement (`unused_doc_comments`) and a misplaced `//!`.
 const KEYWORD_STATEMENT = /^(?:let|const|static|type|pub|fn|struct|enum|trait|impl|mod|if|else|for|while|loop|match|return|break|continue|unsafe|async)\b.*[;{]$|^use\s+\w+(?:::[\w{}*, ]+)*;$/;
 const CALL_STATEMENT = /^[\w.:]+(?:::<[^>]*>)?\((?:[^()]|\([^()]*\))*\)(?:\.\w+(?:::<[^>]*>)?\((?:[^()]|\([^()]*\))*\)|\.await)*\??;$/;
-const ASSIGN_STATEMENT = /^[\w.\[\]]+\s*(?:[-+*|&^]?=)\s*[^=;\s][^;]*;$/;
+const ASSIGN_STATEMENT = /^[\w.[\]]+\s*(?:[-+*|&^]?=)\s*[^=;\s][^;]*;$/;
 const CLOSING_BRACKET = /^[})\]]+[;,]?$/;
 function countCommentedOutCode(raw: string): number {
   let count = 0;
   for (const line of raw.split("\n")) {
-    const note = /^\s*\/\/(?![\/!])\s*(.*?)\s*$/.exec(line)?.[1];
+    const note = /^\s*\/\/(?![/!])\s*(.*?)\s*$/.exec(line)?.[1];
     if (note === undefined) continue;
     if ([KEYWORD_STATEMENT, CALL_STATEMENT, ASSIGN_STATEMENT, CLOSING_BRACKET].some((shape) => shape.test(note))) count++;
   }
@@ -728,7 +728,7 @@ const RULES: Rule[] = [
   },
   {
     name: "doc_basics",
-    pattern: /^\s*\/\/[\/!].*\b(?:this is an? (?:function|struct|trait|method|type|module|enum)|an? (?:struct|trait|enum) that|returns an? (?:Result|Option)\b)/i,
+    pattern: /^\s*\/\/[/!].*\b(?:this is an? (?:function|struct|trait|method|type|module|enum)|an? (?:struct|trait|enum) that|returns an? (?:Result|Option)\b)/i,
     glob: "*.rs",
     why: "A doc comment does not explain Rust: no `this is a function`, no `a struct that`, no `returns a Result` (D6). It says what the item does.",
   },

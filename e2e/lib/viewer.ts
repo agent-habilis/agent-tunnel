@@ -47,7 +47,7 @@ export async function h1Is(page: Page, text: string): Promise<void> {
       page,
       `doc.location.pathname + ' | ' + doc.readyState + ' | ' + (doc.body?.innerText ?? '').slice(0, 120)`,
     ).catch(() => "nothing");
-    throw new Error(`${(error as Error).message}; the frame shows ${seen}`);
+    throw new Error(`${(error as Error).message}; the frame shows ${seen}`, { cause: error });
   }
 }
 
