@@ -13,6 +13,7 @@
  */
 
 import type { ListEntry } from './listing.ts'
+import { opensInOwnTab } from './mime.ts'
 
 /** What a path names. `segments` are decoded and safe: no `.`, `..` or ''. */
 export type Entry = { kind: 'file'; file: File } | { kind: 'dir' }
@@ -120,19 +121,26 @@ export function snapshotSource(entries: readonly SnapshotEntry[]): FileSource {
  * 1 file, at the root of the link and at its own name: the link opens the file
  * itself. Nothing else is shared, so the links of an HTML file to its images
  * or pages find nothing.
+ *
+ * A file that {@link opensInOwnTab} (a PDF, a video, a sound, plain text) is
+ * at its own name only: the root is a listing of that 1 file, as a folder
+ * shows it, and its link opens the file in a tab of its own.
  */
 export function fileSource(picked: File | FileHandle): FileSource {
   const live = !(picked instanceof File)
+  // Live: the file as it is on disk now, read at each request.
+  const read = async () => (live ? await picked.getFile() : picked)
   return {
     live,
     async resolve(segments) {
-      // Live: the file as it is on disk now, read at each request.
-      const file = live ? await picked.getFile() : picked
-      if (segments.length === 0 || (segments.length === 1 && segments[0] === file.name)) return { kind: 'file', file }
+      const file = await read()
+      if (segments.length === 0) return opensInOwnTab(file.name) ? { kind: 'dir' } : { kind: 'file', file }
+      if (segments.length === 1 && segments[0] === file.name) return { kind: 'file', file }
       return null
     },
-    async list() {
-      return null
+    async list(segments) {
+      const file = await read()
+      return segments.length === 0 && opensInOwnTab(file.name) ? [fileEntry(file.name, file)] : null
     },
   }
 }

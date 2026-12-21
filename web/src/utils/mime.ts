@@ -39,3 +39,16 @@ export function contentType(name: string): string {
   const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
   return TYPES[extension] ?? 'application/octet-stream'
 }
+
+/**
+ * The files a browser shows best as a page of its own: a PDF (iOS draws one
+ * in a frame as an image of its first page), a video or a sound (the
+ * browser's own player, full screen on iOS), and plain text (reflowed to the
+ * screen, not zoomed into a frame).
+ */
+const OWN_TAB = /\.(pdf|mp4|m4v|mov|webm|ogv|mp3|m4a|aac|wav|oga|ogg|opus|flac|txt|csv|tsv|json|log|md)$/i
+
+/** Whether the file at `path` opens in a tab of its own, not in the viewer's frame. */
+export function opensInOwnTab(path: string): boolean {
+  return OWN_TAB.test(path)
+}

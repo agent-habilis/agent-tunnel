@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { contentType } from './mime.ts'
+import { contentType, opensInOwnTab } from './mime.ts'
 import { answer, MODE_HEADER, type Reply } from './site.ts'
 import { fileSource, liveSource, pickedEntries, snapshotSource, type DirectoryHandle } from './sources.ts'
 
@@ -113,18 +113,35 @@ test('a snapshot skips a picked path with a parent component', async () => {
 })
 
 test('a file share serves the file at the root and at its name, and nothing else', async () => {
+  const source = fileSource(file('page.html', '<p>hi</p>'))
+  const root = await answer(source, 'GET', '/')
+  expect(root.status).toBe(200)
+  expect(await text(root)).toBe('<p>hi</p>')
+  expect(header(root, 'content-type')).toBe(contentType('page.html'))
+  expect((await answer(source, 'GET', '/page.html')).status).toBe(200)
+  expect((await answer(source, 'GET', '/style.css')).status).toBe(404)
+})
+
+test('a file share of a PDF lists it at the root, as a folder does, so it opens in a tab of its own', async () => {
   const source = fileSource(file('report.pdf', '%PDF'))
   const root = await answer(source, 'GET', '/')
   expect(root.status).toBe(200)
-  expect(await text(root)).toBe('%PDF')
-  expect(header(root, 'content-type')).toBe(contentType('report.pdf'))
-  expect((await answer(source, 'GET', '/report.pdf')).status).toBe(200)
-  expect((await answer(source, 'GET', '/style.css')).status).toBe(404)
+  expect(header(root, 'content-type')).toBe(contentType('index.html'))
+  expect(await text(root)).toContain('<a href="report.pdf">report.pdf</a>')
+  const pdf = await answer(source, 'GET', '/report.pdf')
+  expect(await text(pdf)).toBe('%PDF')
+  expect(header(pdf, 'content-type')).toBe('application/pdf')
+  expect((await answer(source, 'GET', '/other.pdf')).status).toBe(404)
+})
+
+test('the files that open in a tab of their own', () => {
+  for (const name of ['a.pdf', 'b.MP4', 'c.mp3', 'd.txt', 'e.json', 'f.md']) expect(opensInOwnTab(name)).toBe(true)
+  for (const name of ['a.html', 'b.png', 'c.svg', 'd.css']) expect(opensInOwnTab(name)).toBe(false)
 })
 
 test('a file reply says the mode of the share', async () => {
   expect(header(await answer(site(), 'GET', '/'), MODE_HEADER)).toBe('snapshot')
-  expect(header(await answer(fileSource({ getFile: async () => file('a.txt', 'a') }), 'GET', '/'), MODE_HEADER)).toBe('live')
+  expect(header(await answer(fileSource({ getFile: async () => file('a.txt', 'a') }), 'GET', '/a.txt'), MODE_HEADER)).toBe('live')
 })
 
 test('the MIME table matches the native one on a few names', () => {

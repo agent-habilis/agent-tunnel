@@ -10,6 +10,7 @@ import { signal } from 'visage-dom'
 
 import { agentLabel, VIEWER_HEADER } from './utils/agent.ts'
 import { pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar.ts'
+import { opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name.ts'
 import { isFetchRequest, isOwnerQuery, type FetchRequest, type ShellReply, type WorkerSignal } from './utils/messages.ts'
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect.ts'
@@ -155,15 +156,7 @@ async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement): Promise<v
 }
 
 /**
- * The files a browser shows best as a page of its own: a PDF (iOS draws one
- * in a frame as an image of its first page), a video or a sound (the
- * browser's own player, full screen on iOS), and plain text (reflowed to the
- * screen, not zoomed into a frame).
- */
-const OWN_TAB = /\.(pdf|mp4|m4v|mov|webm|ogv|mp3|m4a|aac|wav|oga|ogg|opus|flac|txt|csv|tsv|json|log|md)$/i
-
-/**
- * A link to one of {@link OWN_TAB} opens in a tab of its own, on every
+ * A link to a file that {@link opensInOwnTab} opens in a tab of its own, on every
  * platform alike. This tab stays the tunnel: the worker answers the new tab
  * through it. In the click, so the tab is allowed.
  */
@@ -173,7 +166,7 @@ function openFilesInTab(view: Window): void {
     const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
     if (!link || link.hasAttribute('download')) return
     const url = new URL(link.href, view.location.href)
-    if (url.origin !== location.origin || !OWN_TAB.test(url.pathname)) return
+    if (url.origin !== location.origin || !opensInOwnTab(url.pathname)) return
     event.preventDefault()
     view.open(url.href, '_blank', 'noopener')
   })
