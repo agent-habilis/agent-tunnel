@@ -25,7 +25,7 @@ let hideTimer: ReturnType<typeof setTimeout> | undefined
 function show(next: Content, hideAfterMs?: number): void {
   clearTimeout(hideTimer)
   content.value = next
-  if (!shown.peek()) {
+  if (!shown.value) {
     flushSync()
     document.querySelector('.toast-host')?.getBoundingClientRect()
     shown.value = true
@@ -50,7 +50,7 @@ export function startProgress(title: string, short?: string): void {
 
 /** The share is up, cancelled or failed: the progress toast sinks out. */
 export function endProgress(): void {
-  if (content.peek()?.kind === 'progress') hide()
+  if (content.value?.kind === 'progress') hide()
 }
 
 /**
@@ -73,9 +73,9 @@ export async function copy(text: string): Promise<void> {
 }
 
 /** The host and its toast. The host is a live region: a screen reader reads the toast out. */
-export const ToastView = component(function* (_props, ctx) {
-  ctx.aborted.addEventListener('abort', () => clearTimeout(hideTimer))
-  yield () => {
+export const ToastView = component(function* ToastView() {
+  this.aborted.addEventListener('abort', () => clearTimeout(hideTimer))
+  const render = () => {
     const now = content.value
     return (
       <div class="toast-host" role="status" attrs={{ 'aria-live': 'polite' }} dataset={{ shown: String(shown.value) }}>
@@ -114,4 +114,6 @@ export const ToastView = component(function* (_props, ctx) {
       </div>
     )
   }
+  yield this.client(render)
+  yield render
 })

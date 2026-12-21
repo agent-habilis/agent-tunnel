@@ -9,5 +9,8 @@
     "build": "bun src/server/build.ts dist",
     "dev": "bun --watch src/server/dev.ts",
     "binary": "bun src/server/build.ts dist && bun compile src/server/main.ts --asset dist --trim --outfile agent-tunnel-web"
+  },
+  "dependencies": {
+    "visage": "git+ssh://git@github.com/agent-habilis/visage.git#fe5b11e28dc8566fdce09527d3d9259bec96ebc4"
   }
 }

@@ -12,14 +12,14 @@ const FIGURE =
   'M10 7h2v1h-2zM9 8h4v1h-4zM7 9h7v1h-7zM10 10h2v1h-2zM13 10h1v1h-1zM10 11h2v1h-2zM9 12h1v1h-1zM12 12h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1z'
 
 /** `size` in pixels; without it, the page's CSS sizes the logo. */
-export const HabilisLogo = component<{ size?: number }>(function* (props) {
+export const HabilisLogo = component<{ size?: number }>(function* HabilisLogo(props) {
   yield () => {
-    const size = props.size === undefined ? {} : { width: String(props.size), height: String(props.size) }
+    const size = props.size === undefined ? {} : { width: props.size, height: props.size }
     return svg.svg(
-      { class: 'habilis-logo', attrs: { viewBox: '0 0 16 16', ...size, role: 'img', 'aria-label': 'agent-habilis' } },
-      svg.rect({ attrs: { width: '16', height: '16', rx: '3.5', fill: '#414141' } }),
-      svg.rect({ attrs: { x: '2', y: '2', width: '4', height: '12', rx: '0.75', fill: '#fefefe' } }),
-      svg.path({ attrs: { d: FIGURE, fill: '#b8b8b8', 'shape-rendering': 'crispEdges' } }),
+      { class: 'habilis-logo', viewBox: '0 0 16 16', ...size, role: 'img', attrs: { 'aria-label': 'agent-habilis' } },
+      svg.rect({ width: 16, height: 16, rx: 3.5, fill: '#414141' }),
+      svg.rect({ x: 2, y: 2, width: 4, height: 12, rx: 0.75, fill: '#fefefe' }),
+      svg.path({ d: FIGURE, fill: '#b8b8b8', 'shape-rendering': 'crispEdges' }),
     )
   }
 })

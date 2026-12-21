@@ -14,7 +14,7 @@ const SIBLINGS = [
   ['agent-share', 'https://github.com/agent-habilis/agent-share'],
 ] as const
 
-export const SiteFooter = component<{ class?: string }>(function* (props) {
+export const SiteFooter = component<{ class?: string }>(function* SiteFooter(props) {
   yield () => (
     <footer class={`card row row--wrap row--between site-footer${props.class ? ` ${props.class}` : ''}`}>
       <a class="row habilis-link" href="https://agent-habilis.com" target="_blank" rel="noopener noreferrer">

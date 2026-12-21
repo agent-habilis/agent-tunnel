@@ -436,12 +436,6 @@ textarea,
 }
 
 /* The sharer dashboard (/dashboard). visage's grid shows a hidden box: hide it. */
-/* The view: set in the head before the first paint, so nothing flashes. */
-:root[data-view='app'] #main,
-:root[data-view='landing'] #app,
-:root[data-view='app'] .sitebar-links {
-  display: none;
-}
 #app-idle[hidden],
 #serving[hidden] {
   display: none;
