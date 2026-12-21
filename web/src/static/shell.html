@@ -3,6 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Dark before any style, as agent-tunnel's pages: Safari paints this page
+         from these when it comes back from a file's tab or a Back of the
+         frame, before its first frame, and a light default flashed white. -->
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
     <meta name="agent-tunnel-wasm" content="{{WASM_PATH}}" />
     <title>agent-tunnel</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
