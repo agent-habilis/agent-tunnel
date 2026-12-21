@@ -29,8 +29,29 @@ const NO_CACHE = { 'cache-control': 'no-cache' }
  */
 const EDGE = { 'cache-control': 'public, max-age=0, must-revalidate, s-maxage=31536000' }
 
+/**
+ * visage's development checks and warnings stay on unless its flag module says
+ * otherwise. The flag reads NODE_ENV, but Bun does not carry that constant into
+ * the modules that import it, so no define turns it off (measured). This loads
+ * the flag as `false`: the checks never run in the browser.
+ */
+const visageProduction: import('bun').BunPlugin = {
+  name: 'visage-production',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]visage-dom[\\/]src[\\/]dev[\\/]flag\.ts$/ }, () => ({
+      contents: 'export const DEV = false',
+      loader: 'ts',
+    }))
+  },
+}
+
 async function bundle(entry: string): Promise<string> {
-  const result = await Bun.build({ entrypoints: [path.join(WEB, 'src', entry)], target: 'browser', minify: true })
+  const result = await Bun.build({
+    entrypoints: [path.join(WEB, 'src', entry)],
+    target: 'browser',
+    minify: true,
+    plugins: [visageProduction],
+  })
   if (!result.success) {
     for (const log of result.logs) console.error(log)
     process.exit(1)
