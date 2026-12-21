@@ -4,9 +4,10 @@
  * sharer dashboard. A move between them is no load: the tab is the server,
  * and a load would end the share.
  *
- * The server rendered all of it to HTML (ssr.ts). These take it over node for
- * node (visage's hydrate): nothing is rebuilt, so the first paint is the page,
- * with no blink. A mismatch renders anew and warns in the console.
+ * The server rendered all of it to HTML (render-pages.tsx). These take it over
+ * node for node (visage's hydrate): nothing is rebuilt, so the first paint is
+ * the page, with no blink. A mismatch is repaired in place, and in DEV each
+ * repair warns in the console.
  */
 import { hydrate } from 'visage-dom/hydrate'
 

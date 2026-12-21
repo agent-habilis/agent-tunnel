@@ -55,7 +55,7 @@ function onBackdrop(event: MouseEvent): void {
   if (!inside) finish(false)
 }
 
-export const StopDialog = component(function* () {
+export const StopDialog = component(function* StopDialog() {
   yield () => (
     <dialog
       class="dialog stop-dialog"

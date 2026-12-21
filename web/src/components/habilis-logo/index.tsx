@@ -12,7 +12,7 @@ const FIGURE =
   'M10 7h2v1h-2zM9 8h4v1h-4zM7 9h7v1h-7zM10 10h2v1h-2zM13 10h1v1h-1zM10 11h2v1h-2zM9 12h1v1h-1zM12 12h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1z'
 
 /** `size` in pixels; without it, the page's CSS sizes the logo. */
-export const HabilisLogo = component<{ size?: number }>(function* (props) {
+export const HabilisLogo = component<{ size?: number }>(function* HabilisLogo(props) {
   yield () => {
     const size = props.size === undefined ? {} : { width: String(props.size), height: String(props.size) }
     return svg.svg(

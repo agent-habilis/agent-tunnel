@@ -17,7 +17,7 @@ import { DASHBOARD_PATH } from '../../utils/route.ts'
 type Kind = 'folder' | 'file'
 
 /** `landing`: the landing page's picker, with the ids the end-to-end tests click. */
-export const Picker = component<{ landing?: boolean }>(function* (props) {
+export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
   const pick = (kind: Kind) => {
     // Busy from this click, and said so: the page hears nothing between the
     // dialog closing and the files coming, which takes a while for a big

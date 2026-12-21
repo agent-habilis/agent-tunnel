@@ -4,7 +4,7 @@
  */
 import { component, type Child } from 'visage-dom'
 
-export const StatusBadge = component<{ hue?: string; children?: Child | Child[] }>(function* (props) {
+export const StatusBadge = component<{ hue?: string; children?: Child | Child[] }>(function* StatusBadge(props) {
   yield () => (
     <span class="badge self-start" dataset={props.hue ? { hue: props.hue } : {}}>
       <span class="dot"></span>

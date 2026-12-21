@@ -13,7 +13,7 @@ import { arrowIcon, tunnelIcon } from '../icons/index.ts'
 import { InfoTip } from '../info-tip/index.tsx'
 
 /** No model, no status: the home page shows it only while it shares. */
-export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(function* (props, ctx) {
+export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(function* Status(props) {
   const open = signal(false)
   let root: HTMLElement | null = null
   // A change of state plays once: the badge pops, the state row fades in.
@@ -28,10 +28,10 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
     (event) => {
       if (root && !root.contains(event.target as Node)) open.value = false
     },
-    { signal: ctx.aborted },
+    { signal: this.aborted },
   )
   if (typeof document !== 'undefined')
-    document.addEventListener('keydown', (event) => event.key === 'Escape' && (open.value = false), { signal: ctx.aborted })
+    document.addEventListener('keydown', (event) => event.key === 'Escape' && (open.value = false), { signal: this.aborted })
 
   yield () => {
     const model = props.model.value
@@ -61,7 +61,7 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
             class="status-toggle"
             type="button"
             attrs={{ 'aria-expanded': String(isOpen), 'aria-controls': 'status-panel', 'aria-label': `Connection: ${label}. Show the details` }}
-            onclick={() => (open.value = !open.peek())}
+            onclick={() => (open.value = !open.value)}
           >
             <span class={`status-badge${changes > 0 ? ' status-pop' : ''}`} key={`badge-${tone}`}>
               {tunnelIcon()}

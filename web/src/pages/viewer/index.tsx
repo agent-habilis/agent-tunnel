@@ -12,7 +12,7 @@ import { component, untrack } from 'visage-dom'
 import { Status } from '../../components/status/index.tsx'
 import { startViewer, status } from '../../viewer.ts'
 
-export const ViewerPage = component<{ frame: HTMLIFrameElement }>(function* (props) {
+export const ViewerPage = component<{ frame: HTMLIFrameElement }>(function* ViewerPage(props) {
   // Once, on purpose: the frame is the page's for good.
   startViewer(untrack(() => props.frame))
   yield () => <Status model={status} />

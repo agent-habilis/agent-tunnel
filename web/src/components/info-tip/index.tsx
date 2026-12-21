@@ -13,7 +13,7 @@ import { component, signal, type Child } from 'visage-dom'
 
 import { infoIcon } from '../icons/index.ts'
 
-export const InfoTip = component<{ id: string; label: string; children?: Child | Child[] }>(function* (props, ctx) {
+export const InfoTip = component<{ id: string; label: string; children?: Child | Child[] }>(function* InfoTip(props) {
   const open = signal(false)
   let root: HTMLElement | null = null
   // A press outside closes it. `pointerdown`, not `click`: iOS sends no click
@@ -22,9 +22,9 @@ export const InfoTip = component<{ id: string; label: string; children?: Child |
   if (typeof document !== 'undefined') document.addEventListener(
     'pointerdown',
     (event) => {
-      if (open.peek() && root && !root.contains(event.target as Node)) open.value = false
+      if (open.value && root && !root.contains(event.target as Node)) open.value = false
     },
-    { signal: ctx.aborted },
+    { signal: this.aborted },
   )
   yield () => (
     <span class="info-tip" ref={(element) => (root = element)} dataset={{ open: String(open.value) }}>
@@ -32,7 +32,7 @@ export const InfoTip = component<{ id: string; label: string; children?: Child |
         type="button"
         class="info-btn"
         attrs={{ 'aria-label': props.label, 'aria-describedby': props.id, 'aria-expanded': String(open.value) }}
-        onclick={() => (open.value = !open.peek())}
+        onclick={() => (open.value = !open.value)}
         onkeydown={(event: KeyboardEvent) => {
           if (event.key === 'Escape') open.value = false
         }}

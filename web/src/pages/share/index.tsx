@@ -3,7 +3,7 @@
  * share; sharing, it shows the link, the status, the upload and what the
  * viewers ask for.
  */
-import { component, keyed } from 'visage-dom'
+import { component } from 'visage-dom'
 
 import { InfoTip } from '../../components/info-tip/index.tsx'
 import { HIDDEN_IP, viewers as connected } from '../../connections.ts'
@@ -30,7 +30,7 @@ export function uptimeText(ms: number): string {
  * the card keeps the height it had, so the first row does not shrink it, and
  * a longer list still grows it.
  */
-const EmptyList = component<{ icon: string; title: string; children: string; ghost: boolean }>(function* (props) {
+const EmptyList = component<{ icon: string; title: string; children: string; ghost: boolean }>(function* EmptyList(props) {
   yield () => (
     <div class="empty" dataset={{ ghost: String(props.ghost) }} attrs={props.ghost ? { 'aria-hidden': 'true' } : {}}>
       <span class="i-badge" attrs={{ 'aria-hidden': 'true' }}>
@@ -42,7 +42,7 @@ const EmptyList = component<{ icon: string; title: string; children: string; gho
   )
 })
 
-const Idle = component(function* () {
+const Idle = component(function* Idle() {
   yield () => (
     <section class="card span-12" id="app-idle" attrs={{ 'aria-labelledby': 'h-idle' }}>
       <div class="stack stack--loose">
@@ -58,7 +58,7 @@ const Idle = component(function* () {
   )
 })
 
-const LinkCard = component<{ current: Session }>(function* (props) {
+const LinkCard = component<{ current: Session }>(function* LinkCard(props) {
   const onStop = async () => {
     if (!(await confirmStop())) return
     await stop((apply) =>
@@ -99,7 +99,7 @@ const LinkCard = component<{ current: Session }>(function* (props) {
   }
 })
 
-const StatusCard = component<{ current: Session }>(function* (props) {
+const StatusCard = component<{ current: Session }>(function* StatusCard(props) {
   yield () => {
     const current = props.current
     return (
@@ -136,7 +136,7 @@ const StatusCard = component<{ current: Session }>(function* (props) {
   }
 })
 
-const UploadCard = component(function* () {
+const UploadCard = component(function* UploadCard() {
   yield () => {
     const values = samples.value
     const top = Math.max(...values, 1)
@@ -170,7 +170,7 @@ const UploadCard = component(function* () {
 })
 
 /** The viewers, 1 row per connection: who, from where, how fast, and on what page. */
-const ConnectionsCard = component(function* () {
+const ConnectionsCard = component(function* ConnectionsCard() {
   yield () => {
     const list = connected.value
     const now = Date.now()
@@ -188,39 +188,33 @@ const ConnectionsCard = component(function* () {
               Open the link on another device to see it here.
             </EmptyList>
             <ul class="connections" id="connections">
-              {keyed(
-                list,
-                (viewer) => viewer.id,
-                (viewer) => {
-                  return (
-                    <li class="connection">
-                      <span class="connection-who">
-                        <span class="strong">{viewer.name}</span>
-                        <span class="quiet">{viewer.agent ?? '—'}</span>
+              {list.map((viewer) => (
+                <li class="connection" key={viewer.id}>
+                  <span class="connection-who">
+                    <span class="strong">{viewer.name}</span>
+                    <span class="quiet">{viewer.agent ?? '—'}</span>
+                  </span>
+                  <span class="connection-where">
+                    <span>{viewer.path}</span>
+                    {viewer.ip === HIDDEN_IP ? (
+                      <span
+                        class="quiet"
+                        title="On the same network, a browser shows a random .local name in place of its IP, so that no site learns it."
+                      >
+                        {HIDDEN_IP}
                       </span>
-                      <span class="connection-where">
-                        <span>{viewer.path}</span>
-                        {viewer.ip === HIDDEN_IP ? (
-                          <span
-                            class="quiet"
-                            title="On the same network, a browser shows a random .local name in place of its IP, so that no site learns it."
-                          >
-                            {HIDDEN_IP}
-                          </span>
-                        ) : (
-                          <span class="mono quiet">{viewer.ip ?? '—'}</span>
-                        )}
-                      </span>
-                      <span class="connection-speed">
-                        <span>{viewer.pingMs === null ? '—' : formatRtt(viewer.pingMs)}</span>
-                        <span class="quiet">{formatRate(viewer.rate)}</span>
-                      </span>
-                      <span class="connection-page mono">{viewer.page ?? '—'}</span>
-                      <span class="connection-since quiet">{uptimeText(now - viewer.openedMs)}</span>
-                    </li>
-                  )
-                },
-              )}
+                    ) : (
+                      <span class="mono quiet">{viewer.ip ?? '—'}</span>
+                    )}
+                  </span>
+                  <span class="connection-speed">
+                    <span>{viewer.pingMs === null ? '—' : formatRtt(viewer.pingMs)}</span>
+                    <span class="quiet">{formatRate(viewer.rate)}</span>
+                  </span>
+                  <span class="connection-page mono">{viewer.page ?? '—'}</span>
+                  <span class="connection-since quiet">{uptimeText(now - viewer.openedMs)}</span>
+                </li>
+              ))}
             </ul>
           </div>
         </div>
@@ -229,7 +223,7 @@ const ConnectionsCard = component(function* () {
   }
 })
 
-const ActivityCard = component(function* () {
+const ActivityCard = component(function* ActivityCard() {
   yield () => {
     const requests = served.value
     return (
@@ -243,18 +237,14 @@ const ActivityCard = component(function* () {
               Open the link to see them here.
             </EmptyList>
             <ul class="activity" id="activity">
-              {keyed(
-                requests,
-                (request) => request.id,
-                (request) => (
-                  <li class="activity-row">
-                    <span class="mono quiet">{request.method}</span>
-                    <span class="mono activity-path">{request.path}</span>
-                    <span class={`activity-status${request.status >= 400 ? ' activity-error' : ''}`}>{String(request.status)}</span>
-                    <span class="quiet">{new Date(request.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
-                  </li>
-                ),
-              )}
+              {requests.map((request) => (
+                <li class="activity-row" key={request.id}>
+                  <span class="mono quiet">{request.method}</span>
+                  <span class="mono activity-path">{request.path}</span>
+                  <span class={`activity-status${request.status >= 400 ? ' activity-error' : ''}`}>{String(request.status)}</span>
+                  <span class="quiet">{new Date(request.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                </li>
+              ))}
             </ul>
           </div>
         </div>
@@ -263,7 +253,7 @@ const ActivityCard = component(function* () {
   }
 })
 
-const Sharing = component<{ current: Session }>(function* (props) {
+const Sharing = component<{ current: Session }>(function* Sharing(props) {
   yield () => (
     <div id="serving" class="span-12 bento">
       <LinkCard current={props.current} />
@@ -276,7 +266,7 @@ const Sharing = component<{ current: Session }>(function* (props) {
 })
 
 /** The page's content: the idle card, or the share. */
-export const SharePage = component(function* () {
+export const SharePage = component(function* SharePage() {
   yield () => {
     const current = session.value
     return (

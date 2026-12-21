@@ -36,7 +36,7 @@ const hidden = { 'aria-hidden': 'true' }
  * an app. There is no way to turn Reader off; this only makes Safari less
  * likely to offer it.
  */
-export const HomePage = component(function* () {
+export const HomePage = component(function* HomePage() {
   yield () => (
     <main class="bento" id="main">
       <section class="card span-12 hero" id="overview" attrs={{ 'aria-labelledby': 'h-hero' }}>

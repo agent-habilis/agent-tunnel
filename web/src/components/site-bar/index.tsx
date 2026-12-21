@@ -8,7 +8,7 @@ import { component } from 'visage-dom'
 import { onScreenLink } from '../../screen.ts'
 import { HOME_PATH } from '../../utils/route.ts'
 
-export const SiteBar = component(function* () {
+export const SiteBar = component(function* SiteBar() {
   yield () => (
     <header class="sitebar">
       <nav class="sitebar-box" attrs={{ 'aria-label': 'Main' }}>

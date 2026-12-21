@@ -86,7 +86,7 @@ const [shellJs, homeJs, swJs, binary] = await Promise.all([
   wasm(),
 ])
 /**
- * The HTML of the components, rendered once at start (ssr.ts): the pages are
+ * The HTML of the components, rendered once at start (render-pages.tsx): the pages are
  * painted before a script runs, and the browser renders the same over them.
  * In a child process run from web/: Bun reads the tsconfig of the directory it
  * starts in, and web/'s has the JSX and visage-dom of the components.
