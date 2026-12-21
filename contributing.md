@@ -10,8 +10,7 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
 - `web/`: the web server, the pages, and the TS code. In `web/src/`: the
   entry points (`home.tsx`, `shell.ts`, `sw.ts`), `pages/` (a screen each),
   `components/` (the parts they share), `utils/` (the libraries), on
-  [visage-dom](https://github.com/agent-habilis/visage), vendored in
-  `web/vendor/visage-dom/`.
+  visage-dom (see [visage](#visage)).
 - `scripts/`: setup, the wasm build, and the fixture generator.
 - `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
 - `tasks/`: the `cargo task` runner: the CI gate and the dev tasks.
@@ -26,13 +25,51 @@ Prerequisites:
   installs at the first build.
 - [Bun](https://bun.sh).
 - On macOS: `brew install llvm`. Apple clang cannot compile C to wasm.
+- SSH access to GitHub with a key that can read
+  [agent-habilis/visage](https://github.com/agent-habilis/visage), a private
+  repo (see [visage](#visage)).
 
 Build the app and start the web server:
 
 ```sh
 cargo task web-wasm         # the pinned wasm-bindgen into .tools/, then the build
+(cd web && bun install)     # visage, from GitHub over SSH
 bun web/server.ts           # http://localhost:3000/
 ```
+
+### visage
+
+The pages use visage-dom, the view runtime of
+[visage](https://github.com/agent-habilis/visage). `web/package.json` pins
+the visage repo to a full commit sha, over SSH:
+`git+ssh://git@github.com/agent-habilis/visage.git#<sha>`. `bun install`
+puts the whole repo in `web/node_modules/visage/`, and `web/tsconfig.json`
+maps `visage-dom` and `visage-dom/*` to its TypeScript source. Bun follows
+these paths, so there is no build step.
+
+To move to a new visage commit:
+
+1. Put the full sha in `web/package.json`.
+2. In `web/`, run `bun install`. It updates `web/bun.lock`.
+3. Run `cargo task web`.
+
+The web, e2e and dev tasks install `web/` only if `web/node_modules/` is
+not there. After a change of the sha, run `bun install` in `web/` yourself.
+
+Do not use `using` or the visage resources (`interval`, `listen`, ...) in
+`web/`: they need `DisposableStack`, which Safari has from 27.3 only.
+Cleanup goes through `this.aborted` and `try`/`finally`.
+
+The visage repo is private, so each install needs a key that can read it:
+
+- **CI**: the `VISAGE_DEPLOY_KEY` repository secret holds the private half
+  of a read-only deploy key of agent-habilis/visage. Only the step that
+  installs `web/` loads it, into an ssh-agent that ends with the step. The
+  clone checks the pinned host key of github.com. A pull request from a fork
+  gets no secret, so its run stops with an error that says so.
+- **Docker**: `docker build --ssh default` gives the build your SSH agent.
+  Only the `deps` stage of the Dockerfile uses it, and the image gets
+  `node_modules/visage` with no key in it.
 
 Share a folder from a terminal:
 
@@ -74,7 +111,7 @@ The image serves the web app on port 3000. Production runs this image
 behind a Cloudflare tunnel.
 
 ```sh
-docker build -t agent-tunnel-web .
+docker build --ssh default -t agent-tunnel-web .   # see visage, above
 docker run --rm -p 3000:3000 agent-tunnel-web
 ```
 

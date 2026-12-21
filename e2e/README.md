@@ -8,6 +8,7 @@ test library is needed.
 ## Run
 
 ```sh
+(cd web && bun install)           # visage, for web/server.ts (contributing.md)
 cd e2e
 bun install
 bun run.ts all                    # build, then every scenario
