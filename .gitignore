@@ -1,6 +1,7 @@
 target/
 node_modules/
 web/dist/
+web/agent-tunnel-web
 web/src/wasm-path.ts
 crates/agent-tunnel-wasm/dist/
 .DS_Store

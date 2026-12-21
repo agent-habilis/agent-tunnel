@@ -6,8 +6,12 @@
 #
 #   docker build -t agent-tunnel-web .
 #   docker run --rm -p 3000:3000 agent-tunnel-web
+#
+# The image holds 1 file: the server compiled by `bun compile`, with every
+# file it sends built ahead of time and embedded (web/build.ts, web/main.ts).
 
-ARG BUN_VERSION=1.4.5
+# The same as `packageManager` in package.json.
+ARG BUN_VERSION=1.5.0
 
 FROM oven/bun:${BUN_VERSION}-slim AS bun
 
@@ -34,12 +38,26 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/crates/agent-tunnel-wasm/target \
     bun scripts/build-wasm.ts
 
-FROM bun
-WORKDIR /app
+# The server, compiled ahead of time for the platform of the image, so it
+# builds on that platform: `bun compile` makes machine code for its own.
+FROM bun AS server
+WORKDIR /src
+# The workspace: Bun's type declarations, which the compile type checks with.
+COPY package.json bun.lock ./
+COPY web/package.json web/
+COPY e2e/package.json e2e/
+RUN bun install --frozen-lockfile
 COPY web ./web
 COPY fixtures/site ./fixtures/site
 COPY --from=wasm /src/crates/agent-tunnel-wasm/dist ./crates/agent-tunnel-wasm/dist
-USER bun
-ENV PORT=3000
+RUN bun web/build.ts web/dist
+WORKDIR /src/web
+RUN bun compile main.ts --asset dist --trim --outfile /agent-tunnel-web
+
+# glibc and nothing else: the binary needs libc, libm and the loader, as any
+# Bun executable does. No shell, no package manager, and not root.
+FROM gcr.io/distroless/base-nossl-debian12:nonroot
+COPY --from=server /agent-tunnel-web /agent-tunnel-web
+ENV PORT=3000 NODE_ENV=production
 EXPOSE 3000
-CMD ["bun", "web/server.ts"]
+ENTRYPOINT ["/agent-tunnel-web"]

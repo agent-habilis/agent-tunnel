@@ -143,9 +143,10 @@ flowchart TD
 
 ### The parts
 
-- **Web server** (`web/server.ts`): sends the home page, the shell, the
-  service worker, the JS, and the wasm. It has no state, and it does not
-  take part in a share.
+- **Web server** (`web/serve.ts`): sends the home page, the shell, the
+  service worker, the JS, and the wasm, all built ahead of time
+  (`web/build.ts`). It has no state, and it does not take part in a share.
+  In production it is 1 binary, compiled by `bun compile` (`web/main.ts`).
 - **Shell** (`web/src/shell.ts`): the page at the link. It holds 1 tunnel
   to the provider, shows the status bar, and shows the shared site in a
   frame.

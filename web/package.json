@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "bun test",
-    "typecheck": "bun check"
+    "typecheck": "bun check",
+    "build": "bun build.ts dist",
+    "compile": "bun build.ts dist && bun compile main.ts --asset dist --trim --outfile agent-tunnel-web"
   }
 }

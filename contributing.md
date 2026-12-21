@@ -80,6 +80,17 @@ docker build -t agent-tunnel-web .
 docker run --rm -p 3000:3000 agent-tunnel-web
 ```
 
+It holds 1 file, on a distroless glibc base: the server compiled by
+`bun compile`. `web/build.ts` builds every file the server sends ahead of
+time (the bundles, the rendered pages, their br and gzip bytes, the wasm and
+the sample site) into `web/dist/`, and the compile embeds that folder. The
+compiled entry, `web/main.ts`, only reads and serves it. The same, outside
+Docker:
+
+```sh
+cd web && bun run compile   # web/agent-tunnel-web, for this machine
+```
+
 ### The edge
 
 The app is resolved in the browser, so Cloudflare serves it from its cache
