@@ -13,7 +13,10 @@ export type Viewing = { provider: Provider; chrome: Chrome; page: Page };
 
 /** A native provider of `fixtures/site`, and a Chrome that shows it. */
 export async function viewSample(ctx: Context, args: string[] = []): Promise<Viewing> {
-  const [provider, chrome] = await Promise.all([ctx.provider("provider", ["folder", SAMPLE_SITE, ...args]), ctx.chrome("viewer")]);
+  const [provider, chrome] = await Promise.all([
+    ctx.provider("provider", ["folder", SAMPLE_SITE, ...args]),
+    ctx.chrome("viewer"),
+  ]);
   const page = await chrome.page();
   const started = Date.now();
   await page.goto(provider.link);
@@ -31,7 +34,9 @@ export async function shareFromHome(ctx: Context, page: Page, button: string, se
   if (setup) await page.evaluate(setup);
   const started = Date.now();
   await page.send("Runtime.evaluate", { expression: `document.querySelector('${button}').click()`, userGesture: true });
-  const link = await until("the home page shows a link", () => page.evaluate<string>(`document.querySelector('#link')?.value ?? ''`));
+  const link = await until("the home page shows a link", () =>
+    page.evaluate<string>(`document.querySelector('#link')?.value ?? ''`),
+  );
   ctx.log(`the tab shares in ${Date.now() - started} ms: ${link}`);
   return link;
 }

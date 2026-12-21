@@ -62,7 +62,7 @@ function stripComments(text: string): string {
 function blankStrings(text: string): string {
   return text.replace(LEXEME, (lexeme) => {
     if (lexeme.startsWith("/*") || lexeme.startsWith("//")) return lexeme;
-    return /^b?r?#*"/.test(lexeme) ? "\"\"" : lexeme;
+    return /^b?r?#*"/.test(lexeme) ? '""' : lexeme;
   });
 }
 
@@ -314,7 +314,10 @@ function countGenericNames(raw: string): number {
   const text = blankStrings(raw.replace(/\/\/[^\n]*/g, ""));
   const allowed = /^(?:[TUEKVFIRS]|[A-Z][A-Za-z]{2,})$/;
   let count = 0;
-  const decls = [...text.matchAll(/\b(?:fn|struct|enum|trait|type|union) \w+<([^>{;()]*)>/g), ...text.matchAll(/^\s*impl<([^>{;()]*)>/gm)];
+  const decls = [
+    ...text.matchAll(/\b(?:fn|struct|enum|trait|type|union) \w+<([^>{;()]*)>/g),
+    ...text.matchAll(/^\s*impl<([^>{;()]*)>/gm),
+  ];
   for (const m of decls) {
     for (const part of (m[1] ?? "").split(",")) {
       const name = part.trim().split(/[:\s=]/)[0] ?? "";
@@ -327,7 +330,26 @@ function countGenericNames(raw: string): number {
 
 // The letter-deleted abbreviations of identifiers (N13). A word in a comment, a string or an attribute
 // does not count, and neither does a path such as `rand::rng`.
-const ABBREVIATIONS = new Set(["ctx", "addr", "conn", "msg", "buf", "opts", "prev", "req", "resp", "idx", "cfg", "tmp", "attr", "cmd", "ident", "rng", "pos", "sig"]);
+const ABBREVIATIONS = new Set([
+  "ctx",
+  "addr",
+  "conn",
+  "msg",
+  "buf",
+  "opts",
+  "prev",
+  "req",
+  "resp",
+  "idx",
+  "cfg",
+  "tmp",
+  "attr",
+  "cmd",
+  "ident",
+  "rng",
+  "pos",
+  "sig",
+]);
 function countAbbrevNames(raw: string): number {
   const text = blankStrings(stripComments(raw))
     .split("\n")
@@ -388,16 +410,39 @@ function countPubImplInto(raw: string): number {
 // Such a crate counts 1 in its lib.rs, so it needs a row with the reason (D2).
 function countCrateWithoutExample(file: string): number {
   if (!/^crates\/[^/]+\/src\/lib\.rs$/.test(file)) return 0;
-  const proc = spawnSync("git", ["grep", "-l", "--untracked", "-E", "^\\s*(///|//!).*```", "--", path.dirname(file)], { cwd: ROOT, encoding: "utf8" });
+  const proc = spawnSync("git", ["grep", "-l", "--untracked", "-E", "^\\s*(///|//!).*```", "--", path.dirname(file)], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
   return (proc.stdout ?? "").trim() === "" ? 1 : 0;
 }
 
 // The doc comments that only restate the name of their item: every word of the comment is a word of
 // the identifier or a stopword, as in `/// Returns the foo.` on `fn foo`. A comment that adds a word
 // about the value, the error or the reason is not counted (D7).
-const RESTATE_STOP = new Set(["the", "a", "an", "of", "to", "for", "returns", "return", "get", "gets", "set", "sets", "new", "creates", "create"]);
+const RESTATE_STOP = new Set([
+  "the",
+  "a",
+  "an",
+  "of",
+  "to",
+  "for",
+  "returns",
+  "return",
+  "get",
+  "gets",
+  "set",
+  "sets",
+  "new",
+  "creates",
+  "create",
+]);
 function identWords(name: string): string[] {
-  return name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[_\s]+/).map((w) => w.toLowerCase()).filter(Boolean);
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[_\s]+/)
+    .map((w) => w.toLowerCase())
+    .filter(Boolean);
 }
 function countRestatingDocs(text: string): number {
   const lines = text.split("\n");
@@ -413,9 +458,15 @@ function countRestatingDocs(text: string): number {
       if (trimmed === "") doc = [];
       continue;
     }
-    const item = trimmed.match(/^(?:pub(?:\([^)]*\))?\s+)?(?:const\s+|async\s+|unsafe\s+)*(?:fn|struct|enum|trait|type|const|static)\s+(\w+)/);
+    const item = trimmed.match(
+      /^(?:pub(?:\([^)]*\))?\s+)?(?:const\s+|async\s+|unsafe\s+)*(?:fn|struct|enum|trait|type|const|static)\s+(\w+)/,
+    );
     if (item && doc.length > 0) {
-      const words = doc.join(" ").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+      const words =
+        doc
+          .join(" ")
+          .toLowerCase()
+          .match(/[a-z0-9]+/g) ?? [];
       const own = new Set([...identWords(item[1] ?? ""), ...RESTATE_STOP]);
       if (words.length > 0 && words.every((w) => own.has(w))) count++;
     }
@@ -428,13 +479,78 @@ function countRestatingDocs(text: string): number {
 // is imported on its own, and is a function here (or a std function), is a top-level function that a
 // call should qualify with its module (O23).
 let fnAndModNames: { fns: Set<string>; mods: Set<string> } | undefined;
-const NOT_FNS = new Set(["test", "mpsc", "presets", "fmt", "oneshot", "memory", "io", "catch_panic", "atomic", "webrtc", "test_relay", "tuning", "watch", "thread", "fs", "path", "time", "env", "net", "sync", "mem", "ptr", "iter", "hash", "error", "collections", "cmp", "any", "ops", "str", "vec", "process", "convert", "borrow", "marker", "num", "future", "task", "stream", "signal", "timeout", "sleep_until"]);
-const STD_FNS = new Set(["swap", "replace", "take", "spawn", "sleep", "channel", "identity", "min", "max", "size_of", "from_fn", "once", "repeat", "empty", "unbounded_channel", "read_to_string", "write"]);
+const NOT_FNS = new Set([
+  "test",
+  "mpsc",
+  "presets",
+  "fmt",
+  "oneshot",
+  "memory",
+  "io",
+  "catch_panic",
+  "atomic",
+  "webrtc",
+  "test_relay",
+  "tuning",
+  "watch",
+  "thread",
+  "fs",
+  "path",
+  "time",
+  "env",
+  "net",
+  "sync",
+  "mem",
+  "ptr",
+  "iter",
+  "hash",
+  "error",
+  "collections",
+  "cmp",
+  "any",
+  "ops",
+  "str",
+  "vec",
+  "process",
+  "convert",
+  "borrow",
+  "marker",
+  "num",
+  "future",
+  "task",
+  "stream",
+  "signal",
+  "timeout",
+  "sleep_until",
+]);
+const STD_FNS = new Set([
+  "swap",
+  "replace",
+  "take",
+  "spawn",
+  "sleep",
+  "channel",
+  "identity",
+  "min",
+  "max",
+  "size_of",
+  "from_fn",
+  "once",
+  "repeat",
+  "empty",
+  "unbounded_channel",
+  "read_to_string",
+  "write",
+]);
 function declaredNames(): { fns: Set<string>; mods: Set<string> } {
   if (fnAndModNames) return fnAndModNames;
   const fns = new Set<string>();
   const mods = new Set<string>();
-  const proc = spawnSync("git", ["grep", "-h", "--untracked", "-E", "(^|[[:space:]])(fn|mod)[[:space:]]+[a-z_][a-z0-9_]*", "--", "crates"], { cwd: ROOT, encoding: "utf8" });
+  const proc = spawnSync(
+    "git",
+    ["grep", "-h", "--untracked", "-E", "(^|[[:space:]])(fn|mod)[[:space:]]+[a-z_][a-z0-9_]*", "--", "crates"],
+    { cwd: ROOT, encoding: "utf8" },
+  );
   for (const line of (proc.stdout ?? "").split("\n")) {
     for (const m of line.matchAll(/\bfn\s+([a-z_][a-z0-9_]*)/g)) fns.add(m[1] ?? "");
     for (const m of line.matchAll(/\bmod\s+([a-z_][a-z0-9_]*)/g)) mods.add(m[1] ?? "");
@@ -446,7 +562,9 @@ function countFnImports(raw: string): number {
   const { fns, mods } = declaredNames();
   const text = stripComments(raw);
   let count = 0;
-  for (const m of text.matchAll(/^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?use[ \t]+(?:[A-Za-z_][A-Za-z0-9_]*::)*([a-z_][a-z0-9_]*)[ \t]*;/gm)) {
+  for (const m of text.matchAll(
+    /^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?use[ \t]+(?:[A-Za-z_][A-Za-z0-9_]*::)*([a-z_][a-z0-9_]*)[ \t]*;/gm,
+  )) {
     const name = m[1] ?? "";
     if ((fns.has(name) || STD_FNS.has(name)) && !mods.has(name) && !NOT_FNS.has(name)) count++;
   }
@@ -527,7 +645,49 @@ function countStrReplace(raw: string): number {
 // the fn name, or a filler word. A message that adds a word about the value, the reason or the invariant
 // is not counted. Format placeholders such as `{name}` are not words. A human still judges a message that
 // adds a word but no reason.
-const MESSAGE_FILLER = new Set(["the", "a", "an", "to", "of", "is", "are", "be", "in", "on", "for", "and", "or", "as", "at", "by", "it", "its", "with", "no", "not", "never", "always", "should", "must", "can", "cannot", "could", "failed", "fail", "fails", "failure", "error", "errors", "unable", "ok", "succeeds", "succeed", "works", "expected", "got"]);
+const MESSAGE_FILLER = new Set([
+  "the",
+  "a",
+  "an",
+  "to",
+  "of",
+  "is",
+  "are",
+  "be",
+  "in",
+  "on",
+  "for",
+  "and",
+  "or",
+  "as",
+  "at",
+  "by",
+  "it",
+  "its",
+  "with",
+  "no",
+  "not",
+  "never",
+  "always",
+  "should",
+  "must",
+  "can",
+  "cannot",
+  "could",
+  "failed",
+  "fail",
+  "fails",
+  "failure",
+  "error",
+  "errors",
+  "unable",
+  "ok",
+  "succeeds",
+  "succeed",
+  "works",
+  "expected",
+  "got",
+]);
 function wordsOf(text: string): string[] {
   return identWords(text.replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")).flatMap((word) => word.match(/[a-z]+|[0-9]+/g) ?? []);
 }
@@ -566,17 +726,71 @@ function countRestatingMessages(raw: string): number {
 // The `//` comments that only say again what the next line of code does (D6): every word of the comment is a
 // word of that line, a filler word, or a verb that names a basic step (`set`, `loop`, `return`). A comment that
 // adds a word about the reason is not counted.
-const COMMENT_STEP_WORDS = new Set(["set", "sets", "get", "gets", "call", "calls", "return", "returns", "create", "creates", "loop", "loops", "check", "checks", "increment", "increments", "decrement", "start", "starts", "run", "runs", "add", "adds", "define", "defines", "declare", "declares", "initialize", "initializes", "this", "we", "now", "then", "here", "if", "else", "each", "every", "over", "all", "into", "from", "new", "variable", "function", "value", "result", "list", "item", "items"]);
+const COMMENT_STEP_WORDS = new Set([
+  "set",
+  "sets",
+  "get",
+  "gets",
+  "call",
+  "calls",
+  "return",
+  "returns",
+  "create",
+  "creates",
+  "loop",
+  "loops",
+  "check",
+  "checks",
+  "increment",
+  "increments",
+  "decrement",
+  "start",
+  "starts",
+  "run",
+  "runs",
+  "add",
+  "adds",
+  "define",
+  "defines",
+  "declare",
+  "declares",
+  "initialize",
+  "initializes",
+  "this",
+  "we",
+  "now",
+  "then",
+  "here",
+  "if",
+  "else",
+  "each",
+  "every",
+  "over",
+  "all",
+  "into",
+  "from",
+  "new",
+  "variable",
+  "function",
+  "value",
+  "result",
+  "list",
+  "item",
+  "items",
+]);
 function countRestatingComments(raw: string): number {
   const lines = raw.split("\n");
   let count = 0;
   for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*\/\/(?![\/!])/.test(lines[i] ?? "") || /^\s*\/\/(?![\/!])/.test(lines[i - 1] ?? "")) continue;
+    if (!/^\s*\/\/(?![/!])/.test(lines[i] ?? "") || /^\s*\/\/(?![/!])/.test(lines[i - 1] ?? "")) continue;
     let end = i;
-    while (/^\s*\/\/(?![\/!])/.test(lines[end + 1] ?? "")) end++;
+    while (/^\s*\/\/(?![/!])/.test(lines[end + 1] ?? "")) end++;
     const code = (lines[end + 1] ?? "").trim();
     if (code === "" || code.startsWith("//") || code.startsWith("#[")) continue;
-    const note = lines.slice(i, end + 1).map((line) => line.replace(/^\s*\/\/\s?/, "")).join(" ");
+    const note = lines
+      .slice(i, end + 1)
+      .map((line) => line.replace(/^\s*\/\/\s?/, ""))
+      .join(" ");
     const noteWords = wordsOf(note);
     const known = new Set([...wordsOf(code), ...MESSAGE_FILLER, ...COMMENT_STEP_WORDS]);
     if (noteWords.length > 0 && noteWords.every((word) => known.has(word))) count++;
@@ -588,14 +802,16 @@ function countRestatingComments(raw: string): number {
 // A line counts when its text is one of these shapes: a statement that starts with a keyword and ends
 // with `;` or `{`, a call or an assignment that ends with `;`, or a bare closing bracket. The compiler
 // already rejects a `///` on a statement (`unused_doc_comments`) and a misplaced `//!`.
-const KEYWORD_STATEMENT = /^(?:let|const|static|type|pub|fn|struct|enum|trait|impl|mod|if|else|for|while|loop|match|return|break|continue|unsafe|async)\b.*[;{]$|^use\s+\w+(?:::[\w{}*, ]+)*;$/;
-const CALL_STATEMENT = /^[\w.:]+(?:::<[^>]*>)?\((?:[^()]|\([^()]*\))*\)(?:\.\w+(?:::<[^>]*>)?\((?:[^()]|\([^()]*\))*\)|\.await)*\??;$/;
-const ASSIGN_STATEMENT = /^[\w.\[\]]+\s*(?:[-+*|&^]?=)\s*[^=;\s][^;]*;$/;
+const KEYWORD_STATEMENT =
+  /^(?:let|const|static|type|pub|fn|struct|enum|trait|impl|mod|if|else|for|while|loop|match|return|break|continue|unsafe|async)\b.*[;{]$|^use\s+\w+(?:::[\w{}*, ]+)*;$/;
+const CALL_STATEMENT =
+  /^[\w.:]+(?:::<[^>]*>)?\((?:[^()]|\([^()]*\))*\)(?:\.\w+(?:::<[^>]*>)?\((?:[^()]|\([^()]*\))*\)|\.await)*\??;$/;
+const ASSIGN_STATEMENT = /^[\w.[\]]+\s*(?:[-+*|&^]?=)\s*[^=;\s][^;]*;$/;
 const CLOSING_BRACKET = /^[})\]]+[;,]?$/;
 function countCommentedOutCode(raw: string): number {
   let count = 0;
   for (const line of raw.split("\n")) {
-    const note = /^\s*\/\/(?![\/!])\s*(.*?)\s*$/.exec(line)?.[1];
+    const note = /^\s*\/\/(?![/!])\s*(.*?)\s*$/.exec(line)?.[1];
     if (note === undefined) continue;
     if ([KEYWORD_STATEMENT, CALL_STATEMENT, ASSIGN_STATEMENT, CLOSING_BRACKET].some((shape) => shape.test(note))) count++;
   }
@@ -656,7 +872,8 @@ const RULES: Rule[] = [
   },
   {
     name: "operator",
-    pattern: /^\s*impl(<[^>]*>)?\s+(std::ops::|ops::)?(Add|Sub|Mul|Div|Rem|Neg|Not|Index|IndexMut|BitAnd|BitOr|BitXor|Shl|Shr)(Assign)?\b/,
+    pattern:
+      /^\s*impl(<[^>]*>)?\s+(std::ops::|ops::)?(Add|Sub|Mul|Div|Rem|Neg|Not|Index|IndexMut|BitAnd|BitOr|BitXor|Shl|Shr)(Assign)?\b/,
     glob: "crates/**/*.rs",
     why: "An operator overload has a math or logic meaning only (a frame advances by frames, a flag set joins flags). Any other use needs a line in style-check.allow with a reason.",
   },
@@ -728,7 +945,8 @@ const RULES: Rule[] = [
   },
   {
     name: "doc_basics",
-    pattern: /^\s*\/\/[\/!].*\b(?:this is an? (?:function|struct|trait|method|type|module|enum)|an? (?:struct|trait|enum) that|returns an? (?:Result|Option)\b)/i,
+    pattern:
+      /^\s*\/\/[/!].*\b(?:this is an? (?:function|struct|trait|method|type|module|enum)|an? (?:struct|trait|enum) that|returns an? (?:Result|Option)\b)/i,
     glob: "*.rs",
     why: "A doc comment does not explain Rust: no `this is a function`, no `a struct that`, no `returns a Result` (D6). It says what the item does.",
   },
@@ -904,9 +1122,7 @@ function main(): number {
     const [rule = "", file = ""] = key.split("|");
     const limit = allowed.get(key)?.count ?? 0;
     if (count > limit) {
-      problems.push(
-        `style-check: [${rule}] ${file}: ${count} matching line(s), ${limit} allowed. ${why.get(rule)}`,
-      );
+      problems.push(`style-check: [${rule}] ${file}: ${count} matching line(s), ${limit} allowed. ${why.get(rule)}`);
     }
   }
   for (const [key, entry] of [...allowed].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {

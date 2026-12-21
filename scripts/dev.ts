@@ -5,7 +5,7 @@
  *
  *   bun scripts/dev.ts [--tailnet] [--port <n>] [-- <agent-tunnel args>]
  *
- * - The web app: `bun --watch web/server.ts` on `localhost:<port>` (3000).
+ * - The web app: `bun --watch web/src/server/dev.ts` on `localhost:<port>` (3000).
  * - `--tailnet`: `tailscale serve` puts it on
  *   `https://<this machine>.<tailnet>.ts.net:<port>`, for the tailnet only.
  *   HTTPS, because a browser runs a service worker on HTTPS or `localhost`
@@ -118,7 +118,7 @@ async function waitFor(url: string, what: string): Promise<void> {
 const { tailnet, port, args } = parse(process.argv.slice(2))
 if (!existsSync(PROVIDER)) fail('no provider build: run `cargo task dev`, or `cargo build -p agent-tunnel`')
 
-start('the web server', ['bun', '--watch', 'web/server.ts'], { PORT: String(port) })
+start('the web server', ['bun', '--watch', 'web/src/server/dev.ts'], { PORT: String(port) })
 await waitFor(`http://localhost:${port}/`, 'the web server')
 
 let webUrl = `http://localhost:${port}`

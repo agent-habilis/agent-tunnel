@@ -7,6 +7,10 @@ export default {
   checks: "images load; the address bar and title follow; refresh, Back and deep links land right",
   async run(ctx) {
     const { chrome, page } = await viewSample(ctx);
-    await checkGallery(page, (url) => chrome.newPage(url), (m) => ctx.log(m));
+    await checkGallery(
+      page,
+      (url) => chrome.newPage(url),
+      (m) => ctx.log(m),
+    );
   },
 } satisfies Scenario;
