@@ -134,6 +134,33 @@ test('a file share of a PDF lists it at the root, as a folder does, so it opens 
   expect((await answer(source, 'GET', '/other.pdf')).status).toBe(404)
 })
 
+test('the listing of a single file says the mode and leaves out the modified time', async () => {
+  const live = fileSource({ getFile: async () => file('report.pdf', '%PDF') })
+  const root = await answer(live, 'GET', '/')
+  expect(header(root, MODE_HEADER)).toBe('live')
+  expect(await text(root)).toMatch(/<td>-<\/td>/)
+})
+
+test('a folder listing says the mode', async () => {
+  const folder = snapshotSource([{ path: 'docs/a.txt', file: file('a.txt', 'a') }])
+  const listing = await answer(folder, 'GET', '/docs/')
+  expect(await text(listing)).toContain('a.txt')
+  expect(header(listing, MODE_HEADER)).toBe('snapshot')
+})
+
+test('a shared dotfile is served at the root: the listing hides dot names', async () => {
+  const root = await answer(fileSource(file('.notes.txt', 'hi')), 'GET', '/')
+  expect(await text(root)).toBe('hi')
+})
+
+test('every own-tab file has a type the browser shows or plays', () => {
+  const extensions = ['pdf', 'mp4', 'm4v', 'mov', 'webm', 'ogv', 'mp3', 'm4a', 'aac', 'wav', 'oga', 'ogg', 'opus', 'flac', 'txt', 'csv', 'tsv', 'json', 'log', 'md']
+  for (const extension of extensions) {
+    expect(opensInOwnTab(`a.${extension}`)).toBe(true)
+    expect(contentType(`a.${extension}`)).not.toBe('application/octet-stream')
+  }
+})
+
 test('the files that open in a tab of their own', () => {
   for (const name of ['a.pdf', 'b.MP4', 'c.mp3', 'd.txt', 'e.json', 'f.md']) expect(opensInOwnTab(name)).toBe(true)
   for (const name of ['a.html', 'b.png', 'c.svg', 'd.css']) expect(opensInOwnTab(name)).toBe(false)

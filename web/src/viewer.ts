@@ -236,7 +236,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     }
     const head: [string, string][] = JSON.parse(response.headersJson)
     reply({ type: 'head', status: response.status, headers: head })
-    // How the share reads its files, for the status: only a file reply says it.
+    // How the share reads its files, for the status: a file or listing reply says it.
     const mode = head.find(([name]) => name.toLowerCase() === MODE_HEADER)?.[1]
     if (mode === 'live' || mode === 'snapshot') setStatus({ live: mode === 'live' })
     let counted = 0
