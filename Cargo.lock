@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "agent-tunnel"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "agent-tunnel-proto",
  "anyhow",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "agent-tunnel-proto"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "bs58",
