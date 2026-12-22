@@ -449,7 +449,8 @@ textarea,
 }
 /* Every badge as the listing's (crates/agent-tunnel/src/listing.css,
    .badge): 28px high, its word the page's text in bold, so a state or a rate
-   reads the same on both sides of a share. visage's sits lower (--badge-h)
+   has the same shape on both sides of a share (the word's size follows each
+   page's text). visage's sits lower (--badge-h)
    with a word smaller than the text. */
 .badge {
   --badge-h: 28px;
@@ -805,8 +806,10 @@ textarea,
 /* Stop sharing, on the dashboard and in its confirm: solid red under white,
    as Open is solid blue (visage's danger is a tint, which reads as a badge).
    .btn.btn--danger outranks visage's .btn:hover fill, so hover keeps the red
-   and gets visage's lift on top. */
-.btn.btn--danger:not([disabled]) {
+   and gets visage's lift on top. Its label is --on-accent, as Open's: white,
+   and dark under more contrast, where visage's red is lighter. A disabled
+   button, by attribute or by aria, keeps visage's grey. */
+.btn.btn--danger:not([disabled], [aria-disabled='true']) {
   background-color: var(--red);
-  color: var(--label);
+  color: var(--on-accent);
 }
