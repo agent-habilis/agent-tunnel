@@ -5,7 +5,9 @@
 import { component } from 'visage-dom'
 
 import { Picker } from '../../components/picker/index.tsx'
-import { copy } from '../../components/toast/index.tsx'
+import { CopyButton } from '../../components/copy-button/index.tsx'
+import { StatusBadge } from '../../components/status-badge/index.tsx'
+import { session } from '../../state.ts'
 
 const STEPS = [
   { label: 'Install the binary', command: 'cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel' },
@@ -46,13 +48,18 @@ const FEATURES = [
 
 const hidden = { 'aria-hidden': 'true' }
 
+/** This tab shares: the dashboard's badge, over the lead. Its own component, so a share starting or stopping re-renders it alone. */
+const SharingBadge = component(function* () {
+  yield () => (session.value ? <StatusBadge hue="green">Sharing</StatusBadge> : null)
+})
+
 /**
  * The landing page. Its text is in divs, not paragraphs: Safari offers Reader
  * for a page that reads as an article (enough prose in <p>), and this one is
  * an app. There is no way to turn Reader off; this only makes Safari less
  * likely to offer it.
  */
-export const HomePage = component(function* () {
+export const HomePage = component(function* HomePage() {
   yield () => (
     <main class="bento" id="main">
       <section class="card span-12 hero" id="overview" attrs={{ 'aria-labelledby': 'h-hero' }}>
@@ -67,9 +74,12 @@ export const HomePage = component(function* () {
           </span>
         </div>
         <div class="stack hero-body">
-          <div class="lead">
-            Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No server stores a
-            byte.
+          <div class="stack">
+            <SharingBadge />
+            <div class="lead">
+              Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No server stores a
+              byte.
+            </div>
           </div>
           <Picker landing />
         </div>
@@ -88,14 +98,7 @@ export const HomePage = component(function* () {
               <span>{step.label}</span>
               <span class="field field--block">
                 <span class="mono">{step.command}</span>
-                <button
-                  class="icon-btn"
-                  type="button"
-                  attrs={{ 'aria-label': 'Copy the command' }}
-                  onclick={() => void copy(step.command)}
-                >
-                  <span class="i i-copy"></span>
-                </button>
+                <CopyButton text={step.command} label="Copy the command" />
               </span>
             </li>
           ))}

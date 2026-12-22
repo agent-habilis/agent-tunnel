@@ -1,15 +1,15 @@
 use habilis_network_iroh_webrtc_transport::iroh_base::RelayUrl;
 
-/// The relays that providers and viewers use: the relay ladder of
-/// habilis-network v0.7.1 (`RENDEZVOUS_RELAY_LADDER`), in its order.
+/// The relays that providers and viewers use: mirrors the habilis-network
+/// ladder (`RENDEZVOUS_RELAY_LADDER`) with these hosts, in its order.
 ///
 /// Copied, not imported: that crate is the whole mesh engine, and this list is
 /// all that agent-tunnel needs of it. No URL has a trailing-dot host: Safari
 /// refuses the certificate of a dotted host, so a browser could reach none.
 const RELAY_LADDER: &[&str] = &[
     "https://nyc-relay1.agent-habilis.com/",
-    "https://nyc-relay2.habilis.network/",
-    "https://slz-relay1.habilis.network/",
+    "https://nyc-relay2.agent-habilis.com/",
+    "https://slz-relay1.agent-habilis.com/",
     "https://use1-1.relay.n0.iroh.link/",
     "https://usw1-1.relay.n0.iroh.link/",
     "https://euc1-1.relay.n0.iroh.link/",

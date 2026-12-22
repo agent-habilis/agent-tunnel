@@ -56,8 +56,8 @@ function onBackdrop(event: MouseEvent): void {
   if (!inside) finish(false)
 }
 
-export const StopDialog = component(function* () {
-  yield () => (
+export const StopDialog = component(function* StopDialog() {
+  const render = () => (
     <dialog
       class="dialog stop-dialog"
       id="stop-dialog"
@@ -88,4 +88,6 @@ export const StopDialog = component(function* () {
       </div>
     </dialog>
   )
+  yield this.client(render)
+  yield render
 })

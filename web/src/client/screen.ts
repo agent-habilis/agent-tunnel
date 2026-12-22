@@ -1,22 +1,14 @@
 /**
- * The 2 screens of the page: the landing page at `/`, the dashboard at
- * `/dashboard`. A script in the head sets the first one before the first
- * paint; these keep it in step after.
+ * A move between the 2 screens of the page (routes.tsx), as a cross-fade
+ * where the browser has view transitions. The new screen's code loads first,
+ * so the transition shows the screen itself, never a pending view.
  */
 import { flushSync } from 'visage-dom'
+import { loadRoute, type Route, type RoutingApi } from 'visage-router'
 
-import { DASHBOARD_PATH } from './utils/route/index.ts'
+import { ROUTES } from './routes.tsx'
 
-/** Show the screen of the current address, through `data-view` on the root. */
-export function showView(): void {
-  document.documentElement.dataset.view = location.pathname === DASHBOARD_PATH ? 'app' : 'landing'
-}
-
-/**
- * Change the screen as an app does: a cross-fade where the browser has view
- * transitions, at once where it has not. `change` sets signals; the render is
- * flushed inside the transition, so its snapshot of the new screen is whole.
- */
+/** Run `change` in a view transition, or at once with no such API or with reduced motion. */
 export function changeScreen(change: () => void): Promise<void> {
   const run = () => {
     change()
@@ -32,33 +24,20 @@ export function changeScreen(change: () => void): Promise<void> {
   return Promise.resolve()
 }
 
-/** To the dashboard, with no load: this tab is the server. */
-export function toDashboard(): void {
-  if (location.pathname !== DASHBOARD_PATH) history.pushState(null, '', DASHBOARD_PATH)
-  showView()
-  window.scrollTo({ top: 0 })
-}
-
-/**
- * To a screen of the page, `/` or `/dashboard`, with a cross-fade and no
- * load: a share runs on in this tab, whichever screen shows.
- */
-export function go(path: string): void {
-  void changeScreen(() => {
-    // The same screen with a `#section` in the address is a move too: the
-    // brand leads to the top, and the address drops the fragment.
-    if (location.pathname !== path || location.hash) history.pushState(null, '', path)
-    showView()
-    window.scrollTo({ top: 0 })
+/** Move to `to`, and run `also` in the same transition. */
+export async function moveTo(routing: RoutingApi, to: Route, also: () => void = () => {}): Promise<void> {
+  await loadRoute(ROUTES, routing.href(to))
+  await changeScreen(() => {
+    routing.navigate(to)
+    also()
   })
 }
 
-/** A link to a screen: a plain link for the server's HTML, a move with no load in the browser. */
-export function onScreenLink(path: string): (event: MouseEvent) => void {
+/** A click handler for a link to `to`: the browser's own for a new tab or window. */
+export function screenLink(routing: RoutingApi, to: Route): (event: MouseEvent) => void {
   return (event) => {
-    // A new tab or window, by a modifier or the middle button: the browser's own.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    go(path)
+    void moveTo(routing, to)
   }
 }

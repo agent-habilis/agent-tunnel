@@ -44,6 +44,12 @@ place.
 Byte ranges get a 206, so audio and video seek. A folder with no
 `index.html` gets a file listing.
 
+#### 🤖 Agent apps
+
+`agent-tunnel mcp` gives Claude Desktop, Claude Code, Codex, Cursor and
+opencode the same shares as tools, so an agent shares what it made and
+hands you the link.
+
 #### 🌍 Multi-machine
 
 Same host, the local network, or across the public internet. When no
@@ -94,6 +100,63 @@ Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
 
 <br>
 
+### `agent-tunnel mcp`
+
+`agent-tunnel mcp` is an MCP server on stdio, for agent apps. Add it to an
+app with the path of the binary (`which agent-tunnel`):
+
+```sh
+claude mcp add --scope user agent-tunnel -- /opt/homebrew/bin/agent-tunnel mcp
+```
+
+Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`,
+then restart it), Cursor (`~/.cursor/mcp.json`) and most other apps:
+
+```json
+{
+  "mcpServers": {
+    "agent-tunnel": { "command": "/opt/homebrew/bin/agent-tunnel", "args": ["mcp"] }
+  }
+}
+```
+
+opencode (`~/.config/opencode/opencode.json`):
+
+```json
+{
+  "mcp": {
+    "agent-tunnel": {
+      "type": "local",
+      "command": ["/opt/homebrew/bin/agent-tunnel", "mcp"]
+    }
+  }
+}
+```
+
+Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.agent-tunnel]
+command = "/opt/homebrew/bin/agent-tunnel"
+args = ["mcp"]
+```
+
+Its tools: `share_folder`,
+`share_port`, `list_shares`, `share_status` and `stop_share`. Its
+instructions tell the agent to share artifacts with it, and to share a port
+when you ask to open a local server elsewhere. A share stays live while the
+app runs the server, and stops with it.
+
+- `share_folder` refuses the disk, your home folder and the folders above
+  it, hidden folders (`~/.ssh`), `~/Library`, and the system's folders.
+- `share_port` reaches servers on this machine only. `agent-tunnel mcp
+--any-host` lets it reach other machines on your network.
+- A folder share serves no dotfile (`.env`, `.git/`), even by direct URL;
+  only `.well-known` is served. A port share forwards every path, so the
+  local server decides what `/.env` returns.
+
+<br>
+
 ### From a browser tab
 
 1. Open https://agent-tunnel.net/.
@@ -123,6 +186,20 @@ over the tunnel. So:
   connect. The page itself loads.
 - The server gets no `Referer`. An `Origin`, if one comes, is its own.
 - A request body is held in full before it goes out, up to 256 MiB.
+
+<br>
+
+## Relay identity
+
+The native provider tells our relays which app connects. It sends
+`User-Agent: agent-tunnel/<version>` on the connection to a relay under
+`*.agent-habilis.com`, so the operator can count clients by app and version.
+Nothing else goes with it. The n0 relays and a relay of your own (`--relay`)
+get no header, and the browser client sends none.
+
+To opt out, set `DO_NOT_TRACK` to any value except empty, `0` or `false`, as in
+agent-gossip (`DO_NOT_TRACK=1` is the usual one). A build with a prerelease
+version sends nothing either. Only an `https` relay gets the header.
 
 <br>
 

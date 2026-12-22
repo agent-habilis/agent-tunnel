@@ -18,6 +18,7 @@ const REMOTE_DIR: &str = "Developer/agent-habilis/agent-tunnel";
 /// the provider builds there, and the run sets `E2E_REMOTE`.
 pub(crate) fn run(sh: &Shell, args: &[String]) -> TaskOutcome {
     let (remote, args) = split_remote(args)?;
+    // The run starts the web server, which imports visage, a dependency.
     bun_workspace(sh)?;
     let _guard = sh.push_dir(repo_root().join("e2e"));
     output::status("Checking", "e2e types");
