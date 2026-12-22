@@ -25,7 +25,7 @@ export type ListEntry = {
  * which has the tunnel, fills the `data-s` parts (utils/status-cards).
  */
 const STATUS =
-  '<div class="cards" data-agent-tunnel-status><section class="card" aria-labelledby="h-status"><div class="card-head"><h2 id="h-status">Status</h2><span class="badge" data-s="badge" data-tone="ok"><span class="dot"></span><span data-s="label">connected</span></span></div><dl class="kv"><dt>Name</dt><dd data-s="name">—</dd><dt>Path</dt><dd data-s="path">—</dd><dt>Ping</dt><dd data-s="ping">—</dd><dt>Rate</dt><dd data-s="rate">—</dd><dt>Peak</dt><dd data-s="peak">—</dd><dt>Received</dt><dd data-s="received">—</dd><dt>Mode</dt><dd data-s="mode">—</dd></dl></section><section class="card transfer" aria-labelledby="h-transfer"><div class="card-head"><h2 id="h-transfer">Transfer</h2><span class="badge rate" data-s="rate-badge" title="Download"><span aria-hidden="true">↓</span><span class="rate-figure" data-s="figure"><span class="rate-digits">000</span> <span class="rate-unit">B/s</span></span></span></div><div class="bars" data-s="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="card-foot"><span>1 min ago</span><span>now</span></div></section></div>'
+  '<div class="cards" data-agent-tunnel-status><section class="card" aria-labelledby="h-status"><div class="card-head"><h2 id="h-status">Status</h2><span class="badge" data-s="badge" data-tone="ok"><span class="dot"></span><span data-s="label">connected</span></span></div><dl class="kv"><dt>Name</dt><dd data-s="name">—</dd><dt>Path</dt><dd data-s="path">—</dd><dt>Ping</dt><dd data-s="ping">—</dd><dt>Rate</dt><dd data-s="rate">—</dd><dt>Peak</dt><dd data-s="peak">—</dd><dt>Received</dt><dd data-s="received">—</dd><dt>Mode</dt><dd data-s="mode">—</dd></dl></section><section class="card transfer" aria-labelledby="h-transfer"><div class="card-head"><h2 id="h-transfer">Transfer</h2><span class="badge rate" data-s="rate-badge" title="Download"><span aria-hidden="true">↓</span><span class="rate-figure" data-s="figure"><span class="rate-digits">000</span> <span class="rate-unit">KB/s</span></span></span></div><div class="bars" data-s="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="card-foot"><span>1 min ago</span><span>now</span></div></section></div>'
 
 /**
  * The agent-habilis footer, as the web app's (components/site-footer): its
@@ -95,19 +95,22 @@ export function renderListing(path: string, entries: readonly ListEntry[], optio
 }
 
 /**
- * `512`, `4.0K`, `12K`, `1.2M`: 1 decimal below 10 units, as Apache does.
+ * `4.0K`, `12K`, `1.2M`: 1 decimal below 10 units, as Apache does, from K:
+ * any bytes at all are at least `1.0K`, so no size takes a unit of its own.
  * Half up, like the Rust side: `toFixed` would round 1.25 to 1.3 and Rust's
  * formatter to 1.2. Each unit is a power of 2, so the division is exact.
  */
-export function formatSize(bytes: number): string {
-  let unit = 1
-  let label = ''
-  for (const next of ['K', 'M', 'G', 'T']) {
+export function formatSize(rawBytes: number): string {
+  if (rawBytes === 0) return '0K'
+  // From K: any bytes at all are at least 1.0K, as the Rust side.
+  const bytes = Math.max(rawBytes, 1024)
+  let unit = 1024
+  let label = 'K'
+  for (const next of ['M', 'G', 'T']) {
     if (bytes < unit * 1024) break
     unit *= 1024
     label = next
   }
-  if (label === '') return String(bytes)
   const round = (scale: number) => Math.floor((bytes * scale * 2 + unit) / (2 * unit))
   const tenths = round(10)
   return tenths < 100 ? `${Math.floor(tenths / 10)}.${tenths % 10}${label}` : `${round(1)}${label}`
