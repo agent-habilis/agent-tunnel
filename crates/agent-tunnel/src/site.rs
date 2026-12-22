@@ -524,7 +524,7 @@ mod tests {
         fs::write(dir.path().join(".git/config"), "[core]")?;
         fs::create_dir_all(dir.path().join("docs/.private"))?;
         fs::write(dir.path().join("docs/.private/key"), "k")?;
-        std::os::unix::fs::symlink(dir.path().join(".env"), dir.path().join("env.txt"))?;
+        symlink(dir.path().join(".env"), dir.path().join("env.txt"))?;
         for path in [
             "/.env",
             "/.git/config",
