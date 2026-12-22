@@ -11,6 +11,12 @@
  * 2 tabs can show the same hash. To find the shell that holds a frame, the
  * worker posts an {@link OwnerQuery} to each shell of the hash, and the owner
  * answers `true` on the port.
+ *
+ * The worker keeps the pages the frame has loaded, to answer Back at once
+ * (sw.ts). When a page it answered from there turns out to have changed, it
+ * posts a {@link StaleNotice} to the shell, which reloads the frame. Before a
+ * reload for a change on disk, the shell posts a {@link ForgetRequest}, and
+ * the worker answers on the port once the share's pages are gone.
  */
 
 export type FetchRequest = {
@@ -24,6 +30,12 @@ export type FetchRequest = {
 
 export type OwnerQuery = { type: 'owner'; frame: string }
 
+/** A page that the frame was shown from the cache has changed: show it again. */
+export type StaleNotice = { type: 'stale'; url: string }
+
+/** Drop the kept pages of a share: its files changed on disk. */
+export type ForgetRequest = { type: 'forget'; hash: string }
+
 export type ShellReply =
   | { type: 'head'; status: number; headers: [string, string][] }
   | { type: 'chunk'; bytes: Uint8Array }
@@ -34,6 +46,14 @@ export type WorkerSignal = { type: 'cancel' }
 
 export function isOwnerQuery(data: unknown): data is OwnerQuery {
   return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'owner'
+}
+
+export function isStaleNotice(data: unknown): data is StaleNotice {
+  return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'stale'
+}
+
+export function isForgetRequest(data: unknown): data is ForgetRequest {
+  return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'forget'
 }
 
 export function isFetchRequest(data: unknown): data is FetchRequest {
