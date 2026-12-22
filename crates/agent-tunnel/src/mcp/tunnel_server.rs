@@ -65,7 +65,7 @@ impl TunnelServer {
     }
 
     #[tool(
-        description = "Share a folder that holds an artifact (a built site, a report, a page, an export) so a browser can open it: on another device, or by another person. Anyone with the returned link can read every file in the folder, except dotfiles, while this app runs. path is absolute or starts with ~. To share 1 file, copy it into a new folder of its own and share that folder. Returns {id, link, ...}: give the user the link. Pages reload when the files change, unless watch is false. A folder already shared returns its open share.",
+        description = "Share a folder that holds an artifact (a built site, a report, a page, an export) so a browser can open it: on another device, or by another person. Anyone with the returned link can read every file in the folder, except dotfiles, while this app runs. path is absolute or starts with ~. To share 1 file, copy it into a new folder of its own and share that folder. Returns {id, link, ...}: give the user the link. Pages reload when the files change, unless watch is false. A folder already shared returns its open share. relay false: the link may not open from elsewhere; stop the share and start it again.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -89,7 +89,7 @@ impl TunnelServer {
     }
 
     #[tool(
-        description = "Share a server running on this machine (a dev server, a preview, an app on a port) so another device or person can open it in a browser, as this machine sees it. Anyone with the returned link can use the server while this app runs. target is a port or localhost:port. Returns {id, link, answers, ...}: give the user the link. answers is false when nothing listens there yet: start the server, and the link works. A target already shared returns its open share.",
+        description = "Share a server running on this machine (a dev server, a preview, an app on a port) so another device or person can open it in a browser, as this machine sees it. Anyone with the returned link can use the server while this app runs. target is a port or localhost:port. Returns {id, link, answers, ...}: give the user the link. answers is false when nothing listens there yet: start the server, and the link works. A target already shared returns its open share. relay false: the link may not open from elsewhere; stop the share and start it again.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -114,7 +114,7 @@ impl TunnelServer {
     }
 
     #[tool(
-        description = "List the shares this server holds open: each {id, kind, what, link, browsers, uptime_seconds}. Check it before sharing the same folder or port again.",
+        description = "List the shares this server holds open: each {id, kind, what, link, relay, browsers, uptime_seconds}. Check it before sharing the same folder or port again.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_shares(&self) -> Result<CallToolResult, ErrorData> {

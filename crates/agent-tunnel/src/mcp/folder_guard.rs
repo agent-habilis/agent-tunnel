@@ -113,8 +113,10 @@ fn refuse_broad(folder: &Path, home: &Path) -> Result<()> {
         );
     }
     let temp = std::fs::canonicalize(std::env::temp_dir()).map(|temp| without_data_volume(&temp));
-    if temp.is_ok_and(|temp| plain == temp) {
-        return refuse("it is the temporary folder of every app; share a folder inside it");
+    if temp.is_ok_and(|temp| temp.starts_with(&plain)) {
+        return refuse(
+            "it is the temporary folder of every app, or holds it; share a folder inside it",
+        );
     }
     if is_volume_root(folder) {
         return refuse("it is the root of a disk; share the folder that holds the artifact");
