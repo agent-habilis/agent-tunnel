@@ -152,7 +152,7 @@ test('a picked index.html is 1 more row of a file share, not its root', async ()
 
 test('the listing of a file share says the mode, and shows each row as a folder does', async () => {
   const dated = (name: string) => new File(['%PDF'], name, { lastModified: Date.UTC(2025, 11, 7, 10, 0) })
-  const row = '<span class="name">report.pdf</span><span class="modified">2025-12-07 10:00</span><span class="size">4</span>'
+  const row = '<span class="name">report.pdf</span><span class="modified">2025-12-07 10:00</span><span class="size">1.0K</span>'
   const live = await answer(filesSource([{ name: 'report.pdf', getFile: async () => dated('report.pdf') }]), 'GET', '/')
   expect(header(live, MODE_HEADER)).toBe('live')
   expect(await text(live)).toContain(row)
@@ -168,9 +168,10 @@ test('a live file share reads each file as it is on disk at the request', async 
   const disk = { text: 'old' }
   const source = filesSource([{ name: 'a.txt', getFile: async () => file('a.txt', disk.text) }])
   expect(await text(await answer(source, 'GET', '/a.txt'))).toBe('old')
-  disk.text = 'new, and longer'
-  expect(await text(await answer(source, 'GET', '/a.txt'))).toBe('new, and longer')
-  expect(await text(await answer(source, 'GET', '/'))).toContain('<span class="size">15</span>')
+  // Past 1 K, so the listing shows the new size and not the floor of 1.0K.
+  disk.text = 'new, and longer'.repeat(200)
+  expect(await text(await answer(source, 'GET', '/a.txt'))).toBe(disk.text)
+  expect(await text(await answer(source, 'GET', '/'))).toContain('<span class="size">2.9K</span>')
 })
 
 test('a live file that is gone from the disk is a 404, and leaves the listing', async () => {
