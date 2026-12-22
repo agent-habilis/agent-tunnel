@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 
 use super::client::{Client, ClientState};
+use super::mcp_entry::Removal;
 use super::status::{home_path, status, status_warn, warn};
 
 /// The home folder.
@@ -64,19 +65,25 @@ pub(crate) fn plug(named: &[Client]) -> Result<()> {
     }
     let home = home()?;
     let bin = bin()?;
+    let mut failed = 0;
     for client in targets(named, |client| client.detected(&home)) {
+        let state = client.state(&home, &bin);
         if !client.detected(&home)
-            || matches!(client.state(&home, &bin), ClientState::Unreadable(_))
+            || matches!(state, ClientState::Unreadable(_) | ClientState::Conflict(_))
         {
             continue;
         }
         if let Err(error) = client.install(&home, &bin) {
             warn(&format!("{}: {error:#}", client.label()));
+            failed += 1;
         }
     }
     print_roster(&home, &bin);
     if desktop_running() && Client::ClaudeDesktop.state(&home, &bin) == ClientState::UpToDate {
         warn("Claude Desktop is running: restart it to load agent-tunnel");
+    }
+    if failed > 0 {
+        anyhow::bail!("{failed} app(s) could not be set up");
     }
     Ok(())
 }
@@ -91,15 +98,22 @@ pub(crate) fn unplug(named: &[Client]) -> Result<()> {
     for client in targets(named, |client| client.detected(&home)) {
         let path = home_path(&client.entry(&home).path);
         match client.remove(&home) {
-            Ok(true) => {
+            Ok(Removal::Removed) => {
                 status("Unplugging", &format!("{} ({path})", client.label()));
                 acted += 1;
             }
-            Ok(false) if !named.is_empty() => status_warn(
+            Ok(Removal::Foreign) => status_warn(
+                "Skipping",
+                &format!(
+                    "{} (conflict at {path}: the entry runs another program)",
+                    client.label()
+                ),
+            ),
+            Ok(Removal::Absent) if !named.is_empty() => status_warn(
                 "Skipping",
                 &format!("{} (not present at {path})", client.label()),
             ),
-            Ok(false) => {}
+            Ok(Removal::Absent) => {}
             Err(error) => warn(&format!("{}: {error:#}", client.label())),
         }
     }
@@ -126,6 +140,13 @@ fn print_roster(home: &Path, bin: &str) {
             ClientState::Unreadable(config) => status_warn(
                 "Skipped",
                 &format!("{label} (cannot parse {})", home_path(&config)),
+            ),
+            ClientState::Conflict(config) => status_warn(
+                "Skipped",
+                &format!(
+                    "{label} (conflict at {}: the entry runs another program)",
+                    home_path(&config)
+                ),
             ),
             ClientState::NotSetUp => {
                 status_warn("Skipped", &format!("{label} (present, not installed)"));

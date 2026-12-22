@@ -6,7 +6,7 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result, bail};
 
-use super::mcp_entry::{Format, McpEntry, Presence, SERVER_NAME};
+use super::mcp_entry::{Format, McpEntry, Presence, Removal, SERVER_NAME};
 
 /// An agent app with MCP servers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -33,6 +33,8 @@ pub(crate) enum ClientState {
     UpToDate,
     /// Registered, but for another binary path: `plug` again moves it.
     OutOfDate,
+    /// An `agent-tunnel` entry for another program, which `plug` leaves.
+    Conflict(PathBuf),
     /// The config cannot be read or parsed, so `plug` leaves it alone.
     Unreadable(PathBuf),
     /// The app is here, and the server is not registered.
@@ -67,13 +69,13 @@ impl Client {
 
     /// The folder whose presence says the app is on this machine.
     fn home_dir(self, home: &Path) -> PathBuf {
-        home.join(match self {
-            Self::ClaudeCode => ".claude",
-            Self::ClaudeDesktop => CLAUDE_DESKTOP_DIR,
-            Self::Codex => ".codex",
-            Self::Cursor => ".cursor",
-            Self::OpenCode => ".config/opencode",
-        })
+        match self {
+            Self::ClaudeCode => home.join(".claude"),
+            Self::ClaudeDesktop => home.join(CLAUDE_DESKTOP_DIR),
+            Self::Codex => home.join(".codex"),
+            Self::Cursor => home.join(".cursor"),
+            Self::OpenCode => opencode_dir(home),
+        }
     }
 
     /// Whether the app is on this machine.
@@ -90,7 +92,13 @@ impl Client {
             Self::ClaudeDesktop => (CLAUDE_DESKTOP_CONFIG, Format::McpServers),
             Self::Codex => (".codex/config.toml", Format::CodexToml),
             Self::Cursor => (".cursor/mcp.json", Format::McpServers),
-            Self::OpenCode => (".config/opencode/opencode.json", Format::OpenCode),
+            Self::OpenCode => {
+                let path = opencode_dir(home).join("opencode.json");
+                return McpEntry {
+                    path,
+                    format: Format::OpenCode,
+                };
+            }
         };
         let path = match std::env::var_os("CLAUDE_CONFIG_DIR") {
             // Claude Code moves its state file into this folder when it is set.
@@ -108,7 +116,7 @@ impl Client {
             return ClientState::Absent;
         }
         // opencode's commented config: no edit could keep its comments.
-        let jsonc = home.join(".config/opencode/opencode.jsonc");
+        let jsonc = opencode_dir(home).join("opencode.jsonc");
         if self == Self::OpenCode && jsonc.is_file() {
             return ClientState::Unreadable(jsonc);
         }
@@ -117,6 +125,7 @@ impl Client {
             Ok(Presence::Matches) => ClientState::UpToDate,
             Ok(Presence::Differs) => ClientState::OutOfDate,
             Ok(Presence::Missing) => ClientState::NotSetUp,
+            Ok(Presence::Foreign) => ClientState::Conflict(entry.path),
             Err(_) => ClientState::Unreadable(entry.path),
         }
     }
@@ -126,36 +135,67 @@ impl Client {
         if self != Self::ClaudeCode {
             return self.entry(home).install(bin);
         }
+        let entry = self.entry(home);
+        match entry.presence(bin)? {
+            Presence::Matches => return Ok(()),
+            Presence::Foreign => bail!(
+                "conflict at {}: its `{SERVER_NAME}` entry runs another program",
+                entry.path.display()
+            ),
+            Presence::Missing | Presence::Differs => {}
+        }
         if !on_path("claude") {
             bail!("no `claude` on PATH to register with");
         }
-        // `add` refuses a name that is taken: an old path goes first.
-        let _ = claude(&["mcp", "remove", "--scope", "user", SERVER_NAME]);
-        claude(&[
+        // The entry as it is, its env and args kept, with this binary.
+        let (new, old) = entry.json_with_command(bin)?;
+        // `add-json` refuses a name that is taken: the old path goes first,
+        // and comes back if the new one fails.
+        if old.is_some() {
+            claude(&["mcp", "remove", "--scope", "user", SERVER_NAME])?;
+        }
+        let added = claude(&[
             "mcp",
-            "add",
+            "add-json",
             "--scope",
             "user",
             SERVER_NAME,
-            "--",
-            bin,
-            "mcp",
-        ])
+            &new.to_string(),
+        ]);
+        if let (Err(_), Some(old)) = (&added, old) {
+            let _restored = claude(&[
+                "mcp",
+                "add-json",
+                "--scope",
+                "user",
+                SERVER_NAME,
+                &old.to_string(),
+            ]);
+        }
+        added
     }
 
-    /// Remove it. Returns whether it was there.
-    pub(crate) fn remove(self, home: &Path) -> Result<bool> {
+    /// Remove it, if the entry is ours.
+    pub(crate) fn remove(self, home: &Path) -> Result<Removal> {
         if self != Self::ClaudeCode {
             return self.entry(home).remove();
         }
-        let registered = matches!(
-            self.entry(home).presence(""),
-            Ok(Presence::Differs | Presence::Matches)
-        );
-        if registered {
-            claude(&["mcp", "remove", "--scope", "user", SERVER_NAME])?;
+        match self.entry(home).presence("")? {
+            Presence::Missing => Ok(Removal::Absent),
+            Presence::Foreign => Ok(Removal::Foreign),
+            Presence::Matches | Presence::Differs => {
+                claude(&["mcp", "remove", "--scope", "user", SERVER_NAME])?;
+                Ok(Removal::Removed)
+            }
         }
-        Ok(registered)
+    }
+}
+
+/// opencode's config folder: in `XDG_CONFIG_HOME` when that is set.
+fn opencode_dir(home: &Path) -> PathBuf {
+    match std::env::var_os("XDG_CONFIG_HOME") {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir).join("opencode"),
+        _ => home.join(".config/opencode"),
     }
 }
 

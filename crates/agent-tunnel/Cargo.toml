@@ -38,10 +38,11 @@ tokio-util = { version = "0.7", features = ["io"] }
 rmcp = { version = "3.12", features = ["server", "transport-io", "macros", "schemars"] }
 rustix = { version = "1", features = ["stdio"] }
 serde.workspace = true
+# `plug` writes a config to a temporary file, then renames it over the old one.
+tempfile = "3"
 toml_edit = "0.25"
 
 [dev-dependencies]
 brotli-decompressor = "5"
 flate2 = "1"
 serde.workspace = true
-tempfile = "3"
