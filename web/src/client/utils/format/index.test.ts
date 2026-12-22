@@ -16,8 +16,20 @@ test('bytes use decimal units, never 3 digits, 1 decimal below 10', () => {
   expect(formatBytes(9_960)).toBe('10 KB')
 })
 
-test('a rate is bytes per second', () => {
-  expect(formatRate(123_400)).toBe('0.1 MB/s')
+test('a rate is 3 whole digits of bytes per second, zero-padded', () => {
+  expect(formatRate(0)).toBe('000 B/s')
+  expect(formatRate(7)).toBe('007 B/s')
+  expect(formatRate(999)).toBe('999 B/s')
+  expect(formatRate(1_000)).toBe('001 KB/s')
+  expect(formatRate(1_900)).toBe('002 KB/s')
+  expect(formatRate(123_400)).toBe('123 KB/s')
+  expect(formatRate(300_000_000)).toBe('300 MB/s')
+})
+
+test('a rate that rounds to 1000 of a unit takes the next one', () => {
+  expect(formatRate(999.6)).toBe('001 KB/s')
+  expect(formatRate(999_600)).toBe('001 MB/s')
+  expect(formatRate(999_499)).toBe('999 KB/s')
 })
 
 test('transports read as words', () => {

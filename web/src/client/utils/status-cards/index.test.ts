@@ -20,11 +20,11 @@ test('the words of the cards, for a connected viewer', () => {
     name: 'quiet-otter',
     path: 'WebRTC',
     ping: '3 ms',
-    rate: '2.0 KB/s',
-    peak: '1.0 KB/s',
+    rate: '002 KB/s',
+    peak: '001 KB/s',
     received: '4.0 KB',
     mode: 'snapshot',
-    figure: '2.0 KB/s',
+    figure: '002 KB/s',
   })
 })
 

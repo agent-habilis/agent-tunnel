@@ -182,7 +182,7 @@ export async function checkListing(page: Page, opened: (suffix: string) => Promi
  * screen, shows every part, and does not overflow.
  */
 export async function checkBarLayout(page: Page, label: string, log: Log) {
-  const longest = { state: "reconnecting", detail: "reconnecting in 15 s", rate: "999 KB/s" };
+  const longest = { state: "reconnecting", detail: "reconnecting in 15 s", rate: "999 MB/s" };
   for (const width of [1024, 390, 320]) {
     await page.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: true });
     const box = (open: boolean) => `(() => {

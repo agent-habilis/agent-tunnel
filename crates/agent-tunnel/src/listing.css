@@ -383,6 +383,19 @@ h1 {
 .rate {
   font-variant-numeric: tabular-nums;
 }
+/* The figure as wide as its widest text, 000 MB/s, in whatever font the page
+   gets: a hidden line of no height under it sets the width, so the badge keeps
+   its size from B/s to MB/s. */
+.rate [data-s='figure'] {
+  display: inline-block;
+}
+.rate [data-s='figure']::after {
+  content: '000 MB/s';
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
 /* The last minute, 1 bar per 4 s: a capsule of colour in a hatched track. */
 .bars {
   display: grid;
