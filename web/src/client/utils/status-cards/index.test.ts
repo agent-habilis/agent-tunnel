@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import type { BarModel } from '../bar/index.ts'
 import { emptyTransfer, sampled } from '../transfer/index.ts'
-import { barHeights, cardTexts } from './index.ts'
+import { barHeights, cardTexts, fillStatusCards } from './index.ts'
 
 const connected: BarModel = {
   state: 'connected',
@@ -39,4 +39,13 @@ test('the bars are as high as their share of the highest; none at all when nothi
   expect(new Set(barHeights(emptyTransfer()))).toEqual(new Set(['0%']))
   const transfer = [4000, 0, 0, 0, 2000, 0, 0, 0].reduce(sampled, emptyTransfer())
   expect(barHeights(transfer).slice(-2)).toEqual(['100%', '50%'])
+})
+
+test('a page from a provider of before the split gets the whole rate in its 1-text figure', () => {
+  // That page's figure is 1 text, with no digits or unit part.
+  const figure = { textContent: '0 B/s', dataset: {} }
+  const cards = { querySelector: (selector: string) => (selector === '[data-s="figure"]' ? figure : null) }
+  const page = { querySelector: () => cards } as unknown as Document
+  expect(fillStatusCards(page, connected, emptyTransfer())).toBe(true)
+  expect(figure.textContent).toBe('002 KB/s')
 })
