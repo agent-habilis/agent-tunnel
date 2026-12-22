@@ -137,7 +137,7 @@ app runs the server, and stops with it.
 - `share_folder` refuses the disk, your home folder and the folders above
   it, hidden folders (`~/.ssh`), `~/Library`, and the system's folders.
 - `share_port` reaches servers on this machine only. `agent-tunnel mcp
-  --any-host` lets it reach other machines on your network.
+--any-host` lets it reach other machines on your network.
 - No share serves a dotfile (`.env`, `.git/`), even by direct URL.
 
 <br>
