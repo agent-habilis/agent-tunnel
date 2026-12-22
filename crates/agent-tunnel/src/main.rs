@@ -1,7 +1,9 @@
 //! The `agent-tunnel` command: share a folder or a local port, and print
-//! the link. `mcp` serves the same to agent apps over MCP.
+//! the link. `mcp` serves the same to agent apps over MCP, and `plug`
+//! registers that server in them.
 
 mod mcp;
+mod plug;
 
 use std::io;
 use std::path::PathBuf;
@@ -52,11 +54,25 @@ enum Command {
         share: ShareArgs,
     },
     /// Serve MCP on stdio, for an agent app to share a folder or a port and
-    /// get its link.
+    /// get its link. `plug` registers it in the apps on this machine.
     Mcp {
         /// The web app that opens the links.
         #[arg(long, default_value = "https://agent-tunnel.net")]
         web_url: String,
+    },
+    /// Register `agent-tunnel mcp` in the agent apps on this machine (Claude
+    /// Code, Claude Desktop, Codex, Cursor, opencode), then list where it is.
+    /// macOS only for now.
+    Plug {
+        /// Only this app; repeat for more. Default: every app found.
+        #[arg(long = "agent", value_enum)]
+        agents: Vec<plug::Client>,
+    },
+    /// Take `agent-tunnel mcp` out of the agent apps: the reverse of `plug`.
+    Unplug {
+        /// Only this app; repeat for more. Default: every app that has it.
+        #[arg(long = "agent", value_enum)]
+        agents: Vec<plug::Client>,
     },
 }
 
@@ -99,6 +115,8 @@ async fn main() -> Result<()> {
             share_origin(Origin::Folder(site), changes, share).await
         }
         Command::Mcp { web_url } => mcp::run(&web_url).await,
+        Command::Plug { agents } => plug::plug(&agents),
+        Command::Unplug { agents } => plug::unplug(&agents),
         Command::Port { target, share } => {
             let address = (target.host.as_str(), target.port);
             if tokio::net::TcpStream::connect(address).await.is_err() {

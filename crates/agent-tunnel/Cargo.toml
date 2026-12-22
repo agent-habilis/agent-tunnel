@@ -19,7 +19,8 @@ habilis-network-iroh-webrtc-transport = { workspace = true, features = ["native"
 agent-tunnel-proto.workspace = true
 
 anyhow.workspace = true
-serde_json.workspace = true
+# `preserve_order`: `plug` rewrites an app's JSON config with its keys in their order.
+serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
 percent-encoding = "2"
 clap = { version = "4", features = ["derive"] }
@@ -37,6 +38,7 @@ tokio-util = { version = "0.7", features = ["io"] }
 rmcp = { version = "3.12", features = ["server", "transport-io", "macros", "schemars"] }
 rustix = { version = "1", features = ["stdio"] }
 serde.workspace = true
+toml_edit = "0.25"
 
 [dev-dependencies]
 brotli-decompressor = "5"
