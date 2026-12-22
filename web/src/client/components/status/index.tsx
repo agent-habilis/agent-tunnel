@@ -36,7 +36,7 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
 
   yield () => {
     const model = props.model.value
-    if (!model) return null
+    if (!model || model.inPage) return null
     const label = labelOf(model)
     const tone = toneOf(model)
     const isOpen = open.value

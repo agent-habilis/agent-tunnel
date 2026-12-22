@@ -1,6 +1,7 @@
 /**
  * The page for a folder with no `index.html`: agent-tunnel's bar, the folder
- * as the title, and a card with a row for each name, in the order of
+ * as the title, a card with a row for each name, the 2 cards of the
+ * connection, and the agent-habilis footer. The rows are in the order of
  * Apache's `mod_autoindex`. `crates/agent-tunnel/src/listing.rs` renders the
  * same page, with the same stylesheet (`listing.css` there):
  * `fixtures/listing-cases.json` is the shared test table.
@@ -16,16 +17,43 @@ export type ListEntry = {
   modified: number | null
 }
 
-/** 1 row of the card: an icon, the name, and when it changed and its size, if known. */
+/**
+ * The connection, as the dashboard's Status and Transfer cards show a share:
+ * the state and its figures, and the rate of the last minute. On the page
+ * from its first paint, so they do not come in after the rows: connected, as
+ * the page came through a tunnel, and a dash for each figure. The viewer,
+ * which has the tunnel, fills the `data-s` parts (utils/status-cards).
+ */
+const STATUS =
+  '<div class="cards" data-agent-tunnel-status><section class="card" aria-labelledby="h-status"><div class="card-head"><h2 id="h-status">Status</h2><span class="badge" data-s="badge" data-tone="ok"><span class="dot"></span><span data-s="label">connected</span></span></div><dl class="kv"><dt>Name</dt><dd data-s="name">—</dd><dt>Path</dt><dd data-s="path">—</dd><dt>Ping</dt><dd data-s="ping">—</dd><dt>Rate</dt><dd data-s="rate">—</dd><dt>Peak</dt><dd data-s="peak">—</dd><dt>Received</dt><dd data-s="received">—</dd><dt>Mode</dt><dd data-s="mode">—</dd></dl></section><section class="card transfer" aria-labelledby="h-transfer"><div class="card-head"><h2 id="h-transfer">Transfer</h2><span class="badge rate" data-s="rate-badge" title="Download"><span aria-hidden="true">↓</span><span data-s="figure">0 B/s</span></span></div><div class="bars" data-s="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="card-foot"><span>1 min ago</span><span>now</span></div></section></div>'
+
+/**
+ * The agent-habilis footer, as the web app's (components/site-footer): its
+ * logo and name, and its sibling projects.
+ */
+const FOOT =
+  '<footer class="foot"><a class="habilis" href="https://agent-habilis.com" target="_blank" rel="noopener noreferrer"><svg class="habilis-logo" viewBox="0 0 16 16" role="img" aria-label="agent-habilis"><rect width="16" height="16" rx="3.5" fill="#414141"/><rect x="2" y="2" width="4" height="12" rx="0.75" fill="#fefefe"/><path d="M10 7h2v1h-2zM9 8h4v1h-4zM7 9h7v1h-7zM10 10h2v1h-2zM13 10h1v1h-1zM10 11h2v1h-2zM9 12h1v1h-1zM12 12h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1z" fill="#b8b8b8" shape-rendering="crispEdges"/></svg><span class="habilis-text"><strong>agent-habilis</strong><span>primitives for agents</span></span></a><nav class="foot-links" aria-label="agent-habilis"><a class="btn btn--sm" href="https://agent-gossip.com" target="_blank" rel="noopener noreferrer">agent-gossip</a><a class="btn btn--sm" href="https://github.com/agent-habilis/agent-graph" target="_blank" rel="noopener noreferrer">agent-graph</a><a class="btn btn--sm" href="https://github.com/agent-habilis/agent-inject" target="_blank" rel="noopener noreferrer">agent-inject</a><a class="btn btn--sm" href="https://github.com/agent-habilis/agent-share" target="_blank" rel="noopener noreferrer">agent-share</a></nav></footer>'
+
+/**
+ * 1 row of the card: an icon, the name, and when it changed and its size, if
+ * known. A file opens in a tab of its own, where the browser shows it as it
+ * shows any file; a folder opens in place.
+ */
 function row(href: string, icon: string, name: string, modified: string, size: string): string {
-  return `<li><a href="${href}"><span class="i i-${icon}"></span><span class="name">${name}</span><span class="modified">${modified}</span><span class="size">${size}</span></a></li>`
+  const tab = icon === 'file' ? ' target="_blank" rel="noopener"' : ''
+  return `<li><a href="${href}"${tab}><span class="i i-${icon}"></span><span class="name">${name}</span><span class="modified">${modified}</span><span class="size">${size}</span></a></li>`
 }
 
-/** `path` is the decoded folder path, with its slashes: `/docs/`. */
-export function renderListing(path: string, entries: readonly ListEntry[]): string {
-  const title = `Index of ${escape(path)}`
+/**
+ * `path` is the decoded folder path, with its slashes: `/docs/`. `picks`:
+ * the entries are files that were each picked, not a folder's. The title is
+ * `Files`, as there is no folder to name, and dot names show, which a folder
+ * hides.
+ */
+export function renderListing(path: string, entries: readonly ListEntry[], options: { picks?: boolean } = {}): string {
+  const title = options.picks ? 'Files' : `Index of ${escape(path)}`
   const rows = entries
-    .filter((entry) => !entry.name.startsWith('.'))
+    .filter((entry) => options.picks || !entry.name.startsWith('.'))
     .sort((a, b) => Number(b.dir) - Number(a.dir) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((entry) => {
       const name = entry.dir ? `${entry.name}/` : entry.name
@@ -57,7 +85,9 @@ export function renderListing(path: string, entries: readonly ListEntry[]): stri
     ...rows,
     ...empty,
     '</ul>',
+    STATUS,
     '</main>',
+    FOOT,
     '</body>',
     '</html>',
     '',

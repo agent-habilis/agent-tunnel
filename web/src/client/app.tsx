@@ -1,6 +1,6 @@
 /**
  * The app at `/` and `/dashboard`: the router over the 2 screens (routes.tsx).
- * The server renders it to HTML for each path (render-pages.tsx). In the
+ * The server renders the landing page to HTML (render-pages.tsx). In the
  * browser it is the client component that hydrates the whole page, and the
  * Share page's code loads only when the dashboard shows.
  */

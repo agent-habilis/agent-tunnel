@@ -277,7 +277,7 @@ fn modified_millis(metadata: &Metadata) -> Option<i64> {
 impl Site {
     /// The page for a folder with no `index.html`.
     async fn listing(&self, dir: &Path, relative: &Path, body: bool) -> Answer {
-        let Some(entries) = self.entries(dir).await else {
+        let Some(entries) = self.entries(dir, relative).await else {
             return fixed(404, vec![], "not found");
         };
         let mut folder = String::from("/");
@@ -303,10 +303,21 @@ impl Site {
 
     /// The entries of a folder in the root, or `None` if it is not one. An
     /// entry whose real path leaves the root is left out: its link would 404.
-    async fn entries(&self, dir: &Path) -> Option<Vec<ListEntry>> {
+    /// So is a folder that is this folder or one above it on the way here
+    /// (`loop -> .`): a walk of the listings, as the viewer's Download does,
+    /// would go round it without end.
+    async fn entries(&self, dir: &Path, relative: &Path) -> Option<Vec<ListEntry>> {
         let folder = tokio::fs::canonicalize(dir).await.ok()?;
         if !folder.starts_with(&self.root) {
             return None;
+        }
+        // The real path of each folder on the way: the root, then 1 more
+        // part of the URL at a time, down to this folder.
+        let mut above = vec![self.root.clone()];
+        let mut way = self.root.clone();
+        for part in relative {
+            way.push(part);
+            above.push(tokio::fs::canonicalize(&way).await.ok()?);
         }
         let mut read = tokio::fs::read_dir(&folder).await.ok()?;
         let mut entries = Vec::new();
@@ -324,6 +335,9 @@ impl Site {
             let Ok(metadata) = tokio::fs::metadata(&target).await else {
                 continue;
             };
+            if metadata.is_dir() && above.contains(&target) {
+                continue;
+            }
             entries.push(ListEntry {
                 name,
                 dir: metadata.is_dir(),
@@ -781,7 +795,7 @@ mod tests {
             "a subfolder links with its slash: {html}"
         );
         assert!(
-            html.contains("<a href=\"a%20b.txt\"><span class=\"i i-file\"></span><span class=\"name\">a b.txt</span>"),
+            html.contains("<a href=\"a%20b.txt\" target=\"_blank\" rel=\"noopener\"><span class=\"i i-file\"></span><span class=\"name\">a b.txt</span>"),
             "a name links percent-encoded: {html}"
         );
         assert!(!html.contains(".hidden"), "a dot file stays out: {html}");
@@ -844,6 +858,32 @@ mod tests {
         assert!(
             !html.contains("link.txt"),
             "a link out of the root would 404: {html}"
+        );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_listing_leaves_out_a_folder_link_that_leads_back() -> Result<()> {
+        let (dir, site) = files()?;
+        symlink(".", dir.path().join("files/loop"))?;
+        symlink("..", dir.path().join("files/sub/up"))?;
+        fs::create_dir(dir.path().join("other"))?;
+        symlink("../other", dir.path().join("files/aside"))?;
+        let (_, html) = listing_of(site.answer(&get("/files/")).await)?;
+        assert!(html.contains("sub/"), "a real folder stays: {html}");
+        assert!(
+            html.contains("aside/"),
+            "a link to a folder that is not on the way stays: {html}"
+        );
+        assert!(
+            !html.contains("loop/"),
+            "a link to the folder itself would never end: {html}"
+        );
+        let (_, below) = listing_of(site.answer(&get("/files/sub/")).await)?;
+        assert!(
+            !below.contains("up/"),
+            "a link to the folder above would never end: {below}"
         );
         Ok(())
     }

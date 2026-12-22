@@ -87,6 +87,8 @@ export const ToastView = component(function* ToastView() {
         {now && (
           <div
             class={`toast${now.kind === 'progress' || now.kind === 'error' ? ' toast--button' : ''}`}
+            // Out of sight, its button takes no focus: the toast stays in the page as it sinks.
+            inert={!shown.value}
             dataset={{ ok: String(now.kind !== 'fail' && now.kind !== 'error') }}
           >
             {now.kind === 'progress' ? (

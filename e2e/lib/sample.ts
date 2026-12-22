@@ -106,10 +106,32 @@ export async function checkGallery(page: Page, open: (url: string) => Promise<Pa
   await page.front();
 }
 
-export async function checkListing(page: Page, log: Log) {
+/** `opened` finds the tab that a click opened, by the end of its URL. */
+export async function checkListing(page: Page, opened: (suffix: string) => Promise<Page>, log: Log) {
   const root = await shellPath(page);
+  assert(await page.evaluate<boolean>("!!document.querySelector('#bar')"), "a page of the site has the floating status over it");
   await click(page, 'a[href="files/"]');
   await h1Is(page, "Index of /files/");
+  // A listing shows the status itself, in its 2 cards, and has no floating status over it.
+  const cards = await until("the listing shows the status in its cards", () =>
+    inFrame<{ label: string; path: string; name: string; figure: string; bars: number } | null>(
+      page,
+      `(() => {
+        const cards = doc.querySelector('[data-agent-tunnel-status]')
+        const text = (part) => cards.querySelector('[data-s="' + part + '"]').textContent
+        return cards && !cards.hidden && text('label') === 'connected' && text('name') !== '—'
+          ? { label: text('label'), path: text('path'), name: text('name'), figure: text('figure'), bars: cards.querySelectorAll('.bars i').length }
+          : null
+      })()`,
+    ),
+  );
+  log(`the cards: ${cards.label}, ${cards.path}, ${cards.name}, ${cards.figure}`);
+  assert(cards.path !== "" && cards.name !== "—" && cards.figure.endsWith("/s"), "the cards say the path, the name and the rate");
+  assertEqual(cards.bars, 15, "the Transfer card has the 15 bars of the last minute");
+  await until(
+    "the floating status is gone from the listing",
+    async () => !(await page.evaluate<boolean>("!!document.querySelector('#bar')")),
+  );
   const names = await inFrame<string[]>(page, `[...doc.querySelectorAll('.files .name')].map((name) => name.textContent)`);
   log(`files/ lists: ${names.join(", ")}`);
   assertEqual(
@@ -135,23 +157,22 @@ export async function checkListing(page: Page, log: Log) {
   await click(page, 'a[href="../"]');
   await h1Is(page, "Index of /files/docs/");
   assertEqual(await shellPath(page), `${root}files/docs/`, "Parent Directory goes 1 folder up");
-  // Plain text opens in place, over the listing, at its own address; Back closes it.
+  // A file opens in a tab of its own, as the browser shows any file; a folder opens in place.
+  const targets = await inFrame<string[]>(page, `[...doc.querySelectorAll('.files a')].map((link) => link.target)`);
+  assertEqual(targets, ["", "", "_blank", "_blank"], "the file rows open a tab, the folder rows do not");
+  // A real click: the row itself has to open the tab.
   await tap(page, 'a[href="guide.md"]');
-  const guide = await until("the file opens in place, over the listing", () =>
-    inFrame<string | null>(
-      page,
-      `(doc.getElementById('agent-tunnel-file')?.innerText ?? '').includes('# Guide') ? doc.getElementById('agent-tunnel-file').innerText : null`,
-    ),
+  const tab = await opened("/files/docs/guide.md");
+  const guide = await until("the file shows in its tab", () =>
+    tab.evaluate<string | null>(`document.body?.innerText.includes('# Guide') ? document.body.innerText : null`),
   );
   assert(guide.startsWith("# Guide"), "a file opens from the listing");
-  assertEqual(await shellPath(page), `${root}files/docs/guide.md`, "the address is the file's");
-  await inFrame(page, `doc.defaultView.history.back()`);
-  await until(
-    "Back closes the file, on the listing",
-    async () =>
-      (await inFrame<boolean>(page, `!doc.getElementById('agent-tunnel-file') && !!doc.querySelector('.files')`)) &&
-      (await shellPath(page)) === `${root}files/docs/`,
+  assertEqual(
+    await tab.evaluate<string>("document.contentType"),
+    "text/plain",
+    "the tab gets the file itself, not a page about it",
   );
+  assertEqual(await shellPath(page), `${root}files/docs/`, "the listing stays where it was");
 }
 
 /**

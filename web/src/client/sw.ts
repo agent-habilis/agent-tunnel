@@ -5,6 +5,17 @@
  */
 import { imagePage, pageKind, TEXT_PAGE_MAX_BYTES, textPage } from './utils/file-page/index.ts'
 import {
+  forget,
+  forgetCount,
+  goesAround,
+  keep,
+  keepIfFits,
+  mayKeep,
+  readCapped,
+  sameBytes,
+  type Keeping,
+} from './utils/kept/index.ts'
+import {
   isForgetRequest,
   type FetchRequest,
   type OwnerQuery,
@@ -57,20 +68,23 @@ self.addEventListener('fetch', (event) => {
 })
 
 /**
- * A frame URL opened as a page of its own, as a viewer on iOS opens a PDF
- * (iOS draws a PDF in a frame as an image of its first page). While the shell
- * that holds the frame is open, its tunnel answers. Else there is no shell
- * around it: the server sends it to the shell link of the same path.
+ * A frame URL opened as a page of its own, as a listing opens each file
+ * (and iOS draws a PDF in a frame as an image of its first page). The tab
+ * gets the file itself, so the browser shows it as it shows any file. While
+ * the shell that holds the frame is open, its tunnel answers. Else there is
+ * no shell around it: the server sends it to the shell link of the same path.
  */
 async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
-  if (await ownerOf(site.hash, site.frame)) return answer(event, site)
+  // Straight from the tunnel, not from the kept pages: a kept copy checked
+  // after would tell the shell, and this tab would keep the old file.
+  if (await ownerOf(site.hash, site.frame)) return viaShell(event.request, site)
   return fetch(event.request)
 }
 
 // ---------------------------------------------------------------- the answer
 
 /**
- * 1 request of the shared site. A page the frame or a file's tab opens is
+ * 1 request of the shared site, from the frame. A file the frame opens is
  * shown dark: an image or a text file gets a page of its own (file-page). A
  * GET comes from the kept pages when it can, and is checked over the tunnel
  * after.
@@ -113,9 +127,6 @@ function htmlPage(html: string): Response {
  * used; a page that changed is kept anew, and the shell shows it again.
  */
 const KEPT = 'agent-tunnel-kept-v1'
-/** Bigger files go through, not kept: a video, or a large download. */
-const KEPT_MAX_BYTES = 4 * 1024 * 1024
-const KEPT_MAX_ENTRIES = 300
 
 function keptKey({ hash, path }: SiteRequest): string {
   return `${self.location.origin}/agent-tunnel-kept/${hash}${path}`
@@ -126,78 +137,22 @@ const FRESH_MODES: readonly RequestCache[] = ['reload', 'no-cache', 'no-store']
 
 async function kept(event: FetchEvent, site: SiteRequest, opened: boolean): Promise<Response> {
   const { request } = event
-  if (request.method !== 'GET' || request.headers.has('range')) return viaShell(request, site)
+  if (goesAround(request)) return viaShell(request, site)
   const cache = await caches.open(KEPT)
   const key = keptKey(site)
+  const at: Keeping = { cache, key, hash: site.hash, forgets: forgetCount(site.hash) }
   const hit = FRESH_MODES.includes(request.cache) ? undefined : await cache.match(key)
   if (hit) {
-    event.waitUntil(recheck(request, site, cache, key, hit.clone(), opened))
+    event.waitUntil(recheck(request, site, at, hit.clone(), opened))
     return hit
   }
   const response = await viaShell(request, site)
-  if (mayKeep(response)) event.waitUntil(keepIfFits(cache, key, response.clone()))
+  if (mayKeep(response)) event.waitUntil(keepIfFits(at, response.clone()))
   return response
 }
 
-/**
- * Worth keeping: a whole answer, not too big. A compressed answer that the
- * tunnel decoded has no length: its bytes are counted as they are read.
- */
-function mayKeep(response: Response): boolean {
-  const length = Number(response.headers.get('content-length') ?? 0)
-  return response.status === 200 && length <= KEPT_MAX_BYTES
-}
-
-/** The bytes of `response`, or `null` past {@link KEPT_MAX_BYTES}. */
-async function readCapped(response: Response): Promise<Uint8Array<ArrayBuffer> | null> {
-  const reader = response.body?.getReader()
-  if (!reader) return new Uint8Array()
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.length
-    if (size > KEPT_MAX_BYTES) {
-      await reader.cancel()
-      return null
-    }
-    chunks.push(value)
-  }
-  const bytes = new Uint8Array(size)
-  let at = 0
-  for (const chunk of chunks) {
-    bytes.set(chunk, at)
-    at += chunk.length
-  }
-  return bytes
-}
-
-async function keep(cache: Cache, key: string, bytes: Uint8Array<ArrayBuffer>, from: Response): Promise<void> {
-  // Without Vary: the key names the file, and a Vary keeps 1 copy per encoding asked.
-  const headers = new Headers(from.headers)
-  headers.delete('vary')
-  await cache.put(key, new Response(bytes, { status: from.status, headers }))
-  const keys = await cache.keys()
-  // Insertion order: the oldest go first.
-  for (const old of keys.slice(0, Math.max(0, keys.length - KEPT_MAX_ENTRIES))) await cache.delete(old)
-}
-
-/** Keep `response` if it fits. */
-async function keepIfFits(cache: Cache, key: string, response: Response): Promise<void> {
-  const bytes = await readCapped(response)
-  if (bytes) await keep(cache, key, bytes, response)
-}
-
 /** The kept copy was used: get the page anew, and if it changed, keep the new one and show it. */
-async function recheck(
-  request: Request,
-  site: SiteRequest,
-  cache: Cache,
-  key: string,
-  old: Response,
-  opened: boolean,
-): Promise<void> {
+async function recheck(request: Request, site: SiteRequest, at: Keeping, old: Response, opened: boolean): Promise<void> {
   let fresh: Response
   try {
     fresh = await viaShell(request, site)
@@ -209,9 +164,9 @@ async function recheck(
   let changed = true
   if (after) {
     changed = !sameBytes(new Uint8Array(await old.arrayBuffer()), after)
-    if (changed) await keep(cache, key, after, fresh)
+    if (changed) await keep(at, after, fresh)
   } else {
-    await cache.delete(key)
+    await at.cache.delete(at.key)
   }
   await fresh.body?.cancel()
   if (!changed || !opened) return
@@ -220,15 +175,14 @@ async function recheck(
   shell?.postMessage(notice)
 }
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, i) => byte === b[i])
-}
-
 /** The shell's files changed on disk: drop the share's kept pages, then say so on the port. */
 self.addEventListener('message', (event) => {
   if (!isForgetRequest(event.data)) return
-  const prefix = `${self.location.origin}/agent-tunnel-kept/${event.data.hash}/`
+  const { hash } = event.data
+  const prefix = `${self.location.origin}/agent-tunnel-kept/${hash}/`
   const port = event.ports[0]
+  // First, and in this turn: a write that is under way sees it before it stores.
+  forget(hash)
   event.waitUntil(
     (async () => {
       const cache = await caches.open(KEPT)

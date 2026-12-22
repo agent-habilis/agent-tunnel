@@ -1,6 +1,6 @@
 /**
- * The page at `/` and `/dashboard` (app.tsx). The server writes all of it as
- * HTML, for each of the 2 paths. In the browser, only the client components
+ * The page at `/` (app.tsx). The server writes all of it as HTML: the landing
+ * page, as the dashboard shows only while a share runs. In the browser, only the client components
  * run: the app, the stop dialog and the toast.
  */
 import type { ClientBuild } from 'visage-dom/build'
@@ -13,7 +13,7 @@ import { App } from './app.tsx'
 import { StopDialog } from './components/stop-dialog/index.tsx'
 import { ToastView } from './components/toast/index.tsx'
 import { ROUTES } from './routes.tsx'
-import { DASHBOARD_PATH, HOME_PATH } from './utils/route/index.ts'
+import { HOME_PATH } from './utils/route/index.ts'
 
 /**
  * The app's HTML at `path`, with the code of its lazy routes loaded first, and
@@ -26,17 +26,12 @@ async function app(build: ClientBuild, path: string): Promise<{ html: string; pr
   return { html: renderToString(<App path={path} />), preload: links.join('\n    ') }
 }
 
-/**
- * The slots of home.html, by name. APP_HOME and APP_DASHBOARD fill the same
- * place, for each path, and so do PRELOAD_HOME and PRELOAD_DASHBOARD.
- */
+/** The slots of home.html, by name. */
 export async function homeSlots(build: ClientBuild): Promise<Record<string, string>> {
-  const [home, dashboard] = [await app(build, HOME_PATH), await app(build, DASHBOARD_PATH)]
+  const home = await app(build, HOME_PATH)
   return {
     APP_HOME: home.html,
-    APP_DASHBOARD: dashboard.html,
     PRELOAD_HOME: home.preload,
-    PRELOAD_DASHBOARD: dashboard.preload,
     DIALOG: renderToString(<StopDialog />),
     TOAST: renderToString(<ToastView />),
   }

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { renderListing, type ListEntry } from '../listing/index.ts'
 import { LISTING_QUERY } from '../site/index.ts'
-import { listingRows, NotAListing, zipFolder, zipName, type SiteFetch } from './index.ts'
+import { listingRows, NotAListing, TooDeep, zipFolder, zipName, type SiteFetch } from './index.ts'
 
 const BASE = 'https://agent-tunnel.net/share/_site/h/f/'
 const at = Date.UTC(2026, 11, 21, 21, 0)
@@ -78,6 +78,57 @@ test('cancel stops the download', async () => {
     return fetch(url, init)
   }
   await expect(zipFolder(BASE, aborting, () => {}, cancel.signal)).rejects.toThrow('cancelled')
+})
+
+test('every request asks for the folder as it is now, not a kept page', async () => {
+  const { fetch } = site({ 'a.txt': 'a', 'docs/': null, 'docs/b.txt': 'b' })
+  const modes: string[] = []
+  const noting: SiteFetch = (url, init) => {
+    modes.push(init.cache)
+    return fetch(url, init)
+  }
+  await zipFolder(BASE, noting, () => {}, new AbortController().signal)
+  expect(modes).toEqual(['no-cache', 'no-cache', 'no-cache', 'no-cache'])
+})
+
+test('1 file that fails stops the others, and no progress comes after', async () => {
+  const names = Array.from({ length: 12 }, (_, i) => `f${String(i).padStart(2, '0')}.txt`)
+  const { fetch } = site(Object.fromEntries(names.map((name) => [name, name])))
+  const asked: string[] = []
+  const failing: SiteFetch = async (url, init) => {
+    if (new URL(url).search !== '') return fetch(url, init)
+    asked.push(url)
+    if (url.endsWith('f01.txt')) return new Response('gone', { status: 404 })
+    // Slower than the failure, and stopped by it.
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, 20)
+      init.signal.addEventListener('abort', () => {
+        clearTimeout(timer)
+        reject(init.signal.reason)
+      })
+    })
+    return fetch(url, init)
+  }
+  const progress = { ended: false, after: 0 }
+  const download = zipFolder(
+    BASE,
+    failing,
+    () => {
+      if (progress.ended) progress.after++
+    },
+    new AbortController().signal,
+  )
+  await expect(download).rejects.toThrow('f01.txt: 404')
+  progress.ended = true
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  expect(progress.after).toBe(0)
+  expect(asked.length).toBeLessThan(names.length)
+})
+
+test('a folder that leads back into itself stops the download', async () => {
+  // A provider that lists such a link: every folder has 1 folder, `loop`.
+  const looping: SiteFetch = async () => new Response(renderListing('/', [{ name: 'loop', dir: true, size: 0, modified: at }]))
+  await expect(zipFolder(BASE, looping, () => {}, new AbortController().signal)).rejects.toThrow(TooDeep)
 })
 
 test('the archive is named after the folder', () => {

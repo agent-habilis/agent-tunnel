@@ -8,18 +8,23 @@
  * - {@link snapshotSource}: the `File`s from `<input webkitdirectory>` (every
  *   browser). The browser pins them to the pick: a later edit on disk is not
  *   seen, and a changed file can fail to read.
- * - {@link fileSource}: 1 file, live from a `FileSystemFileHandle`
- *   (`showOpenFilePicker()`, Chromium), or the `File` from `<input type="file">`.
+ * - {@link filesSource}: the picked files, 1 or many, live from their
+ *   `FileSystemFileHandle`s (`showOpenFilePicker()`, Chromium), or the `File`s
+ *   from `<input type="file" multiple>`.
  */
 
 import type { ListEntry } from './listing/index.ts'
-import { opensInOwnTab } from './mime.ts'
 
 /** What a path names. `segments` are decoded and safe: no `.`, `..` or ''. */
 export type Entry = { kind: 'file'; file: File } | { kind: 'dir' }
 
 export type FileSource = {
   readonly live: boolean
+  /**
+   * The share is the picked files alone, not a folder: its root always lists
+   * them, dot names too, and an `index.html` among them is 1 more row.
+   */
+  readonly picks: boolean
   resolve(segments: readonly string[]): Promise<Entry | null>
   /** The entries of the folder at `segments`, or `null` if it is not a folder. */
   list(segments: readonly string[]): Promise<ListEntry[] | null>
@@ -51,6 +56,7 @@ function isMiss(error: unknown): boolean {
 export function liveSource(root: DirectoryHandle): FileSource {
   return {
     live: true,
+    picks: false,
     async resolve(segments) {
       const last = segments.at(-1)
       if (last === undefined) return { kind: 'dir' }
@@ -98,6 +104,7 @@ export function snapshotSource(entries: readonly SnapshotEntry[]): FileSource {
   }
   return {
     live: false,
+    picks: false,
     async resolve(segments) {
       const key = segments.join('/')
       const file = files.get(key)
@@ -117,34 +124,42 @@ export function snapshotSource(entries: readonly SnapshotEntry[]): FileSource {
   }
 }
 
+/** A picked file: the `File`, or its live handle (`FileSystemFileHandle`). */
+export type PickedFile = File | (FileHandle & { readonly name: string })
+
 /**
- * 1 file, at the root of the link and at its own name: the link opens the file
- * itself. Nothing else is shared, so the links of an HTML file to its images
- * or pages find nothing.
+ * The picked files, 1 or many, each at its own name. The root is always the
+ * listing of them, as a folder with no index shows it: a list of 1 for 1 file.
+ * Nothing else is shared, so the links of an HTML file to its images or pages
+ * find nothing, unless they were picked too.
  *
- * A file that {@link opensInOwnTab} (a PDF, a video, a sound, plain text) is
- * at its own name only: the root is a listing of that 1 file, as a folder
- * shows it, and its link opens the file in a tab of its own. The listing
- * leaves out the modified time, which the file reply never sends. A dotfile
- * stays at the root: the listing hides dot names.
+ * Each row is as a folder shows it: the name, the modified time and the size.
+ * Of 2 picked files with the same name, the last one is shared.
  */
-export function fileSource(picked: File | FileHandle): FileSource {
-  const live = !(picked instanceof File)
+export function filesSource(picked: readonly PickedFile[]): FileSource {
+  const byName = new Map(picked.map((one) => [one.name, one] as const))
   // Live: the file as it is on disk now, read at each request.
-  const read = async () => (live ? await picked.getFile() : picked)
-  const listed = (file: File) => opensInOwnTab(file.name) && !file.name.startsWith('.')
+  const read = async (one: PickedFile) => (one instanceof File ? one : await one.getFile())
+  /** `null`: a live file that is gone from the disk. */
+  const readOrMiss = (one: PickedFile) =>
+    read(one).catch((error: unknown) => {
+      if (isMiss(error)) return null
+      throw error
+    })
   return {
-    live,
+    live: picked.some((one) => !(one instanceof File)),
+    picks: true,
     async resolve(segments) {
-      const file = await read()
-      if (segments.length === 0) return listed(file) ? { kind: 'dir' } : { kind: 'file', file }
-      if (segments.length === 1 && segments[0] === file.name) return { kind: 'file', file }
-      return null
+      const [name, ...deeper] = segments
+      if (name === undefined) return { kind: 'dir' }
+      const one = deeper.length === 0 ? byName.get(name) : undefined
+      const file = one ? await readOrMiss(one) : null
+      return file ? { kind: 'file', file } : null
     },
     async list(segments) {
-      const file = await read()
-      if (segments.length !== 0 || !listed(file)) return null
-      return [{ name: file.name, dir: false, size: file.size, modified: null }]
+      if (segments.length !== 0) return null
+      const files = await Promise.all([...byName].map(async ([name, one]) => ({ name, file: await readOrMiss(one) })))
+      return files.flatMap(({ name, file }) => (file ? [fileEntry(name, file)] : []))
     },
   }
 }

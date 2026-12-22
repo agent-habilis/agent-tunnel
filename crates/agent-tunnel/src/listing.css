@@ -22,7 +22,12 @@
 * {
   box-sizing: border-box;
 }
+/* The page is at least the screen: the footer is at its end, or lower. */
 body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   background: var(--bg);
   color: var(--label);
@@ -160,12 +165,13 @@ body {
     backdrop-filter: none;
   }
 }
-/* The title over the card, as the dashboard's, then the card of rows. Room
-   at the end for the viewer's status, in the corner over the page. */
+/* The title over the card, as the dashboard's, then the card of rows. */
 main {
+  flex: 1;
+  width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: var(--gap) var(--gap) 96px;
+  padding: var(--gap) var(--gap) 0;
 }
 /* The title, and the Download of the folder at its end. The viewer zips the
    folder in the browser: the page has no script of its own. */
@@ -193,6 +199,19 @@ h1 {
   font-weight: 700;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
+}
+/* A card, as the web app's: the 2 of the connection. */
+.card {
+  padding: var(--pad);
+  border-radius: 28px;
+  background: var(--card);
+}
+.card h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 .files {
   margin: 0;
@@ -278,4 +297,178 @@ h1 {
   .modified {
     display: none;
   }
+}
+/* The connection: Status and Transfer, as the dashboard's Status and Transfer
+   cards. Hidden until the viewer fills them: the page has no script. */
+/* Half the row each, as on the dashboard; 1 over the other on a phone. */
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--gap);
+  margin-top: var(--gap);
+}
+@media (max-width: 639px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.quiet {
+  color: var(--label2);
+}
+/* The state: a dot and a word in its colour, on a tint of it. */
+.badge {
+  --hue: var(--label2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hue) 18%, transparent);
+  color: var(--hue);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.badge[data-tone='ok'] {
+  --hue: rgb(48 209 88);
+}
+.badge[data-tone='wait'] {
+  --hue: rgb(255 214 0);
+}
+.badge[data-tone='down'] {
+  --hue: rgb(255 66 69);
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* Figures that change every second keep their width: no jitter. */
+.kv {
+  font-variant-numeric: tabular-nums;
+}
+.kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: var(--pad) 0 0;
+}
+.kv dt {
+  color: var(--label2);
+}
+.kv dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+/* The rate on 1 line, whatever it says: it shrinks with a narrow card. */
+/* As tall as the Status card beside it: the bars take the room under the
+   title, and their line stands on the card's bottom. */
+.transfer {
+  display: flex;
+  flex-direction: column;
+}
+/* The rate, in a badge, with an arrow for its way: down, what this viewer
+   receives. Dim at 0, green while bytes come (the viewer sets the tone). */
+.rate {
+  font-variant-numeric: tabular-nums;
+}
+/* The last minute, 1 bar per 4 s: a capsule of colour in a hatched track. */
+.bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  flex: 1;
+  min-height: 120px;
+  margin-top: var(--pad);
+}
+.bars i {
+  position: relative;
+  justify-self: center;
+  width: 100%;
+  max-width: 56px;
+  min-width: 8px;
+  border-radius: 999px;
+  background: repeating-linear-gradient(-45deg, rgb(118 118 128 / 0.24) 0 2px, transparent 2px 6px);
+}
+.bars i::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: var(--v, 0%);
+  min-height: min(100%, 10px);
+  border-radius: 999px;
+  background: var(--blue);
+}
+.card-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--label2);
+  font-size: 13px;
+}
+/* The agent-habilis footer, as the web app's: no box, on the page under the
+   cards, at the bottom of the screen or lower. */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  max-width: 1200px;
+  margin: 32px auto 0;
+  padding: var(--pad) calc(var(--gap) + 8px) calc(20px + env(safe-area-inset-bottom));
+}
+.habilis {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 10px;
+  color: inherit;
+  font-size: 15px;
+  text-decoration: none;
+}
+.habilis-logo {
+  flex: none;
+  width: calc(2lh + 2px);
+  height: calc(2lh + 2px);
+}
+.habilis-text {
+  display: grid;
+  gap: 2px;
+}
+.habilis-text strong {
+  font-weight: 600;
+}
+.habilis-text span {
+  color: rgb(235 235 245 / 0.3);
+}
+@media (hover: hover) {
+  .habilis:hover strong {
+    color: var(--blue);
+  }
+}
+.habilis:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.foot-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.btn--sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 15px;
 }

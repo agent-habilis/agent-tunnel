@@ -77,8 +77,8 @@ export const HomePage = component(function* HomePage() {
           <div class="stack">
             <SharingBadge />
             <div class="lead">
-              Share a folder or a file from this tab. Viewers load it peer to peer, straight from your browser. No server stores a
-              byte.
+              Pick a folder or a few files and get a link. Viewers load them peer to peer, straight from this tab. No server
+              stores a byte.
             </div>
           </div>
           <Picker landing />

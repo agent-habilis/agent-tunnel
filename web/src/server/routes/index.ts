@@ -7,6 +7,7 @@ import { NO_CACHE, SAMPLE_PREFIX, type Asset, type Assets } from '../assets/inde
 import { negotiate } from '../../client/utils/encoding/index.ts'
 import {
   DASHBOARD_PATH,
+  HOME_PATH,
   frameUrlFor,
   legacyPath,
   SHARE_PREFIX,
@@ -66,7 +67,11 @@ export function startServer(assets: Assets, port: number): void {
       // it, so 1 cached copy answers them all).
       const asset = assets[url.pathname]
       if (asset) return send(request, asset)
-      if (url.pathname === `${DASHBOARD_PATH}/`) return Response.redirect(DASHBOARD_PATH, 301)
+      // A load of the dashboard has no share to show, as the tab that shared is
+      // the one that loads: the landing page. Not kept, as a 301 would be.
+      if (url.pathname === DASHBOARD_PATH || url.pathname === `${DASHBOARD_PATH}/`) {
+        return new Response(null, { status: 302, headers: { location: HOME_PATH, ...NO_CACHE } })
+      }
 
       // The first layout, under `/app/`: its links are in the output of
       // released binaries.

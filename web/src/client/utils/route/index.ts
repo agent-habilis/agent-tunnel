@@ -126,10 +126,11 @@ export function frameUrlFor(url: URL, from: string | null | undefined): string |
 /**
  * The address in this layout of an address of the first one, under `/app/`,
  * or `null` if `pathname` is not one: `/app/` is the landing page,
- * `/app/share/` the dashboard, and `/app/<rest>` is `/share/<rest>`.
+ * and so is `/app/share/` (the dashboard, which has no page without a share),
+ * and `/app/<rest>` is `/share/<rest>`.
  */
 export function legacyPath(pathname: string): string | null {
   if (pathname === '/app' || pathname === '/app/') return HOME_PATH
-  if (pathname === '/app/share' || pathname === '/app/share/') return DASHBOARD_PATH
+  if (pathname === '/app/share' || pathname === '/app/share/') return HOME_PATH
   return pathname.startsWith('/app/') ? `${SHARE_PREFIX}${pathname.slice('/app/'.length)}` : null
 }

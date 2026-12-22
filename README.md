@@ -160,7 +160,7 @@ app runs the server, and stops with it.
 ### From a browser tab
 
 1. Open https://agent-tunnel.net/.
-2. Click **Share a folder** or **Share a file**.
+2. Click **Share folder** or **Share files**.
 3. Open the link in another browser, or on another device.
 
 Keep the provider tab open: it is the server of what it shares.
@@ -168,8 +168,8 @@ Keep the provider tab open: it is the server of what it shares.
 - Where the browser has the File System Access API (Chrome or Edge), the
   share is live: each request reads the file as it is on disk then.
   Elsewhere it is a snapshot of the files at the time of the pick.
-- A file share opens the file itself. An HTML file's links to other files
-  find nothing.
+- A file share lists the picked files, 1 or many, as a folder with no index
+  does. An HTML file's links to files that were not picked find nothing.
 
 <br>
 
