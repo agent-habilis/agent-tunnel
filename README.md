@@ -120,6 +120,19 @@ then restart it), Cursor (`~/.cursor/mcp.json`) and most other apps:
 }
 ```
 
+opencode (`~/.config/opencode/opencode.json`):
+
+```json
+{
+  "mcp": {
+    "agent-tunnel": {
+      "type": "local",
+      "command": ["/opt/homebrew/bin/agent-tunnel", "mcp"]
+    }
+  }
+}
+```
+
 Codex (`~/.codex/config.toml`):
 
 ```toml
