@@ -481,10 +481,10 @@ textarea,
 /* The figure as wide as its widest text, 000 MB/s, in whatever font the page
    gets: a hidden line of no height under it sets the width, so the badge keeps
    its size from B/s to MB/s. */
-#up-rate .figure {
+#up-rate .rate-figure {
   display: inline-block;
 }
-#up-rate .figure::after {
+#up-rate .rate-figure::after {
   content: '000 MB/s';
   display: block;
   height: 0;
