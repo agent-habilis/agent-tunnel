@@ -444,6 +444,21 @@ textarea,
 ::view-transition-new(root) {
   animation-duration: 0.25s;
 }
+/* Every badge at 1 size, the listing's (crates/agent-tunnel/src/listing.css,
+   .badge), so a state or a rate reads the same on both sides of a share.
+   visage's sits lower (--badge-h) with a smaller word. */
+.badge {
+  --badge-h: 28px;
+  gap: 6px;
+  height: var(--badge-h);
+  padding: 0 12px 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+/* The listing's dot sits on the padding, with no pull of its own. */
+.badge > .dot:first-child {
+  margin-left: 0;
+}
 /* Figures that change every second keep their width: no jitter. */
 .dashboard .kv dd,
 #up-rate {

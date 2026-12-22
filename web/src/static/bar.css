@@ -317,18 +317,19 @@
 
 /* The state: a row as the others, its word a badge in the colour of the
    state, as the dashboard's: a tinted capsule with a dot. The dot is drawn,
-   so the word stays the element's only text. A copy of visage's .badge and
-   .dot, which the shell does not load: keep the 2 in step. */
+   so the word stays the element's only text. At the size of every badge,
+   the listing's (crates/agent-tunnel/src/listing.css, .badge): keep the 2 in
+   step. */
 .status-panel .state-text {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 12px 0 10px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--tone, var(--status-yellow)) 18%, transparent);
   color: var(--tone, var(--status-yellow));
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
