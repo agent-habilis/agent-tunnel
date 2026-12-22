@@ -392,10 +392,24 @@ async function fillText(view: Window, src: string, into: HTMLElement): Promise<v
   try {
     const response = await view.fetch(src)
     const text = await response.text()
-    const shown = text.length > TEXT_PAGE_MAX_BYTES ? `${text.slice(0, TEXT_PAGE_MAX_BYTES)}\n\n… cut: the file is longer.` : text
+    const cut = text.length > TEXT_PAGE_MAX_BYTES
+    const shown = cut ? `${text.slice(0, TEXT_PAGE_MAX_BYTES)}\n\n… cut: the file is longer.` : text
     into.textContent = response.ok
       ? formatText(response.headers.get('content-type'), shown)
       : `${response.status}: the file did not open.`
+    // The rest is 1 tap away: the file in a tab of its own, whole, as the browser shows it.
+    if (response.ok && cut) {
+      const whole = into.ownerDocument.createElement('a')
+      whole.href = src
+      whole.target = '_blank'
+      whole.rel = 'noopener'
+      whole.textContent = 'Open the whole file'
+      whole.setAttribute(
+        'style',
+        'display:block;padding:0 20px 96px;margin-top:-72px;font:16px/1.5 system-ui,sans-serif;color:#0091ff',
+      )
+      into.after(whole)
+    }
   } catch (error) {
     into.textContent = `The file did not open: ${(error as Error).message}`
   }

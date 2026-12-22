@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { contentType, opensInOwnTab } from '../mime.ts'
-import { answer, MODE_HEADER, type Reply } from './index.ts'
+import { answer, LISTING_QUERY, MODE_HEADER, type Reply } from './index.ts'
 import { filesSource, liveSource, pickedEntries, snapshotSource, type DirectoryHandle } from '../sources.ts'
 
 const file = (name: string, text: string) => new File([text], name)
@@ -178,6 +178,12 @@ test('a live file that is gone from the disk is a 404, and leaves the listing', 
   const root = await text(await answer(source, 'GET', '/'))
   expect(root).toContain('<span class="name">here.txt</span>')
   expect(root).not.toContain('gone.txt')
+})
+
+test('the listing query is found after a query that holds a ? of its own', async () => {
+  const asked = await text(await answer(site(), 'GET', `/?next=?&${LISTING_QUERY}`))
+  expect(asked).toContain('<h1>Index of /</h1>')
+  expect(await text(await answer(site(), 'GET', '/?next=?'))).toBe('<h1>home</h1>')
 })
 
 test('a folder listing says the mode', async () => {

@@ -109,8 +109,16 @@ async function listing(source: FileSource, method: string, segments: string[]): 
 export const LISTING_QUERY = 'agent-tunnel-listing'
 
 function asksListing(path: string): boolean {
-  const query = path.split('#', 1)[0]?.split('?')[1]
-  return query !== undefined && query.split('&').includes(LISTING_QUERY)
+  const withoutFragment = path.split('#', 1)[0] ?? ''
+  const mark = withoutFragment.indexOf('?')
+  // All of it after the first `?`: a query may hold a `?` of its own.
+  return (
+    mark !== -1 &&
+    withoutFragment
+      .slice(mark + 1)
+      .split('&')
+      .includes(LISTING_QUERY)
+  )
 }
 
 /** The path without its query or fragment. */

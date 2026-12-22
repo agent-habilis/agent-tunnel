@@ -127,28 +127,58 @@ function keptKey({ hash, path }: SiteRequest): string {
 /** A reload asks for the site as it is now: it skips the kept copy. */
 const FRESH_MODES: readonly RequestCache[] = ['reload', 'no-cache', 'no-store']
 
+/**
+ * Share → how many times its kept pages were dropped (a forget). A write
+ * that started before a forget holds bytes from before it: it is left out.
+ * In memory only: a worker that the browser stops loses its writes with it.
+ */
+const forgets = new Map<string, number>()
+
+const forgetCount = (hash: string) => forgets.get(hash) ?? 0
+
 async function kept(event: FetchEvent, site: SiteRequest, opened: boolean): Promise<Response> {
   const { request } = event
-  if (request.method !== 'GET' || request.headers.has('range')) return viaShell(request, site)
+  // The key is the share and the path alone, so an answer made for the one
+  // who asked (a server behind `port`, with an Authorization) is not kept.
+  if (request.method !== 'GET' || request.headers.has('range') || request.headers.has('authorization')) {
+    return viaShell(request, site)
+  }
   const cache = await caches.open(KEPT)
   const key = keptKey(site)
+  const at: Keeping = { cache, key, hash: site.hash, forgets: forgetCount(site.hash) }
   const hit = FRESH_MODES.includes(request.cache) ? undefined : await cache.match(key)
   if (hit) {
-    event.waitUntil(recheck(request, site, cache, key, hit.clone(), opened))
+    event.waitUntil(recheck(request, site, at, hit.clone(), opened))
     return hit
   }
   const response = await viaShell(request, site)
-  if (mayKeep(response)) event.waitUntil(keepIfFits(cache, key, response.clone()))
+  if (mayKeep(response)) event.waitUntil(keepIfFits(at, response.clone()))
   return response
 }
 
+/** Where a page is kept, and the share's forget count when its request began. */
+type Keeping = { cache: Cache; key: string; hash: string; forgets: number }
+
 /**
- * Worth keeping: a whole answer, not too big. A compressed answer that the
- * tunnel decoded has no length: its bytes are counted as they are read.
+ * Worth keeping: a whole answer, not too big, and the same for every
+ * request of its path. A compressed answer that the tunnel decoded has no
+ * length: its bytes are counted as they are read.
  */
 function mayKeep(response: Response): boolean {
   const length = Number(response.headers.get('content-length') ?? 0)
-  return response.status === 200 && length <= KEPT_MAX_BYTES
+  return response.status === 200 && length <= KEPT_MAX_BYTES && !variesByRequest(response)
+}
+
+/**
+ * A `Vary` on more than the encoding asked: the answer depends on who asks
+ * (`Authorization`, `Cookie`, `*`), and the kept copy has 1 key for all.
+ */
+function variesByRequest(response: Response): boolean {
+  const vary = response.headers.get('vary') ?? ''
+  return vary
+    .split(',')
+    .map((name) => name.trim().toLowerCase())
+    .some((name) => name !== '' && name !== 'accept-encoding')
 }
 
 /** The bytes of `response`, or `null` past {@link KEPT_MAX_BYTES}. */
@@ -162,7 +192,10 @@ async function readCapped(response: Response): Promise<Uint8Array<ArrayBuffer> |
     if (done) break
     size += value.length
     if (size > KEPT_MAX_BYTES) {
-      await reader.cancel()
+      // Not awaited: this body is 1 branch of a clone, and the cancel of a
+      // branch settles only when the other branch is read to its end or
+      // cancelled too.
+      void reader.cancel()
       return null
     }
     chunks.push(value)
@@ -176,7 +209,9 @@ async function readCapped(response: Response): Promise<Uint8Array<ArrayBuffer> |
   return bytes
 }
 
-async function keep(cache: Cache, key: string, bytes: Uint8Array<ArrayBuffer>, from: Response): Promise<void> {
+async function keep({ cache, key, hash, forgets }: Keeping, bytes: Uint8Array<ArrayBuffer>, from: Response): Promise<void> {
+  // The share's pages were dropped since the request began: these bytes are from before.
+  if (forgetCount(hash) !== forgets) return
   // Without Vary: the key names the file, and a Vary keeps 1 copy per encoding asked.
   const headers = new Headers(from.headers)
   headers.delete('vary')
@@ -187,20 +222,13 @@ async function keep(cache: Cache, key: string, bytes: Uint8Array<ArrayBuffer>, f
 }
 
 /** Keep `response` if it fits. */
-async function keepIfFits(cache: Cache, key: string, response: Response): Promise<void> {
+async function keepIfFits(at: Keeping, response: Response): Promise<void> {
   const bytes = await readCapped(response)
-  if (bytes) await keep(cache, key, bytes, response)
+  if (bytes) await keep(at, bytes, response)
 }
 
 /** The kept copy was used: get the page anew, and if it changed, keep the new one and show it. */
-async function recheck(
-  request: Request,
-  site: SiteRequest,
-  cache: Cache,
-  key: string,
-  old: Response,
-  opened: boolean,
-): Promise<void> {
+async function recheck(request: Request, site: SiteRequest, at: Keeping, old: Response, opened: boolean): Promise<void> {
   let fresh: Response
   try {
     fresh = await viaShell(request, site)
@@ -212,9 +240,9 @@ async function recheck(
   let changed = true
   if (after) {
     changed = !sameBytes(new Uint8Array(await old.arrayBuffer()), after)
-    if (changed) await keep(cache, key, after, fresh)
+    if (changed) await keep(at, after, fresh)
   } else {
-    await cache.delete(key)
+    await at.cache.delete(at.key)
   }
   await fresh.body?.cancel()
   if (!changed || !opened) return
@@ -230,8 +258,11 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 /** The shell's files changed on disk: drop the share's kept pages, then say so on the port. */
 self.addEventListener('message', (event) => {
   if (!isForgetRequest(event.data)) return
-  const prefix = `${self.location.origin}/agent-tunnel-kept/${event.data.hash}/`
+  const { hash } = event.data
+  const prefix = `${self.location.origin}/agent-tunnel-kept/${hash}/`
   const port = event.ports[0]
+  // First, and in this turn: a write that is under way sees it before it stores.
+  forgets.set(hash, forgetCount(hash) + 1)
   event.waitUntil(
     (async () => {
       const cache = await caches.open(KEPT)
