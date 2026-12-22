@@ -32,6 +32,11 @@ test('a rate that rounds to 1000 of a unit takes the next one', () => {
   expect(formatRate(999_499)).toBe('999 KB/s')
 })
 
+test('a rate below 0, or not a number, is 000 B/s; an endless one is the top', () => {
+  expect([-5, -1_500, Number.NaN, -Infinity].map(formatRate)).toEqual(Array(4).fill('000 B/s'))
+  expect(formatRate(Infinity)).toBe('999 TB/s')
+})
+
 test('the digits and the unit of a rate come apart, for a badge that holds the digits still', () => {
   expect(rateParts(340_000)).toEqual({ digits: '340', unit: 'KB/s' })
 })

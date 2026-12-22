@@ -28,7 +28,8 @@ export function formatBytes(bytes: number): string {
  * and the unit at its right edge.
  */
 export function rateParts(bytesPerSecond: number): { digits: string; unit: string } {
-  let value = bytesPerSecond
+  // No rate is below 0, and NaN is none at all; +Infinity is the top, 999 TB/s.
+  let value = bytesPerSecond > 0 ? bytesPerSecond : 0
   let unit = 0
   while (Math.round(value) >= 1000 && unit < UNITS.length - 1) {
     value /= 1000
