@@ -48,7 +48,7 @@ Byte ranges get a 206, so audio and video seek. A folder with no
 
 `agent-tunnel mcp` gives Claude Desktop, Claude Code, Codex, Cursor and
 opencode the same shares as tools, so an agent shares what it made and
-hands you the link. `agent-tunnel plug` sets it up in each app.
+hands you the link.
 
 #### 🌍 Multi-machine
 
@@ -100,35 +100,35 @@ Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
 
 <br>
 
-### `agent-tunnel plug`
+### `agent-tunnel mcp`
+
+`agent-tunnel mcp` is an MCP server on stdio, for agent apps. Add it to an
+app with the path of the binary (`which agent-tunnel`):
 
 ```sh
-agent-tunnel plug
+claude mcp add --scope user agent-tunnel -- /opt/homebrew/bin/agent-tunnel mcp
 ```
 
-```text
-   Installed claude-code (~/.claude.json)
-   Installed claude-desktop (~/Library/Application Support/Claude/claude_desktop_config.json)
-     Skipped codex (not detected)
-   Installed cursor (~/.cursor/mcp.json)
-     Skipped opencode (not detected)
+Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`,
+then restart it), Cursor (`~/.cursor/mcp.json`) and most other apps:
+
+```json
+{
+  "mcpServers": {
+    "agent-tunnel": { "command": "/opt/homebrew/bin/agent-tunnel", "args": ["mcp"] }
+  }
+}
 ```
 
-`plug` registers `agent-tunnel mcp` in each agent app it finds, then lists
-every app and where the server stands in it. It keeps the rest of each
-config as it was: other servers, keys, and the comments of Codex's
-`config.toml`. Claude Code is set up through its own `claude mcp add`.
-Restart Claude Desktop after a `plug`: it reads its config at launch.
+Codex (`~/.codex/config.toml`):
 
-- `--agent <app>` acts on that app only; repeat it for more.
-- Run `plug` again after the binary moves: an entry for another path shows
-  as `Out of date`.
-- An `agent-tunnel` entry that runs another program is not ours: `plug`
-  shows it as a conflict and leaves it, and so does `unplug`.
-- `agent-tunnel unplug` takes the entry out again.
-- macOS only for now. On another system `plug` changes nothing.
+```toml
+[mcp_servers.agent-tunnel]
+command = "/opt/homebrew/bin/agent-tunnel"
+args = ["mcp"]
+```
 
-The server is `agent-tunnel mcp`, on stdio. Its tools: `share_folder`,
+Its tools: `share_folder`,
 `share_port`, `list_shares`, `share_status` and `stop_share`. Its
 instructions tell the agent to share artifacts with it, and to share a port
 when you ask to open a local server elsewhere. A share stays live while the
