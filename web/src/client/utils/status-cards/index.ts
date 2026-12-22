@@ -43,6 +43,13 @@ export function fillStatusCards(doc: Document, model: BarModel, transfer: Transf
     // Only a change is written: the page is not laid out again for nothing.
     if (element && element.textContent !== text) element.textContent = text
   }
+  // A page from a provider of before the split has 1 text in the figure, and
+  // no part for the digits or the unit: write the whole rate there.
+  const figure = part('figure')
+  if (figure && !part('rate-digits')) {
+    const text = formatRate(model.bytesPerSecond)
+    if (figure.textContent !== text) figure.textContent = text
+  }
   const badge = part('badge')
   if (badge) badge.dataset.tone = toneOf(model)
   // The rate's badge: dim at 0, green while bytes come.
