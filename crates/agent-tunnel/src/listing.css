@@ -286,7 +286,9 @@ h1 {
   }
 }
 /* The agent-habilis footer, as the web app's: no box, on the page under the
-   card. Room at the end for the viewer's status, in the corner over the page. */
+   card, at the bottom of the screen or lower. The viewer's status is in the
+   corner over the page (12px from the edges, 56px wide): the footer starts
+   past it, on its line. */
 .foot {
   display: flex;
   flex-wrap: wrap;
@@ -296,7 +298,7 @@ h1 {
   width: 100%;
   max-width: 1200px;
   margin: 32px auto 0;
-  padding: var(--pad) calc(var(--gap) + 8px) calc(96px + env(safe-area-inset-bottom));
+  padding: var(--pad) calc(var(--gap) + 8px) calc(20px + env(safe-area-inset-bottom)) calc(12px + 56px + 12px);
 }
 .habilis {
   display: flex;
