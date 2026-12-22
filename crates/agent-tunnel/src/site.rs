@@ -90,12 +90,25 @@ impl Site {
         let Some(relative) = relative_path(&request.path) else {
             return fixed(400, vec![], "bad path");
         };
+        // `.env`, `.git/` and the like hold secrets more often than pages:
+        // the listing hides them, and a direct URL finds nothing either.
+        if is_hidden(&relative) {
+            return fixed(404, vec![], "not found");
+        }
 
         let mut path = self.root.join(&relative);
         let Ok(metadata) = tokio::fs::metadata(&path).await else {
             return fixed(404, vec![], "not found");
         };
         if metadata.is_dir() {
+            // A link can name a hidden folder, or 1 outside the root: check
+            // the real folder before its listing or redirect says anything.
+            let Ok(real_dir) = tokio::fs::canonicalize(&path).await else {
+                return fixed(404, vec![], "not found");
+            };
+            if real_dir.strip_prefix(&self.root).map_or(true, is_hidden) {
+                return fixed(404, vec![], "not found");
+            }
             // A directory URL without its slash would resolve the relative
             // links of its index.html 1 level too high.
             if !request_path(&request.path).ends_with('/') {
@@ -112,7 +125,10 @@ impl Site {
         let Ok(real) = tokio::fs::canonicalize(&path).await else {
             return fixed(404, vec![], "not found");
         };
-        if !real.starts_with(&self.root) {
+        let Ok(below) = real.strip_prefix(&self.root) else {
+            return fixed(404, vec![], "not found");
+        };
+        if is_hidden(below) {
             return fixed(404, vec![], "not found");
         }
         let Ok(file_metadata) = tokio::fs::metadata(&real).await else {
@@ -322,6 +338,18 @@ fn request_path(path: &str) -> &str {
     path.split(['?', '#']).next().unwrap_or_default()
 }
 
+/// Whether a path below the root has a hidden part: a name that starts
+/// with a dot. `.well-known` is a public convention, so it is served.
+fn is_hidden(relative: &Path) -> bool {
+    relative.components().any(|component| {
+        let Component::Normal(part) = component else {
+            return false;
+        };
+        let part = part.to_string_lossy();
+        part.starts_with('.') && part != ".well-known"
+    })
+}
+
 /// The decoded path below the root, or `None` if it leaves the root.
 fn relative_path(path: &str) -> Option<PathBuf> {
     let path = request_path(path);
@@ -493,6 +521,43 @@ mod tests {
             panic!("expected a 404");
         };
         assert_eq!(head.status, 404, "no file of that name in the folder");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_hidden_file_or_folder_is_404_even_by_direct_url() -> Result<()> {
+        let (dir, site) = site()?;
+        fs::write(dir.path().join(".env"), "SECRET=1")?;
+        fs::create_dir_all(dir.path().join(".git"))?;
+        fs::write(dir.path().join(".git/config"), "[core]")?;
+        fs::create_dir_all(dir.path().join("docs/.private"))?;
+        fs::write(dir.path().join("docs/.private/key"), "k")?;
+        symlink(dir.path().join(".env"), dir.path().join("env.txt"))?;
+        symlink(dir.path().join("docs/.private"), dir.path().join("public"))?;
+        for path in [
+            "/.env",
+            "/.git/config",
+            "/%2egit/config",
+            "/docs/.private/key",
+            "/env.txt",
+            "/public/",
+            "/public",
+        ] {
+            assert_eq!(
+                fixed_status(&site, path).await,
+                404,
+                "{path} reaches a dotfile, which may hold a secret"
+            );
+        }
+        fs::create_dir_all(dir.path().join(".well-known"))?;
+        fs::write(dir.path().join(".well-known/security.txt"), "Contact: x")?;
+        assert!(
+            matches!(
+                site.answer(&get("/.well-known/security.txt")).await,
+                Answer::File { .. }
+            ),
+            ".well-known is public by convention"
+        );
         Ok(())
     }
 

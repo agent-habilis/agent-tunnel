@@ -8,18 +8,18 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
 - `crates/agent-tunnel`: the native provider: `folder` and `port`.
 - `crates/agent-tunnel-wasm`: the browser client and the browser provider.
 - `web/`: the web app. Its code is all in `web/src/`:
-  - `client/`: the browser side: the entry points (`home.tsx`, `shell.tsx`,
-    `sw.ts`), `pages/` (a screen each), `components/` (the parts they
-    share), `utils/` (the libraries), on
-    [visage-dom](https://github.com/agent-habilis/visage).
+  - `client/`: the browser side: the entry points (`home-page.tsx`,
+    `viewer-page.tsx`, `sw.ts`), `routes.tsx`, `pages/` (a screen each),
+    `components/` (the parts they share), `utils/` (the libraries), on
+    visage-dom and visage-router (see [visage](#visage)).
   - `server/`: the server: `dev.ts` (from the sources), `main.ts` (the
     compiled binary), `routes/`, `assets/`, `build.ts` and the server render
-    of the pages.
+    of the pages (`render-pages.tsx`).
   - `static/`: the HTML, the CSS, the favicon and the icons.
 
-  Beside `src/`: `vendor/` (visage-dom and visage's CSS, vendored) and
-  `cloudflare/` (the zone's rules). A module with tests is a folder:
-  `<name>/index.ts` beside `<name>/index.test.ts`, as in visage.
+  Beside `src/`: `vendor/` (visage's CSS, vendored) and `cloudflare/` (the
+  zone's rules). A module with tests is a folder: `<name>/index.ts` beside
+  `<name>/index.test.ts`, as in visage.
 
 - `scripts/`: setup, the wasm build, the type check of every project, and
   the fixture generator.
@@ -37,14 +37,52 @@ Prerequisites:
 - [Bun](https://bun.sh) 1.5 or newer: `packageManager` in `package.json` pins it. Its own
   tools are the only TypeScript tools: `bun check`, `bun lint`, `bun fmt` and `bun test`.
 - On macOS: `brew install llvm`. Apple clang cannot compile C to wasm.
+- SSH access to GitHub with a key that can read
+  [agent-habilis/visage](https://github.com/agent-habilis/visage), a private
+  repo (see [visage](#visage)).
 
 Build the app and start the web server:
 
 ```sh
-bun install                 # the workspace: Bun's type declarations, its only dev dependency
+bun install                 # the workspace: visage over SSH, and Bun's type declarations
 cargo task web-wasm         # the pinned wasm-bindgen into .tools/, then the build
-bun web/src/server/dev.ts           # http://localhost:3000/
+bun web/src/server/dev.ts   # http://localhost:3000/
 ```
+
+### visage
+
+The pages use visage-dom and visage-router, from
+[visage](https://github.com/agent-habilis/visage). `web/package.json` pins
+the visage repo to a full commit sha, over SSH:
+`git+ssh://git@github.com/agent-habilis/visage.git#<sha>`. `bun install`, at
+the root, links the whole repo at `web/node_modules/visage/`, and
+`web/tsconfig.json` maps `visage-dom`, `visage-dom/*` and `visage-router` to
+its TypeScript source. Bun follows
+these paths, so there is no build step.
+
+To move to a new visage commit:
+
+1. Put the full sha in `web/package.json`.
+2. Run `bun install` at the root. It updates `bun.lock`.
+3. Run `cargo task web`.
+
+The web, e2e and dev tasks install the workspace only if `node_modules/` is
+not there. After a change of the sha, run `bun install` yourself.
+
+Do not use `using` or the visage resources (`interval`, `listen`, ...) in
+`web/`: they need `DisposableStack`, which Safari has from 27.3 only.
+Cleanup goes through `this.aborted` and `try`/`finally`.
+
+The visage repo is private, so each install needs a key that can read it:
+
+- **CI**: the `VISAGE_DEPLOY_KEY` repository secret holds the private half
+  of a read-only deploy key of agent-habilis/visage. Only the step that
+  installs `web/` loads it, into an ssh-agent that ends with the step. The
+  clone checks the pinned host key of github.com. A pull request from a fork
+  gets no secret, so its run stops with an error that says so.
+- **Docker**: `docker build --ssh default` gives the build your SSH agent.
+  Only the `deps` stage of the Dockerfile uses it, and the image gets
+  `node_modules/visage` with no key in it.
 
 Share a folder from a terminal:
 
@@ -86,7 +124,7 @@ The image serves the web app on port 3000. Production runs this image
 behind a Cloudflare tunnel.
 
 ```sh
-docker build -t agent-tunnel-web .
+docker build --ssh default -t agent-tunnel-web .   # see visage, above
 docker run --rm -p 3000:3000 agent-tunnel-web
 ```
 

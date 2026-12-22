@@ -8,7 +8,7 @@ test library is needed.
 ## Run
 
 ```sh
-bun install                       # at the root: the workspace
+bun install                       # at the root: the workspace, with visage over SSH
 cd e2e
 bun run.ts all                    # build, then every scenario
 bun run.ts folder-reload port     # some scenarios: by name, or a prefix (`port` = every port-*)

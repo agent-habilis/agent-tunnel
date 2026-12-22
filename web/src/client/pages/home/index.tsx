@@ -5,9 +5,9 @@
 import { component } from 'visage-dom'
 
 import { Picker } from '../../components/picker/index.tsx'
+import { CopyButton } from '../../components/copy-button/index.tsx'
 import { StatusBadge } from '../../components/status-badge/index.tsx'
 import { session } from '../../state.ts'
-import { copy } from '../../components/toast/index.tsx'
 
 const STEPS = [
   { label: 'Install the binary', command: 'cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel' },
@@ -59,7 +59,7 @@ const SharingBadge = component(function* () {
  * an app. There is no way to turn Reader off; this only makes Safari less
  * likely to offer it.
  */
-export const HomePage = component(function* () {
+export const HomePage = component(function* HomePage() {
   yield () => (
     <main class="bento" id="main">
       <section class="card span-12 hero" id="overview" attrs={{ 'aria-labelledby': 'h-hero' }}>
@@ -98,14 +98,7 @@ export const HomePage = component(function* () {
               <span>{step.label}</span>
               <span class="field field--block">
                 <span class="mono">{step.command}</span>
-                <button
-                  class="icon-btn"
-                  type="button"
-                  attrs={{ 'aria-label': 'Copy the command' }}
-                  onclick={() => void copy(step.command)}
-                >
-                  <span class="i i-copy"></span>
-                </button>
+                <CopyButton text={step.command} label="Copy the command" />
               </span>
             </li>
           ))}

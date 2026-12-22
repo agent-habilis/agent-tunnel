@@ -9,7 +9,7 @@ use anyhow::{Context as _, Result};
 use bytes::Bytes;
 use http_body_util::{BodyDataStream, Full};
 use hyper::header::{HeaderName, HeaderValue};
-use hyper::http::uri::PathAndQuery;
+use hyper::http::uri::{Authority, PathAndQuery};
 use hyper::{Method, Request, Uri};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
@@ -121,6 +121,23 @@ impl Upstream {
         format!("http://{}", self.target)
     }
 
+    /// The URL of `path` on the local server. The path comes from the
+    /// viewer, so it must be origin-form: `@evil.com/x` would make the
+    /// target its userinfo, so the request went to evil.com.
+    fn uri(&self, path: &str) -> Result<Uri> {
+        if !path.starts_with('/') || path.starts_with("//") {
+            anyhow::bail!("a request path starts with 1 slash: {path}");
+        }
+        let uri: Uri = format!("{}{path}", self.origin())
+            .parse()
+            .context("read the path")?;
+        let authority = uri.authority().map(Authority::as_str);
+        if authority != Some(self.target.to_string().as_str()) {
+            anyhow::bail!("the path {path} leaves {}", self.target);
+        }
+        Ok(uri)
+    }
+
     /// Send `request` to the local server, with the rest of `body` as the
     /// request body.
     pub async fn answer(
@@ -151,7 +168,11 @@ impl Upstream {
                 "agent-tunnel: the request body does not match its content-length.\n",
             );
         }
-        match self.forward(request, bytes).await {
+        let uri = match self.uri(&request.path) {
+            Ok(uri) => uri,
+            Err(error) => return fixed(400, &format!("agent-tunnel: {error}.\n")),
+        };
+        match self.forward(request, uri, bytes).await {
             Ok(reply) => reply,
             Err(error) => {
                 tracing::debug!(%error, "the local server did not answer");
@@ -164,13 +185,10 @@ impl Upstream {
         }
     }
 
-    async fn forward(&self, request: &RequestHead, body: Vec<u8>) -> Result<Reply> {
+    async fn forward(&self, request: &RequestHead, uri: Uri, body: Vec<u8>) -> Result<Reply> {
         use futures_util::StreamExt as _;
 
         let method = Method::from_bytes(request.method.as_bytes()).context("read the method")?;
-        let uri: Uri = format!("{}{}", self.origin(), request.path)
-            .parse()
-            .context("read the path")?;
         let body = Full::new(Bytes::from(body));
         let mut outgoing = Request::builder().method(method).uri(uri);
         for (name, value) in self.request_headers(&request.headers) {
@@ -328,6 +346,24 @@ mod tests {
 
     fn target(text: &str) -> Result<Target> {
         text.parse().map_err(anyhow::Error::msg)
+    }
+
+    #[test]
+    fn a_path_cannot_send_the_request_to_another_host() -> Result<()> {
+        let upstream = Upstream::new(target("3000")?);
+        for path in ["@evil.com/x", "//evil.com/x", "evil.com", ".evil.com/x", ""] {
+            assert!(
+                upstream.uri(path).is_err(),
+                "{path:?} would reach past localhost:3000"
+            );
+        }
+        let uri = upstream.uri("/@evil.com/x?y=1")?;
+        assert_eq!(
+            uri.host(),
+            Some("localhost"),
+            "an @ inside the path is only a path"
+        );
+        Ok(())
     }
 
     #[test]

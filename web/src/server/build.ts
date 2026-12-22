@@ -79,13 +79,28 @@ async function wasm(): Promise<{ path: string; asset: Asset }> {
   return { path: `/wasm/agent_tunnel_wasm_bg.${digest}.wasm`, asset: { headers, identity: identity!, br: br!, gzip: gzip! } }
 }
 
+/** What render-pages.tsx writes: the slots, the page scripts, and the chunks they load later, by file name. */
+type Rendered = { slots: Record<string, string>; scripts: { home: string; shell: string }; chunks: Record<string, string> }
+
+function isTexts(value: unknown): value is Record<string, string> {
+  return typeof value === 'object' && value !== null && Object.values(value).every((text) => typeof text === 'string')
+}
+
+function isRendered(value: unknown): value is Rendered {
+  if (typeof value !== 'object' || value === null || !('slots' in value) || !('scripts' in value) || !('chunks' in value))
+    return false
+  const { slots, scripts, chunks } = value
+  return isTexts(slots) && isTexts(scripts) && isTexts(chunks) && 'home' in scripts && 'shell' in scripts
+}
+
 /**
- * The HTML of the components (ssr.ts): the pages are painted before a script
- * runs, and the browser renders the same over them. In a child process run
- * from web/: Bun reads the tsconfig of the directory it starts in, and web/'s
- * has the JSX and visage-dom of the components.
+ * The HTML of the components and the script of each page (render-pages.tsx):
+ * the pages are painted before a script runs, and each script hydrates only
+ * the page's client components. In a child process run from web/: Bun reads
+ * the tsconfig of the directory it starts in, and web/'s has the JSX and
+ * visage-dom of the components.
  */
-async function rendered(): Promise<Record<string, string>> {
+async function rendered(): Promise<Rendered> {
   const child = Bun.spawn([process.execPath, path.join(import.meta.dir, 'render-pages.tsx')], {
     cwd: WEB,
     stdout: 'pipe',
@@ -93,10 +108,11 @@ async function rendered(): Promise<Record<string, string>> {
   })
   const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
   if (code !== 0) throw new Error('the pages did not render')
-  return JSON.parse(out) as Record<string, string>
+  const parsed: unknown = JSON.parse(out)
+  if (!isRendered(parsed)) throw new Error('the pages rendered to an unknown shape')
+  return parsed
 }
 
-/** A file of src/static/. */
 const text = (name: string) => Bun.file(path.join(STATIC, name)).text()
 
 /**
@@ -145,17 +161,17 @@ async function sample(): Promise<Assets> {
 
 /** Build every asset from the sources. */
 export async function buildAssets(): Promise<Assets> {
-  const [shellJs, homeJs, swJs, binary, slots] = await Promise.all([
-    bundle('shell.tsx'),
-    bundle('home.tsx'),
-    bundle('sw.ts'),
-    wasm(),
-    rendered(),
-  ])
-  const page = async (name: string, view = '') =>
+  const [swJs, binary, { slots, scripts, chunks }] = await Promise.all([bundle('sw.ts'), wasm(), rendered()])
+  /**
+   * A page with its slots filled; `app` fills APP, the app's HTML at the
+   * page's path, and `preload` fills PRELOAD, the modulepreload links of its
+   * chunks.
+   */
+  const page = async (name: string, app = '', preload = '') =>
     (await text(name))
       .replace('{{WASM_PATH}}', binary.path)
-      .replace('{{VIEW}}', view)
+      .replace('{{APP}}', app)
+      .replace('{{PRELOAD}}', preload)
       .replace(/\{\{([A-Z]+)\}\}/g, (slot, name: string) => slots[name] ?? slot)
   /** The icons of the home page (src/static/icons/, Lucide), at `/icons/<name>.svg`. */
   const icons = await Promise.all(
@@ -164,14 +180,15 @@ export async function buildAssets(): Promise<Assets> {
     ),
   )
   return {
-    // The server sets the screen, so the first paint is the right one, with no script.
-    [HOME_PATH]: compressed(await page('home.html', 'landing'), HTML),
-    // The sharer dashboard: the same page as home, which shows it at this address.
-    [DASHBOARD_PATH]: compressed(await page('home.html', 'app'), HTML),
+    // The 2 screens of 1 page, each rendered at its own path: the first paint is the right one, with no script.
+    [HOME_PATH]: compressed(await page('home.html', slots['APP_HOME'], slots['PRELOAD_HOME']), HTML),
+    [DASHBOARD_PATH]: compressed(await page('home.html', slots['APP_DASHBOARD'], slots['PRELOAD_DASHBOARD']), HTML),
     // The edge rewrites every shell path to this one, so 1 cached copy
     // answers them all: the page reads its hash from the address bar.
     [SHARE_PREFIX]: compressed(await page('shell.html'), HTML),
-    '/home.js': compressed(homeJs, JS),
+    '/home.js': compressed(scripts.home, JS),
+    // The code that the scripts load later, such as the Share page's.
+    ...Object.fromEntries(Object.entries(chunks).map(([name, code]) => [`/${name}`, compressed(code, JS)])),
     '/home.css': compressed(await homeCss(), CSS),
     '/visage.css': compressed(await Bun.file(path.join(WEB, 'vendor', 'visage', 'system.css')).text(), CSS),
     '/bar.css': compressed(await text('bar.css'), CSS),
@@ -179,7 +196,7 @@ export async function buildAssets(): Promise<Assets> {
     ...Object.fromEntries(icons),
     // The brand badge of the site bar, as the tab's icon, on every page.
     '/favicon.svg': compressed(await text('favicon.svg'), SVG),
-    '/shell.js': compressed(shellJs, JS),
+    '/shell.js': compressed(scripts.shell, JS),
     '/shell.css': compressed(await text('shell.css'), CSS),
     // The worker lives at `/sw.js` and controls `/share/`.
     '/sw.js': compressed(swJs, { ...JS, 'service-worker-allowed': SHARE_PREFIX }),

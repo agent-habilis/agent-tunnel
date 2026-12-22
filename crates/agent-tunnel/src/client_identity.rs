@@ -2,14 +2,12 @@
 //!
 //! The relay counts its clients by application: `agent-tunnel`, `agent-gossip`,
 //! and so on. The identity goes as the `User-Agent` of the `WebSocket` upgrade of
-//! a relay connection, and only to a relay under `agent-habilis.com`: the n0
-//! relays and a custom `--relay` see no header. `DO_NOT_TRACK` opts out. The
-//! browser client sends nothing, because a browser cannot set that header.
+//! a relay connection. habilis-network owns the rule that picks the relays: only
+//! `https` relays under `agent-habilis.com` get it, so the n0 relays and a custom
+//! `--relay` see no header. `DO_NOT_TRACK` opts out. The browser client sends
+//! nothing, because a browser cannot set that header.
 
-use habilis_network_iroh_webrtc_transport::iroh::{ClientIdentity, RelayUrl};
-
-/// The domain of the relays that get the identity.
-const OUR_RELAY_DOMAIN: &str = "agent-habilis.com";
+use habilis_network_iroh_webrtc_transport::{ClientIdentity, set_client_identity};
 
 /// The identity of this build, or `None` to send nothing.
 ///
@@ -24,44 +22,19 @@ pub fn client_identity(version: &str, do_not_track: Option<&str>) -> Option<Clie
     ClientIdentity::new("agent-tunnel", version).ok()
 }
 
-/// The identity of this process, from its package version and `DO_NOT_TRACK`.
-#[must_use]
-pub fn process_identity() -> Option<ClientIdentity> {
+/// Give habilis-network the identity of this process.
+///
+/// It comes from the package version and `DO_NOT_TRACK`. Call it once, before
+/// the first endpoint is built. A 2nd call keeps the 1st identity:
+/// habilis-network stores it once and logs the 2nd at debug level.
+pub fn install() {
     let do_not_track = std::env::var("DO_NOT_TRACK").ok();
     let identity = client_identity(env!("CARGO_PKG_VERSION"), do_not_track.as_deref());
-    if identity.is_none() {
+    if let Some(identity) = identity {
+        set_client_identity(identity);
+    } else {
         tracing::debug!("no client identity is sent to our relays");
     }
-    identity
-}
-
-/// Whether `url` is an `https` URL whose host is `agent-habilis.com` or a
-/// subdomain of it. A trailing dot and the case of the host do not matter. A
-/// plain `http` relay never gets the identity.
-#[must_use]
-pub fn is_our_relay(url: &RelayUrl) -> bool {
-    if url.scheme() != "https" {
-        return false;
-    }
-    let Some(host) = url.host_str() else {
-        return false;
-    };
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    host == OUR_RELAY_DOMAIN
-        || host
-            .strip_suffix(OUR_RELAY_DOMAIN)
-            .is_some_and(|rest| rest.ends_with('.'))
-}
-
-/// TEMPORARY: habilis-network will own the allowlist and the endpoint builder
-/// in its transport crate. Then `is_our_relay` and this function go away.
-///
-/// The identity for a dial to `url`: `identity` when `url` is one of our relays,
-/// else none. iroh calls it for each relay connection, mapped or not.
-pub fn identity_for(
-    identity: Option<ClientIdentity>,
-) -> impl Fn(&RelayUrl) -> Option<ClientIdentity> + Send + Sync + 'static {
-    move |url| identity.clone().filter(|_| is_our_relay(url))
 }
 
 /// The rule of agent-gossip, so `DO_NOT_TRACK` means the same in every app: a
@@ -74,12 +47,7 @@ fn is_truthy(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{RelayUrl, client_identity, identity_for, is_our_relay};
-
-    fn url(text: &str) -> RelayUrl {
-        text.parse()
-            .expect("each URL of these tests is a valid relay URL")
-    }
+    use super::client_identity;
 
     #[test]
     fn the_package_version_is_a_valid_identity() {
@@ -116,53 +84,8 @@ mod tests {
     }
 
     #[test]
-    fn our_relays_are_agent_habilis_com_and_its_subdomains() {
-        for ours in [
-            "https://agent-habilis.com/",
-            "https://nyc-relay1.agent-habilis.com/",
-            "https://NYC-Relay1.Agent-Habilis.com/",
-            "https://a.b.agent-habilis.com./",
-        ] {
-            assert!(
-                is_our_relay(&url(ours)),
-                "{ours} is under agent-habilis.com, over https"
-            );
-        }
-        for other in [
-            "https://evil-agent-habilis.com/",
-            "https://agent-habilis.com.evil.net/",
-            "http://nyc-relay1.agent-habilis.com/",
-            "http://agent-habilis.com:3340/",
-            "https://nyc-relay2.habilis.network/",
-            "https://use1-1.relay.n0.iroh.link/",
-            "http://127.0.0.1:3340/",
-        ] {
-            assert!(
-                !is_our_relay(&url(other)),
-                "{other} is not ours: it gets no identity"
-            );
-        }
-    }
-
-    #[test]
-    fn only_our_relays_get_the_identity() {
-        let identity = client_identity("0.2.0", None)
-            .expect("a release version with no DO_NOT_TRACK has an identity");
-        let ours = url("https://nyc-relay1.agent-habilis.com/");
-        let n0 = url("https://use1-1.relay.n0.iroh.link/");
-        let sent = identity_for(Some(identity.clone()));
-        assert_eq!(
-            sent(&ours),
-            Some(identity),
-            "our relays count clients by app, from this identity"
-        );
-        assert_eq!(sent(&n0), None, "an n0 relay gets nothing");
-
-        let bare = identity_for(None);
-        assert_eq!(
-            bare(&ours),
-            None,
-            "no identity, nothing sent: DO_NOT_TRACK or a prerelease"
-        );
+    fn a_second_install_does_not_panic() {
+        super::install();
+        super::install();
     }
 }

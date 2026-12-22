@@ -11,12 +11,13 @@ use habilis_network_iroh_webrtc_transport::iroh::protocol::Router;
 use habilis_network_iroh_webrtc_transport::iroh::{
     Endpoint, EndpointAddr, RelayMap, RelayMode, SecretKey,
 };
-use habilis_network_iroh_webrtc_transport::{IceConfig, WebRtcHandle, WebRtcTransport};
+use habilis_network_iroh_webrtc_transport::{
+    IceConfig, WebRtcHandle, WebRtcTransport, endpoint_builder,
+};
 use tokio::sync::broadcast;
 use tokio::task::JoinError;
 use tokio::time;
 
-use crate::client_identity::{identity_for, process_identity};
 use crate::http_acceptor::HttpAcceptor;
 use crate::origin::Origin;
 use crate::signal_acceptor::SignalAcceptor;
@@ -91,18 +92,14 @@ impl Provider {
         // gets WebRTC. The selector ranks ip > webrtc > relay. Without it, a
         // fresh WebRTC path has no RTT sample, and iroh keeps the relay.
         let online = matches!(options.reach, Reach::Internet { .. });
-        let builder = Endpoint::builder(presets::Minimal).secret_key(key);
+        let builder = endpoint_builder(presets::Minimal).secret_key(key);
         let builder: Builder = match options.reach {
             Reach::Local => builder.relay_mode(RelayMode::Disabled),
-            Reach::Internet { relays } => {
-                let builder = builder
-                    .relay_mode(RelayMode::Custom(relays))
-                    .relay_client_identity_fn(identity_for(process_identity()));
-                builder
-                    .address_lookup(PkarrPublisher::n0_dns())
-                    .address_lookup(PkarrResolver::n0_dns())
-                    .address_lookup(DnsAddressLookup::n0_dns())
-            }
+            Reach::Internet { relays } => builder
+                .relay_mode(RelayMode::Custom(relays))
+                .address_lookup(PkarrPublisher::n0_dns())
+                .address_lookup(PkarrResolver::n0_dns())
+                .address_lookup(DnsAddressLookup::n0_dns()),
         };
         let transport = handle.transport();
         let selector = handle.path_selector();

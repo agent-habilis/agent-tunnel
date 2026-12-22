@@ -4,16 +4,19 @@
  *
  * The frame is in shell.html, not rendered here: a browser restores a frame's
  * page on Back after a refresh only for a frame the parser made, so a frame
- * made by a script loses its history. The page adopts it, and starts the
- * tunnel (viewer.ts) with it.
+ * made by a script loses its history. In the browser, after the gate, the page
+ * finds it and starts the tunnel (viewer.ts) with it.
  */
-import { component, untrack } from 'visage-dom'
+import { component } from 'visage-dom'
 
 import { Status } from '../../components/status/index.tsx'
 import { startViewer, status } from '../../viewer.ts'
 
-export const ViewerPage = component<{ frame: HTMLIFrameElement }>(function* (props) {
-  // Once, on purpose: the frame is the page's for good.
-  startViewer(untrack(() => props.frame))
-  yield () => <Status model={status} />
+export const ViewerPage = component(function* ViewerPage() {
+  const render = () => <Status model={status} />
+  yield this.client(render)
+  const frame = document.querySelector('#site')
+  if (!(frame instanceof HTMLIFrameElement)) throw new Error('the viewer page has no #site frame')
+  startViewer(frame)
+  yield render
 })

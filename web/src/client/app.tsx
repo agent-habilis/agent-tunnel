@@ -1,23 +1,21 @@
 /**
- * The app at `/` and `/dashboard`: the site bar, the 2 screens of 1
- * document, the Home page and the Share page, and the footer under both. `data-view` on the root shows
- * one of them (screen.ts, home.css). The server renders this to HTML at start
- * (src/server/ssr.ts), and the browser renders it again over that HTML.
+ * The app at `/` and `/dashboard`: the router over the 2 screens (routes.tsx).
+ * The server renders it to HTML for each path (render-pages.tsx). In the
+ * browser it is the client component that hydrates the whole page, and the
+ * Share page's code loads only when the dashboard shows.
  */
-import { component } from 'visage-dom'
+import { component, untrack } from 'visage-dom'
+import { Router, browserHistory, memoryHistory } from 'visage-router'
 
-import { SiteBar } from './components/site-bar/index.tsx'
-import { SiteFooter } from './components/site-footer/index.tsx'
-import { HomePage } from './pages/home/index.tsx'
-import { SharePage } from './pages/share/index.tsx'
+import { ROUTES } from './routes.tsx'
+import { prepare, ready } from './state.ts'
 
-export const App = component(function* () {
-  yield () => (
-    <>
-      <SiteBar />
-      <HomePage />
-      <SharePage />
-      <SiteFooter />
-    </>
-  )
+export const App = component(function* App(props: { path: string }) {
+  // The server has no address bar: it renders the path of the request.
+  const history = this.server ? memoryHistory([untrack(() => props.path)]) : browserHistory()
+  const render = () => <Router routes={ROUTES} history={history} />
+  yield this.client(render)
+  prepare()
+  ready.value = true
+  yield render
 })

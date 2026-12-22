@@ -43,7 +43,7 @@ export const status = signal<BarModel>({
 })
 
 function setStatus(patch: Partial<BarModel>): void {
-  status.value = { ...status.peek(), ...patch }
+  status.value = { ...status.value, ...patch }
 }
 
 /**

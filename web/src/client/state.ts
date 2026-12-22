@@ -3,7 +3,7 @@
  * The components read these; `share` and `stop` are the only writers.
  */
 import type { Provider } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
-import { batch, signal } from 'visage-dom'
+import { signal } from 'visage-dom'
 
 import { resetViewers, sampleViewers, trackServed } from './connections/index.ts'
 import { SAMPLE_MS } from './utils/bar/index.ts'
@@ -110,7 +110,7 @@ export async function share(
     await wasmReady
     const provider = await startProvider(source, (request) => {
       trackServed(request)
-      served.value = [request, ...served.peek()].slice(0, SERVED_SHOWN)
+      served.value = [request, ...served.value].slice(0, SERVED_SHOWN)
     })
     // Cancelled while it started: stop it, and stay where we are.
     if (mine !== attempt) {
@@ -130,18 +130,16 @@ export async function share(
     }
     // The toast sinks once the screen has changed: during the cross-fade the
     // old screen is a still image, toast and all, and the 2 would show at once.
-    await onStarted(() =>
-      batch(() => {
-        resetStats()
-        session.value = {
-          provider,
-          link: new URL(shellPath(provider.ticket), location.href).href,
-          live: source.live,
-          started,
-        }
-        phase.value = 'sharing'
-      }),
-    )
+    await onStarted(() => {
+      resetStats()
+      session.value = {
+        provider,
+        link: new URL(shellPath(provider.ticket), location.href).href,
+        live: source.live,
+        started,
+      }
+      phase.value = 'sharing'
+    })
     options.progress.end()
   } catch (error) {
     if (mine !== attempt) return
@@ -155,12 +153,10 @@ export async function share(
 export async function stop(onStopped: (apply: () => void) => void): Promise<void> {
   phase.value = 'stopping'
   await stopSession()
-  onStopped(() =>
-    batch(() => {
-      session.value = null
-      phase.value = 'idle'
-    }),
-  )
+  onStopped(() => {
+    session.value = null
+    phase.value = 'idle'
+  })
 }
 
 function keepOpen(event: BeforeUnloadEvent): void {
@@ -184,15 +180,13 @@ let bucket = 0
 function sample(provider: Provider, started: number): void {
   const bytes = provider.takeBytesSent()
   bucket += bytes
-  batch(() => {
-    viewers.value = provider.viewers
-    rate.value = (bytes * 1000) / SAMPLE_MS
-    sent.value = sent.peek() + bytes
-    uptimeMs.value = Date.now() - started
-    sampleViewers(provider)
-    if (++tick % SECONDS_PER_BAR === 0) {
-      samples.value = [...samples.peek().slice(1), bucket / SECONDS_PER_BAR]
-      bucket = 0
-    }
-  })
+  viewers.value = provider.viewers
+  rate.value = (bytes * 1000) / SAMPLE_MS
+  sent.value += bytes
+  uptimeMs.value = Date.now() - started
+  sampleViewers(provider)
+  if (++tick % SECONDS_PER_BAR === 0) {
+    samples.value = [...samples.value.slice(1), bucket / SECONDS_PER_BAR]
+    bucket = 0
+  }
 }

@@ -5,18 +5,20 @@
  * in place; the screen moves to the dashboard once the provider is up.
  */
 import { component } from 'visage-dom'
+import { Routing } from 'visage-router'
 
 import { pickAnyFile, pickFolder } from '../../utils/pick.ts'
 import { endProgress, showError, startProgress } from '../toast/index.tsx'
 import { fileSource, liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
-import { changeScreen, onScreenLink, toDashboard } from '../../screen.ts'
+import { dashboard } from '../../routes.tsx'
+import { moveTo, screenLink } from '../../screen.ts'
 import { phase, ready, session, share } from '../../state.ts'
-import { DASHBOARD_PATH } from '../../utils/route/index.ts'
 
 type Kind = 'folder' | 'file'
 
 /** `landing`: the landing page's picker, with the ids the end-to-end tests click. */
-export const Picker = component<{ landing?: boolean }>(function* (props) {
+export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
+  const routing = this.inject(Routing)
   const pick = (kind: Kind) => {
     // Busy from this click, and said so: the page hears nothing between the
     // dialog closing and the files coming, which takes a while for a big
@@ -29,42 +31,44 @@ export const Picker = component<{ landing?: boolean }>(function* (props) {
         ? pickFolder().then((folder) => (Array.isArray(folder) ? snapshotSource(pickedEntries(folder)) : liveSource(folder)))
         : pickAnyFile().then(fileSource)
     void share(picked, `a ${kind}`, { report: showError, progress: { start: startProgress, end: endProgress } }, (apply) =>
-      changeScreen(() => {
-        toDashboard()
-        apply()
-      }),
+      moveTo(routing, dashboard, apply),
     )
   }
 
-  yield () => {
+  const render = () => {
     const busy = phase.value !== 'idle' || !ready.value
     const id = (name: string) => (props.landing ? name : undefined)
+    const current = session.value
+    // This tab shares already, on the landing page: lead back to the dashboard. The
+    // Sharing badge is over the lead (pages/home).
+    if (current && props.landing)
+      return (
+        <div class="stack picker" id={id('pick')}>
+          <div class="row row--wrap fill-row">
+            <a class="btn btn--primary btn--lg" href={routing.href(dashboard)} onclick={screenLink(routing, dashboard)}>
+              Open the dashboard
+            </a>
+          </div>
+        </div>
+      )
     return (
       <div class="stack picker" id={id('pick')}>
         <div class="row row--wrap fill-row">
-          {/* This tab shares already, on the landing page: lead back to the dashboard. */}
-          {session.value && props.landing ? (
-            <a class="btn btn--primary btn--lg" href={DASHBOARD_PATH} onclick={onScreenLink(DASHBOARD_PATH)}>
-              Open the dashboard
-            </a>
-          ) : (
-            <>
-              <button
-                type="button"
-                class="btn btn--primary btn--lg"
-                id={id('share-folder')}
-                disabled={busy}
-                onclick={() => pick('folder')}
-              >
-                Share a folder
-              </button>
-              <button type="button" class="btn btn--lg" id={id('share-file')} disabled={busy} onclick={() => pick('file')}>
-                Share a file
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            class="btn btn--primary btn--lg"
+            id={id('share-folder')}
+            disabled={busy}
+            onclick={() => pick('folder')}
+          >
+            Share a folder
+          </button>
+          <button type="button" class="btn btn--lg" id={id('share-file')} disabled={busy} onclick={() => pick('file')}>
+            Share a file
+          </button>
         </div>
       </div>
     )
   }
+  yield render
 })

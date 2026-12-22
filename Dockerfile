@@ -4,7 +4,7 @@
 # and the sample site. Providers and viewers meet peer to peer: this server
 # never sees a byte of a shared folder.
 #
-#   docker build -t agent-tunnel-web .
+#   docker build --ssh default -t agent-tunnel-web .
 #   docker run --rm -p 3000:3000 agent-tunnel-web
 #
 # The image holds 1 file: the server compiled by `bun compile`, with every
@@ -42,11 +42,25 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # builds on that platform: `bun compile` makes machine code for its own.
 FROM bun AS server
 WORKDIR /src
-# The workspace: Bun's type declarations, which the compile type checks with.
+# git and ssh for visage, the view library of web/: a private repo on GitHub.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git openssh-client \
+    && rm -rf /var/lib/apt/lists/*
+# GitHub's published host key (https://api.github.com/meta): the clone
+# checks the server against it.
+RUN echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' \
+    > /etc/ssh/ssh_known_hosts
+# The workspace: visage, and Bun's type declarations, which the compile type
+# checks with. The install reaches visage over SSH through the agent of the
+# build (`docker build --ssh default`): this step sees the agent's socket only
+# while it runs, and never the key. The image keeps neither: it holds the
+# binary alone.
 COPY package.json bun.lock ./
 COPY web/package.json web/
 COPY e2e/package.json e2e/
-RUN bun install --frozen-lockfile
+RUN --mount=type=ssh \
+    GIT_SSH_COMMAND='ssh -o StrictHostKeyChecking=yes' \
+    bun install --frozen-lockfile
 COPY web ./web
 COPY fixtures/site ./fixtures/site
 COPY --from=wasm /src/crates/agent-tunnel-wasm/dist ./crates/agent-tunnel-wasm/dist
