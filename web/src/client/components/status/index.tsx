@@ -8,9 +8,10 @@
 import { component, signal, type ReadonlySignal } from 'visage-dom'
 
 import { labelOf, toneOf, type BarModel } from '../../utils/bar/index.ts'
-import { formatRate, modeText, modeWord } from '../../utils/format/index.ts'
+import { modeText, modeWord } from '../../utils/format/index.ts'
 import { arrowIcon, tunnelIcon } from '../icons/index.ts'
 import { InfoTip } from '../info-tip/index.tsx'
+import { Rate } from '../rate/index.tsx'
 
 /** No model, no status: the home page shows it only while it shares. */
 export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(function* Status(props) {
@@ -104,7 +105,9 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
                 )}
                 <div>
                   <dt>Rate</dt>
-                  <dd class="rate">{formatRate(model.bytesPerSecond)}</dd>
+                  <dd class="rate">
+                    <Rate bytesPerSecond={model.bytesPerSecond} />
+                  </dd>
                 </div>
                 {model.live !== undefined && (
                   <div class="mode-row">

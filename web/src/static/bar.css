@@ -317,18 +317,20 @@
 
 /* The state: a row as the others, its word a badge in the colour of the
    state, as the dashboard's: a tinted capsule with a dot. The dot is drawn,
-   so the word stays the element's only text. A copy of visage's .badge and
-   .dot, which the shell does not load: keep the 2 in step. */
+   so the word stays the element's only text. As every badge, the listing's
+   (crates/agent-tunnel/src/listing.css, .badge): 28px high, its word the
+   panel's text in bold (so its size is the panel's, not the listing's).
+   Keep the 2 in step. */
 .status-panel .state-text {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 12px 0 10px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--tone, var(--status-yellow)) 18%, transparent);
   color: var(--tone, var(--status-yellow));
-  font-size: 12px;
+  font-size: inherit;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -378,4 +380,26 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* A rate (components/rate): the digits never move, as they are all 1 width,
+   and the unit sits at the right of a box as wide as the widest unit in the
+   page's font. Hidden lines of no height under it, 1 per unit, set that
+   width. A column flex box takes the baseline of its first item, the unit's
+   text, so the unit stays on the digits' line. */
+.rate-figure {
+  font-variant-numeric: tabular-nums;
+}
+.rate-unit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.rate-unit::after {
+  content: 'KB/s\A MB/s\A GB/s\A TB/s';
+  white-space: pre;
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }

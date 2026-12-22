@@ -182,9 +182,12 @@ textarea,
   --i: url("/icons/circle-alert.svg");
 }
 
-/* White on blue, as the brand badge (visage draws a symbol on a hue in black). */
+/* A feature's symbol: dim, a soft blue on a tint of itself, as agent-inject
+   does in purple. The one bright circle is the brand's. */
 .feature .i-badge[data-hue] {
-  color: var(--label);
+  --accent-soft: color-mix(in srgb, var(--blue) 50%, rgb(190 190 200));
+  background: color-mix(in srgb, var(--accent-soft) 18%, transparent);
+  color: var(--accent-soft);
 }
 
 /* Hero. */
@@ -443,6 +446,23 @@ textarea,
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 0.25s;
+}
+/* Every badge as the listing's (crates/agent-tunnel/src/listing.css,
+   .badge): 28px high, its word the page's text in bold, so a state or a rate
+   has the same shape on both sides of a share (the word's size follows each
+   page's text). visage's sits lower (--badge-h)
+   with a word smaller than the text. */
+.badge {
+  --badge-h: 28px;
+  gap: 6px;
+  height: var(--badge-h);
+  padding: 0 12px 0 10px;
+  font-size: var(--size-body);
+  font-weight: 700;
+}
+/* The listing's dot sits on the padding, with no pull of its own. */
+.badge > .dot:first-child {
+  margin-left: 0;
 }
 /* Figures that change every second keep their width: no jitter. */
 .dashboard .kv dd,
@@ -781,4 +801,15 @@ textarea,
   .card.hero {
     max-height: none;
   }
+}
+
+/* Stop sharing, on the dashboard and in its confirm: solid red under white,
+   as Open is solid blue (visage's danger is a tint, which reads as a badge).
+   .btn.btn--danger outranks visage's .btn:hover fill, so hover keeps the red
+   and gets visage's lift on top. Its label is --on-accent, as Open's: white,
+   and dark under more contrast, where visage's red is lighter. A disabled
+   button, by attribute or by aria, keeps visage's grey. */
+.btn.btn--danger:not([disabled], [aria-disabled='true']) {
+  background-color: var(--red);
+  color: var(--on-accent);
 }

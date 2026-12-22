@@ -27,7 +27,7 @@ const BAR: &str = "<header class=\"bar\"><nav class=\"bar-box\"><span class=\"br
 /// On the page from its first paint, so they do not come in after the rows:
 /// connected, as the page came through a tunnel, and a dash for each figure.
 /// The viewer, which has the tunnel, fills the `data-s` parts.
-const STATUS: &str = "<div class=\"cards\" data-agent-tunnel-status><section class=\"card\" aria-labelledby=\"h-status\"><div class=\"card-head\"><h2 id=\"h-status\">Status</h2><span class=\"badge\" data-s=\"badge\" data-tone=\"ok\"><span class=\"dot\"></span><span data-s=\"label\">connected</span></span></div><dl class=\"kv\"><dt>Name</dt><dd data-s=\"name\">—</dd><dt>Path</dt><dd data-s=\"path\">—</dd><dt>Ping</dt><dd data-s=\"ping\">—</dd><dt>Rate</dt><dd data-s=\"rate\">—</dd><dt>Peak</dt><dd data-s=\"peak\">—</dd><dt>Received</dt><dd data-s=\"received\">—</dd><dt>Mode</dt><dd data-s=\"mode\">—</dd></dl></section><section class=\"card transfer\" aria-labelledby=\"h-transfer\"><div class=\"card-head\"><h2 id=\"h-transfer\">Transfer</h2><span class=\"badge rate\" data-s=\"rate-badge\" title=\"Download\"><span aria-hidden=\"true\">↓</span><span data-s=\"figure\">0 B/s</span></span></div><div class=\"bars\" data-s=\"bars\" aria-hidden=\"true\"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class=\"card-foot\"><span>1 min ago</span><span>now</span></div></section></div>";
+const STATUS: &str = "<div class=\"cards\" data-agent-tunnel-status><section class=\"card\" aria-labelledby=\"h-status\"><div class=\"card-head\"><h2 id=\"h-status\">Status</h2><span class=\"badge\" data-s=\"badge\" data-tone=\"ok\"><span class=\"dot\"></span><span data-s=\"label\">connected</span></span></div><dl class=\"kv\"><dt>Name</dt><dd data-s=\"name\">—</dd><dt>Path</dt><dd data-s=\"path\">—</dd><dt>Ping</dt><dd data-s=\"ping\">—</dd><dt>Rate</dt><dd data-s=\"rate\">—</dd><dt>Peak</dt><dd data-s=\"peak\">—</dd><dt>Received</dt><dd data-s=\"received\">—</dd><dt>Mode</dt><dd data-s=\"mode\">—</dd></dl></section><section class=\"card transfer\" aria-labelledby=\"h-transfer\"><div class=\"card-head\"><h2 id=\"h-transfer\">Transfer</h2><span class=\"badge rate\" data-s=\"rate-badge\" title=\"Download\"><span aria-hidden=\"true\">↓</span><span class=\"rate-figure\" data-s=\"figure\"><span class=\"rate-digits\">000</span> <span class=\"rate-unit\">KB/s</span></span></span></div><div class=\"bars\" data-s=\"bars\" aria-hidden=\"true\"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class=\"card-foot\"><span>1 min ago</span><span>now</span></div></section></div>";
 
 /// The agent-habilis footer, as the web app's: its logo and name, and its
 /// sibling projects.
@@ -92,21 +92,24 @@ pub fn render_listing(path: &str, entries: &[ListEntry]) -> String {
     html
 }
 
-/// `512`, `4.0K`, `12K`, `1.2M`: 1 decimal below 10 units, as Apache does.
-/// Integer math, half up, so both sides round a tie the same way.
+/// `4.0K`, `12K`, `1.2M`: 1 decimal below 10 units, as Apache does.
+///
+/// From K: any bytes at all are at least `1.0K`, so no size takes a unit of
+/// its own. Integer math, half up, so both sides round a tie the same way.
 #[must_use]
 pub fn format_size(bytes: u64) -> String {
-    let mut unit = 1u64;
-    let mut label = "";
-    for next in ["K", "M", "G", "T"] {
+    if bytes == 0 {
+        return "0K".to_owned();
+    }
+    let bytes = bytes.max(1024);
+    let mut unit = 1024u64;
+    let mut label = "K";
+    for next in ["M", "G", "T"] {
         if bytes < unit * 1024 {
             break;
         }
         unit *= 1024;
         label = next;
-    }
-    if label.is_empty() {
-        return bytes.to_string();
     }
     let round =
         |scale: u128| (u128::from(bytes) * scale * 2 + u128::from(unit)) / (2 * u128::from(unit));
