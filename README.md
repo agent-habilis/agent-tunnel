@@ -138,7 +138,9 @@ app runs the server, and stops with it.
   it, hidden folders (`~/.ssh`), `~/Library`, and the system's folders.
 - `share_port` reaches servers on this machine only. `agent-tunnel mcp
 --any-host` lets it reach other machines on your network.
-- No share serves a dotfile (`.env`, `.git/`), even by direct URL.
+- A folder share serves no dotfile (`.env`, `.git/`), even by direct URL;
+  only `.well-known` is served. A port share forwards every path, so the
+  local server decides what `/.env` returns.
 
 <br>
 
