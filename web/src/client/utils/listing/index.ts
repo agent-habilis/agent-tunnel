@@ -1,7 +1,7 @@
 /**
  * The page for a folder with no `index.html`: agent-tunnel's bar, the folder
- * as the title, a card with a row for each name, and the agent-habilis
- * footer. The rows are in the order of
+ * as the title, a card with a row for each name, the 2 cards of the
+ * connection, and the agent-habilis footer. The rows are in the order of
  * Apache's `mod_autoindex`. `crates/agent-tunnel/src/listing.rs` renders the
  * same page, with the same stylesheet (`listing.css` there):
  * `fixtures/listing-cases.json` is the shared test table.
@@ -16,6 +16,16 @@ export type ListEntry = {
   /** Milliseconds since the Unix epoch, or `null` if not known. */
   modified: number | null
 }
+
+/**
+ * The connection, as the dashboard's Status and Upload cards show a share:
+ * the state and its figures, and the rate of the last minute. Empty and
+ * hidden here: the viewer, which has the tunnel, fills the `data-s` parts and
+ * shows the cards (utils/status-cards). A page opened without the viewer
+ * keeps them hidden.
+ */
+const STATUS =
+  '<div class="cards" data-agent-tunnel-status hidden><section class="card" aria-labelledby="h-status"><div class="card-head"><h2 id="h-status">Status</h2><span class="badge" data-s="badge"><span class="dot"></span><span data-s="label"></span></span></div><dl class="kv"><dt>Name</dt><dd data-s="name"></dd><dt>Path</dt><dd data-s="path"></dd><dt>Ping</dt><dd data-s="ping"></dd><dt>Rate</dt><dd data-s="rate"></dd><dt>Peak</dt><dd data-s="peak"></dd><dt>Received</dt><dd data-s="received"></dd><dt>Mode</dt><dd data-s="mode"></dd></dl></section><section class="card transfer" aria-labelledby="h-transfer"><div class="card-head"><h2 id="h-transfer">Transfer</h2><span class="quiet" data-s="received-text"></span></div><p class="figure" data-s="figure"></p><div class="bars" data-s="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="card-foot"><span>1 min ago</span><span>now</span></div></section></div>'
 
 /**
  * The agent-habilis footer, as the web app's (components/site-footer): its
@@ -35,13 +45,15 @@ function row(href: string, icon: string, name: string, modified: string, size: s
 }
 
 /**
- * `path` is the decoded folder path, with its slashes: `/docs/`. A folder
- * hides its dot names; `dotNames` shows them, for files that were each picked.
+ * `path` is the decoded folder path, with its slashes: `/docs/`. `picks`:
+ * the entries are files that were each picked, not a folder's. The title is
+ * `Files`, as there is no folder to name, and dot names show, which a folder
+ * hides.
  */
-export function renderListing(path: string, entries: readonly ListEntry[], options: { dotNames?: boolean } = {}): string {
-  const title = `Index of ${escape(path)}`
+export function renderListing(path: string, entries: readonly ListEntry[], options: { picks?: boolean } = {}): string {
+  const title = options.picks ? 'Files' : `Index of ${escape(path)}`
   const rows = entries
-    .filter((entry) => options.dotNames || !entry.name.startsWith('.'))
+    .filter((entry) => options.picks || !entry.name.startsWith('.'))
     .sort((a, b) => Number(b.dir) - Number(a.dir) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((entry) => {
       const name = entry.dir ? `${entry.name}/` : entry.name
@@ -73,6 +85,7 @@ export function renderListing(path: string, entries: readonly ListEntry[], optio
     ...rows,
     ...empty,
     '</ul>',
+    STATUS,
     '</main>',
     FOOT,
     '</body>',

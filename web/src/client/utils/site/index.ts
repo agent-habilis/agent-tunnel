@@ -92,7 +92,7 @@ async function listing(source: FileSource, method: string, segments: string[]): 
   const entries = await source.list(segments)
   if (!entries) return fixed(404, 'not found')
   const folder = segments.length === 0 ? '/' : `/${segments.join('/')}/`
-  const bytes = new TextEncoder().encode(renderListing(folder, entries, { dotNames: source.picks }))
+  const bytes = new TextEncoder().encode(renderListing(folder, entries, { picks: source.picks }))
   return {
     status: 200,
     headers: [

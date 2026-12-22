@@ -27,6 +27,8 @@ export type BarModel = {
   bytesPerSecond: number
   /** Whether the share reads each file at request time, or is a snapshot. Not known (a port share), no row. */
   live?: boolean
+  /** The page shows the status itself, in its cards (a listing): no floating status over it. */
+  inPage?: boolean
 }
 
 export type BarView = { update(model: BarModel): void }

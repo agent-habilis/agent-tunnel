@@ -109,8 +109,29 @@ export async function checkGallery(page: Page, open: (url: string) => Promise<Pa
 /** `opened` finds the tab that a click opened, by the end of its URL. */
 export async function checkListing(page: Page, opened: (suffix: string) => Promise<Page>, log: Log) {
   const root = await shellPath(page);
+  assert(await page.evaluate<boolean>("!!document.querySelector('#bar')"), "a page of the site has the floating status over it");
   await click(page, 'a[href="files/"]');
   await h1Is(page, "Index of /files/");
+  // A listing shows the status itself, in its 2 cards, and has no floating status over it.
+  const cards = await until("the listing shows the status in its cards", () =>
+    inFrame<{ label: string; path: string; name: string; figure: string; bars: number } | null>(
+      page,
+      `(() => {
+        const cards = doc.querySelector('[data-agent-tunnel-status]')
+        const text = (part) => cards.querySelector('[data-s="' + part + '"]').textContent
+        return cards && !cards.hidden && text('label') === 'connected'
+          ? { label: text('label'), path: text('path'), name: text('name'), figure: text('figure'), bars: cards.querySelectorAll('.bars i').length }
+          : null
+      })()`,
+    ),
+  );
+  log(`the cards: ${cards.label}, ${cards.path}, ${cards.name}, ${cards.figure}`);
+  assert(cards.path !== "" && cards.name !== "—" && cards.figure.endsWith("/s"), "the cards say the path, the name and the rate");
+  assertEqual(cards.bars, 15, "the Transfer card has the 15 bars of the last minute");
+  await until(
+    "the floating status is gone from the listing",
+    async () => !(await page.evaluate<boolean>("!!document.querySelector('#bar')")),
+  );
   const names = await inFrame<string[]>(page, `[...doc.querySelectorAll('.files .name')].map((name) => name.textContent)`);
   log(`files/ lists: ${names.join(", ")}`);
   assertEqual(

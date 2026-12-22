@@ -158,8 +158,10 @@ test('the listing of a file share says the mode, and shows each row as a folder 
   expect(await text(live)).toContain(row)
   const snapshot = await answer(filesSource([dated('report.pdf')]), 'GET', '/')
   expect(header(snapshot, MODE_HEADER)).toBe('snapshot')
-  const folder = await answer(snapshotSource([{ path: 'report.pdf', file: dated('report.pdf') }]), 'GET', '/')
-  expect(await text(snapshot)).toBe(await text(folder))
+  // The same page as a folder of that file, but for its title: there is no folder to name.
+  const folder = await text(await answer(snapshotSource([{ path: 'report.pdf', file: dated('report.pdf') }]), 'GET', '/'))
+  expect(folder).toContain('<h1>Index of /</h1>')
+  expect(await text(snapshot)).toBe(folder.replaceAll('Index of /', 'Files'))
 })
 
 test('a live file share reads each file as it is on disk at the request', async () => {

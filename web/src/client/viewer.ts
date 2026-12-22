@@ -26,6 +26,8 @@ import {
 } from './utils/messages.ts'
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect/index.ts'
 import { reloadPlan, swapStylesheets } from './utils/reload/index.ts'
+import { fillStatusCards } from './utils/status-cards/index.ts'
+import { emptyTransfer, sampled } from './utils/transfer/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
 import { newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
 import { loadWasm } from './utils/wasm.ts'
@@ -38,8 +40,19 @@ export const status = signal<BarModel>({
   bytesPerSecond: 0,
 })
 
-function setStatus(patch: Partial<BarModel>): void {
-  status.value = { ...status.value, ...patch }
+/** The frame of the shared site, once the viewer has started. */
+let siteFrame: HTMLIFrameElement | null = null
+/** What this viewer has received, for the cards of a listing. */
+let transfer = emptyTransfer()
+
+/**
+ * The status changed, or the frame shows another page: a listing has its own
+ * cards for it (utils/status-cards), filled here, and no floating status.
+ */
+function setStatus(patch: Partial<BarModel> = {}): void {
+  const next = { ...status.value, ...patch }
+  const doc = siteFrame?.contentDocument
+  status.value = { ...next, inPage: doc ? fillStatusCards(doc, next, transfer) : false }
 }
 
 /**
@@ -75,6 +88,7 @@ export function startViewer(frame: HTMLIFrameElement): void {
   const route = shellRoute(location.pathname)
   if (started || !route) return
   started = true
+  siteFrame = frame
   const frameId = tabFrameId(route.hash)
   // Answered at once, even before the tunnel is up: the worker asks every
   // shell of a hash, and a slow answer holds up the requests of the other tabs.
@@ -287,6 +301,8 @@ function save(blob: Blob, name: string): void {
 function followFrame(frame: HTMLIFrameElement): void {
   const view = frame.contentWindow
   if (!view) return
+  // A listing shows the status in its own cards; any other page, floating.
+  setStatus()
   openFilesInTab(view)
   const sync = () => {
     const link = shellLinkFor(new URL(view.location.href))
@@ -425,12 +441,15 @@ let bytesSinceSample = 0
 
 function sample(): void {
   const open = tunnel && !tunnel.closed ? tunnel : null
+  const bytes = bytesSinceSample
+  bytesSinceSample = 0
+  // Before the status: the cards of a listing show this second too.
+  transfer = sampled(transfer, bytes)
   setStatus({
     ...(open ? { detail: pathText(open.transport) } : {}),
     ping: pingText(open?.rttMs ?? null),
-    bytesPerSecond: (bytesSinceSample * 1000) / SAMPLE_MS,
+    bytesPerSecond: (bytes * 1000) / SAMPLE_MS,
   })
-  bytesSinceSample = 0
 }
 
 async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): Promise<void> {

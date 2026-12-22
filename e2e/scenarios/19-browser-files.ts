@@ -41,7 +41,7 @@ export default {
     const viewer = await viewerChrome.page();
     await viewer.goto(link);
     // The listing, though an index.html was picked: it is 1 more row.
-    await h1Is(viewer, "Index of /");
+    await h1Is(viewer, "Files");
     const root = await frameFetch(viewer, "./", { cache: "no-store" });
     for (const name of ["index.html", "notes.txt", ".env"]) {
       assert(root.text.includes(`<span class="name">${name}</span>`), `the root lists ${name}`);
