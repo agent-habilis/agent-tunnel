@@ -135,6 +135,7 @@ const TransferCard = component(function* TransferCard() {
   yield () => {
     const values = samples.value
     const top = Math.max(...values, 1)
+    const { digits, unit } = rateParts(rate.value)
     return (
       <section class="card span-8 md-3 transfer" attrs={{ 'aria-labelledby': 'h-transfer' }}>
         <div class="stack">
@@ -146,8 +147,7 @@ const TransferCard = component(function* TransferCard() {
             <span class="badge" id="up-rate" title="Upload" dataset={rate.value > 0 ? { hue: 'green' } : {}}>
               <span attrs={{ 'aria-hidden': 'true' }}>↑</span>
               <span class="rate-figure">
-                <span class="rate-digits">{rateParts(rate.value).digits}</span>{' '}
-                <span class="rate-unit">{rateParts(rate.value).unit}</span>
+                <span class="rate-digits">{digits}</span> <span class="rate-unit">{unit}</span>
               </span>
             </span>
           </div>
