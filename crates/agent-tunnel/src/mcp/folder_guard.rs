@@ -3,7 +3,6 @@
 //! far more: the disk, the home folder or any folder above it, a hidden
 //! folder (`~/.ssh`, `~/.aws`), `~/Library`, and the system's own trees.
 
-use std::os::unix::fs::MetadataExt as _;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
@@ -43,7 +42,7 @@ const SYSTEM_ROOTS: [&str; 9] = [
 /// be shared. `~` is the home folder. A relative path is refused: it would
 /// resolve against the app's working directory, often `/`.
 pub(crate) fn shareable_folder(path: &str, home: &Path) -> Result<PathBuf> {
-    let expanded = match path.strip_prefix('~') {
+    let expanded: PathBuf = match path.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with('/') => {
             home.join(rest.trim_start_matches('/'))
         }
@@ -83,7 +82,7 @@ fn refuse_broad(folder: &Path, home: &Path) -> Result<()> {
             "it is the home folder, or holds it; share the folder that holds the artifact",
         );
     }
-    let plain = folder
+    let plain: PathBuf = folder
         .strip_prefix(DATA_VOLUME)
         .map_or_else(|_| folder.to_path_buf(), |rest| Path::new("/").join(rest));
     if plain.components().any(
@@ -94,9 +93,9 @@ fn refuse_broad(folder: &Path, home: &Path) -> Result<()> {
     if plain.starts_with(home.join("Library")) {
         return refuse("~/Library holds the settings and data of every app");
     }
-    if SYSTEM_TREES.iter().any(|tree| plain.starts_with(tree))
-        || SYSTEM_ROOTS.iter().any(|root| plain == Path::new(root))
-    {
+    let in_tree = SYSTEM_TREES.iter().any(|tree| plain.starts_with(tree));
+    let is_root = SYSTEM_ROOTS.iter().any(|root| plain == Path::new(root));
+    if in_tree || is_root {
         return refuse("it is a system folder");
     }
     Ok(())
@@ -104,6 +103,7 @@ fn refuse_broad(folder: &Path, home: &Path) -> Result<()> {
 
 /// Whether 2 paths are the same folder on disk.
 fn same_folder(left: &Path, right: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
     match (std::fs::metadata(left), std::fs::metadata(right)) {
         (Ok(left), Ok(right)) => left.dev() == right.dev() && left.ino() == right.ino(),
         _ => false,
@@ -114,10 +114,8 @@ fn same_folder(left: &Path, right: &Path) -> bool {
 mod tests {
     use std::path::Path;
 
-    use super::shareable_folder;
-
     fn refused(path: &str, home: &Path) -> bool {
-        shareable_folder(path, home).is_err()
+        super::shareable_folder(path, home).is_err()
     }
 
     #[test]
@@ -139,7 +137,7 @@ mod tests {
             );
         }
         assert!(
-            shareable_folder("~/site", &home).is_ok(),
+            super::shareable_folder("~/site", &home).is_ok(),
             "a project folder in home is what share_folder is for"
         );
         Ok(())

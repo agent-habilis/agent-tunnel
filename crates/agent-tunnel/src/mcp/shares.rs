@@ -96,7 +96,7 @@ impl Shares {
     fn lock(&self) -> std::sync::MutexGuard<'_, Open> {
         self.open
             .lock()
-            .expect("no code panics while it holds the share list")
+            .expect("a panic while the list was held would have ended the server already")
     }
 
     /// Share `folder`, which the caller checked, or return its open share.
@@ -228,10 +228,8 @@ impl Shares {
 /// Whether `host` is this machine.
 fn is_loopback(host: &str) -> bool {
     let bare = host.trim_start_matches('[').trim_end_matches(']');
-    bare.eq_ignore_ascii_case("localhost")
-        || bare
-            .parse::<IpAddr>()
-            .is_ok_and(|address| address.is_loopback())
+    let address: Result<IpAddr, _> = bare.parse();
+    bare.eq_ignore_ascii_case("localhost") || address.is_ok_and(|address| address.is_loopback())
 }
 
 async fn stop_provider(provider: Provider) {
@@ -255,8 +253,6 @@ async fn spawn(origin: Origin, changes: Option<broadcast::Sender<Change>>) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::is_loopback;
-
     #[test]
     fn only_this_machine_is_loopback() {
         for host in [
@@ -267,7 +263,10 @@ mod tests {
             "::1",
             "[::1]",
         ] {
-            assert!(is_loopback(host), "{host} is this machine");
+            assert!(
+                super::is_loopback(host),
+                "{host} names the local host, whose servers the user runs"
+            );
         }
         for host in [
             "box.lan",
@@ -276,7 +275,10 @@ mod tests {
             "0.0.0.0",
             "example.com",
         ] {
-            assert!(!is_loopback(host), "{host} reaches past this machine");
+            assert!(
+                !super::is_loopback(host),
+                "{host} reaches past this machine"
+            );
         }
     }
 }

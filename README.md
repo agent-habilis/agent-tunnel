@@ -123,6 +123,8 @@ Restart Claude Desktop after a `plug`: it reads its config at launch.
 - `--agent <app>` acts on that app only; repeat it for more.
 - Run `plug` again after the binary moves: an entry for another path shows
   as `Out of date`.
+- An `agent-tunnel` entry that runs another program is not ours: `plug`
+  shows it as a conflict and leaves it, and so does `unplug`.
 - `agent-tunnel unplug` takes the entry out again.
 - macOS only for now. On another system `plug` changes nothing.
 
@@ -130,8 +132,13 @@ The server is `agent-tunnel mcp`, on stdio. Its tools: `share_folder`,
 `share_port`, `list_shares`, `share_status` and `stop_share`. Its
 instructions tell the agent to share artifacts with it, and to share a port
 when you ask to open a local server elsewhere. A share stays live while the
-app runs the server, and stops with it. It refuses to share your home folder
-or `/`.
+app runs the server, and stops with it.
+
+- `share_folder` refuses the disk, your home folder and the folders above
+  it, hidden folders (`~/.ssh`), `~/Library`, and the system's folders.
+- `share_port` reaches servers on this machine only. `agent-tunnel mcp
+  --any-host` lets it reach other machines on your network.
+- No share serves a dotfile (`.env`, `.git/`), even by direct URL.
 
 <br>
 
