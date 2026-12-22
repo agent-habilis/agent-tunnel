@@ -1,8 +1,8 @@
 /**
  * The 2 cards of the connection on a listing page: Status and Transfer, as
  * the dashboard's Status and Upload cards show a share. The page (listing,
- * from either provider) holds them empty and hidden, as it has no script and
- * no tunnel; the viewer fills them here, and shows them. They take the place
+ * from either provider) holds them with a dash for each figure, as it has no
+ * script and no tunnel; the viewer fills them here. They take the place
  * of the floating status on that page.
  */
 import { labelOf, toneOf, type BarModel } from '../bar/index.ts'
@@ -32,7 +32,7 @@ export function barHeights(transfer: Transfer): string[] {
   return transfer.bars.map((value) => `${(value / top) * 100}%`)
 }
 
-/** Fill the cards of `doc`, and show them. `false`: the page has none. */
+/** Fill the cards of `doc`. `false`: the page has none. */
 export function fillStatusCards(doc: Document, model: BarModel, transfer: Transfer): boolean {
   const cards = doc.querySelector<HTMLElement>('[data-agent-tunnel-status]')
   if (!cards) return false
@@ -53,6 +53,5 @@ export function fillStatusCards(doc: Document, model: BarModel, transfer: Transf
       bar.style.setProperty('--v', heights[index] ?? '0%')
       bar.title = formatRate(transfer.bars[index] ?? 0)
     })
-  cards.hidden = false
   return true
 }

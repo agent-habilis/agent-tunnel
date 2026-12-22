@@ -119,7 +119,7 @@ export async function checkListing(page: Page, opened: (suffix: string) => Promi
       `(() => {
         const cards = doc.querySelector('[data-agent-tunnel-status]')
         const text = (part) => cards.querySelector('[data-s="' + part + '"]').textContent
-        return cards && !cards.hidden && text('label') === 'connected'
+        return cards && !cards.hidden && text('label') === 'connected' && text('name') !== '—'
           ? { label: text('label'), path: text('path'), name: text('name'), figure: text('figure'), bars: cards.querySelectorAll('.bars i').length }
           : null
       })()`,

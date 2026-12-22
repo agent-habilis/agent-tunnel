@@ -307,9 +307,6 @@ h1 {
   gap: var(--gap);
   margin-top: var(--gap);
 }
-.cards[hidden] {
-  display: none;
-}
 @media (max-width: 639px) {
   .cards {
     grid-template-columns: minmax(0, 1fr);

@@ -19,13 +19,13 @@ export type ListEntry = {
 
 /**
  * The connection, as the dashboard's Status and Upload cards show a share:
- * the state and its figures, and the rate of the last minute. Empty and
- * hidden here: the viewer, which has the tunnel, fills the `data-s` parts and
- * shows the cards (utils/status-cards). A page opened without the viewer
- * keeps them hidden.
+ * the state and its figures, and the rate of the last minute. On the page
+ * from its first paint, so they do not come in after the rows: connected, as
+ * the page came through a tunnel, and a dash for each figure. The viewer,
+ * which has the tunnel, fills the `data-s` parts (utils/status-cards).
  */
 const STATUS =
-  '<div class="cards" data-agent-tunnel-status hidden><section class="card" aria-labelledby="h-status"><div class="card-head"><h2 id="h-status">Status</h2><span class="badge" data-s="badge"><span class="dot"></span><span data-s="label"></span></span></div><dl class="kv"><dt>Name</dt><dd data-s="name"></dd><dt>Path</dt><dd data-s="path"></dd><dt>Ping</dt><dd data-s="ping"></dd><dt>Rate</dt><dd data-s="rate"></dd><dt>Peak</dt><dd data-s="peak"></dd><dt>Received</dt><dd data-s="received"></dd><dt>Mode</dt><dd data-s="mode"></dd></dl></section><section class="card transfer" aria-labelledby="h-transfer"><div class="card-head"><h2 id="h-transfer">Transfer</h2><span class="quiet" data-s="received-text"></span></div><p class="figure" data-s="figure"></p><div class="bars" data-s="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="card-foot"><span>1 min ago</span><span>now</span></div></section></div>'
+  '<div class="cards" data-agent-tunnel-status><section class="card" aria-labelledby="h-status"><div class="card-head"><h2 id="h-status">Status</h2><span class="badge" data-s="badge" data-tone="ok"><span class="dot"></span><span data-s="label">connected</span></span></div><dl class="kv"><dt>Name</dt><dd data-s="name">—</dd><dt>Path</dt><dd data-s="path">—</dd><dt>Ping</dt><dd data-s="ping">—</dd><dt>Rate</dt><dd data-s="rate">—</dd><dt>Peak</dt><dd data-s="peak">—</dd><dt>Received</dt><dd data-s="received">—</dd><dt>Mode</dt><dd data-s="mode">—</dd></dl></section><section class="card transfer" aria-labelledby="h-transfer"><div class="card-head"><h2 id="h-transfer">Transfer</h2><span class="quiet" data-s="received-text"></span></div><p class="figure" data-s="figure">0 B/s</p><div class="bars" data-s="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="card-foot"><span>1 min ago</span><span>now</span></div></section></div>'
 
 /**
  * The agent-habilis footer, as the web app's (components/site-footer): its
