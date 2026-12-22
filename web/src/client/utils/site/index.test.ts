@@ -246,6 +246,11 @@ test('a file reply says the mode of the share', async () => {
 test('the MIME table matches the native one on a few names', () => {
   expect(contentType('app.MJS')).toBe('text/javascript; charset=utf-8')
   expect(contentType('logo.svg')).toBe('image/svg+xml')
+  expect(contentType('scan.TIFF')).toBe('image/tiff')
+  expect(contentType('photo.heic')).toBe('image/heic')
+  expect(contentType('old.bmp')).toBe('image/bmp')
+  // A camera's raw file: no browser draws it, so it is saved.
+  expect(contentType('NZF_2493.NEF')).toBe('application/octet-stream')
   expect(contentType('Makefile')).toBe('application/octet-stream')
   expect(contentType('.hidden')).toBe('application/octet-stream')
 })
