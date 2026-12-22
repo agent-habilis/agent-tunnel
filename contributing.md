@@ -242,6 +242,15 @@ A release is declared by a change file and cut by merging a PR. `knope`
    version and the 4 checksums) to `agent-habilis/homebrew-tap`, again
    through the App. The formula lives only in the tap; edit it there.
 
+   The formula job needs every build. If one fails or is cancelled (a
+   hosted macOS runner is sometimes never acquired, and the job is cancelled
+   after 15 minutes), the job is skipped: the release is out, but the tap
+   stays on the version before it, and the run looks almost green. Open the
+   run and use **Re-run failed jobs**: the upload overwrites its assets and
+   the formula commit is idempotent. The job fails, rather than push a
+   half-updated formula, if a checksum is missing or does not land, and it
+   leaves the formula alone when it already holds a newer version.
+
 A push to `main` with no change files and no tag for the version in
 `Cargo.toml` runs `knope publish` (the `Release` step only). That cuts the
 first release, and recovers a run that pushed the bump but failed before the
