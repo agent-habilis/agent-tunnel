@@ -182,10 +182,12 @@ main {
   gap: 12px;
   margin: var(--pad) 8px 16px;
 }
-button.btn {
+/* The reset of a button element, with no weight of its own: the .btn rules
+   set the weight, so the label keeps it under a pointer and the button keeps
+   its width. */
+:where(button.btn) {
   border: 0;
   font: inherit;
-  font-weight: 500;
   cursor: pointer;
 }
 .btn:disabled {
