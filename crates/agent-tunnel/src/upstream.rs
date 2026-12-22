@@ -123,7 +123,7 @@ impl Upstream {
 
     /// The URL of `path` on the local server. The path comes from the
     /// viewer, so it must be origin-form: `@evil.com/x` would make the
-    /// target its userinfo, and `//evil.com/x` another host.
+    /// target its userinfo, so the request went to evil.com.
     fn uri(&self, path: &str) -> Result<Uri> {
         if !path.starts_with('/') || path.starts_with("//") {
             anyhow::bail!("a request path starts with 1 slash: {path}");
@@ -158,7 +158,11 @@ impl Upstream {
                 "agent-tunnel: the request body is too large or cut off.\n",
             );
         }
-        match self.forward(request, bytes).await {
+        let uri = match self.uri(&request.path) {
+            Ok(uri) => uri,
+            Err(error) => return fixed(400, &format!("agent-tunnel: {error}.\n")),
+        };
+        match self.forward(request, uri, bytes).await {
             Ok(reply) => reply,
             Err(error) => {
                 tracing::debug!(%error, "the local server did not answer");
@@ -171,11 +175,10 @@ impl Upstream {
         }
     }
 
-    async fn forward(&self, request: &RequestHead, body: Vec<u8>) -> Result<Reply> {
+    async fn forward(&self, request: &RequestHead, uri: Uri, body: Vec<u8>) -> Result<Reply> {
         use futures_util::StreamExt as _;
 
         let method = Method::from_bytes(request.method.as_bytes()).context("read the method")?;
-        let uri = self.uri(&request.path)?;
         let body = Full::new(Bytes::from(body));
         let mut outgoing = Request::builder().method(method).uri(uri);
         for (name, value) in self.request_headers(&request.headers) {
