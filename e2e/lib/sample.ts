@@ -141,7 +141,7 @@ export async function checkListing(page: Page, log: Log) {
   const cafe = await inFrame<{ status: number; bytes: number[] }>(
     page,
     `(async () => {
-      const link = [...doc.querySelectorAll('td a')].find((a) => a.textContent.normalize('NFC') === 'café.txt')
+      const link = [...doc.querySelectorAll('.files a')].find((a) => a.querySelector('.name').textContent.normalize('NFC') === 'café.txt')
       const response = await win.fetch(link.getAttribute('href'))
       return { status: response.status, bytes: [...new Uint8Array(await response.arrayBuffer())] }
     })()`,
