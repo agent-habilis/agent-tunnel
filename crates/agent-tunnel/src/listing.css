@@ -324,7 +324,7 @@ h1 {
   color: var(--label2);
 }
 /* The state: a dot and a word in its colour, on a tint of it. Every badge
-   is 28px high, and its word is the page's text, in bold. */
+   is 28px high, and its word is the page's text, at its weight. */
 .badge {
   --hue: var(--label2);
   display: inline-flex;
@@ -336,7 +336,7 @@ h1 {
   background: color-mix(in srgb, var(--hue) 18%, transparent);
   color: var(--hue);
   font-size: inherit;
-  font-weight: 700;
+  font-weight: inherit;
   white-space: nowrap;
 }
 .badge[data-tone='ok'] {

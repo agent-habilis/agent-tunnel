@@ -319,7 +319,7 @@
    state, as the dashboard's: a tinted capsule with a dot. The dot is drawn,
    so the word stays the element's only text. As every badge, the listing's
    (crates/agent-tunnel/src/listing.css, .badge): 28px high, its word the
-   panel's text in bold. Keep the 2 in step. */
+   panel's text at its weight. Keep the 2 in step. */
 .status-panel .state-text {
   display: inline-flex;
   align-items: center;
@@ -330,7 +330,7 @@
   background: color-mix(in srgb, var(--tone, var(--status-yellow)) 18%, transparent);
   color: var(--tone, var(--status-yellow));
   font-size: inherit;
-  font-weight: 700;
+  font-weight: inherit;
   line-height: 1;
   white-space: nowrap;
   transition:
