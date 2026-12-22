@@ -44,6 +44,12 @@ place.
 Byte ranges get a 206, so audio and video seek. A folder with no
 `index.html` gets a file listing.
 
+#### 🤖 Agent apps
+
+`agent-tunnel mcp` gives Claude Desktop, Claude Code, Codex, Cursor and
+opencode the same shares as tools, so an agent shares what it made and
+hands you the link.
+
 #### 🌍 Multi-machine
 
 Same host, the local network, or across the public internet. When no
@@ -91,6 +97,63 @@ port as `docker run -p` does: `3000`, `127.0.0.1:3000`, `box.lan:8080`,
 `[::1]:3000`. The host defaults to `localhost`.
 
 Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
+
+<br>
+
+### `agent-tunnel mcp`
+
+`agent-tunnel mcp` is an MCP server on stdio, for agent apps. Add it to an
+app with the path of the binary (`which agent-tunnel`):
+
+```sh
+claude mcp add --scope user agent-tunnel -- /opt/homebrew/bin/agent-tunnel mcp
+```
+
+Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`,
+then restart it), Cursor (`~/.cursor/mcp.json`) and most other apps:
+
+```json
+{
+  "mcpServers": {
+    "agent-tunnel": { "command": "/opt/homebrew/bin/agent-tunnel", "args": ["mcp"] }
+  }
+}
+```
+
+opencode (`~/.config/opencode/opencode.json`):
+
+```json
+{
+  "mcp": {
+    "agent-tunnel": {
+      "type": "local",
+      "command": ["/opt/homebrew/bin/agent-tunnel", "mcp"]
+    }
+  }
+}
+```
+
+Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.agent-tunnel]
+command = "/opt/homebrew/bin/agent-tunnel"
+args = ["mcp"]
+```
+
+Its tools: `share_folder`,
+`share_port`, `list_shares`, `share_status` and `stop_share`. Its
+instructions tell the agent to share artifacts with it, and to share a port
+when you ask to open a local server elsewhere. A share stays live while the
+app runs the server, and stops with it.
+
+- `share_folder` refuses the disk, your home folder and the folders above
+  it, hidden folders (`~/.ssh`), `~/Library`, and the system's folders.
+- `share_port` reaches servers on this machine only. `agent-tunnel mcp
+--any-host` lets it reach other machines on your network.
+- A folder share serves no dotfile (`.env`, `.git/`), even by direct URL;
+  only `.well-known` is served. A port share forwards every path, so the
+  local server decides what `/.env` returns.
 
 <br>
 
