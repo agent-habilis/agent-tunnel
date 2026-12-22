@@ -13,10 +13,26 @@ export const TEXT_PAGE_MAX_BYTES = 2 * 1024 * 1024
 
 const TEXT_TYPES = ['text/plain', 'text/csv', 'text/tab-separated-values', 'text/markdown', 'application/json']
 
+/**
+ * The images that every browser draws in an `<img>`. A TIFF, a HEIC or a
+ * JPEG XL is drawn by some only (Safari), so it opens as the file itself:
+ * the browser shows it if it can, and saves it if not.
+ */
+const IMAGE_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+  'image/avif',
+  'image/svg+xml',
+  'image/bmp',
+  'image/x-icon',
+]
+
 /** What a file of `contentType` opens as: an image page, a text page, or the file itself. */
 export function pageKind(contentType: string | null): 'image' | 'text' | null {
   const type = (contentType ?? '').split(';', 1)[0]!.trim().toLowerCase()
-  if (type.startsWith('image/')) return 'image'
+  if (IMAGE_TYPES.includes(type)) return 'image'
   return TEXT_TYPES.includes(type) ? 'text' : null
 }
 

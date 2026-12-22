@@ -117,8 +117,8 @@ test('a request from the web app itself, or to a frame URL, stays', () => {
 test('the first layout, under /app/, maps to this one', () => {
   expect(legacyPath('/app')).toBe('/')
   expect(legacyPath('/app/')).toBe('/')
-  expect(legacyPath('/app/share')).toBe('/dashboard')
-  expect(legacyPath('/app/share/')).toBe('/dashboard')
+  expect(legacyPath('/app/share')).toBe('/')
+  expect(legacyPath('/app/share/')).toBe('/')
   expect(legacyPath(`/app/${HASH}/docs/a.html`)).toBe(`/share/${HASH}/docs/a.html`)
   expect(legacyPath(`/app/_site/${HASH}/${FRAME}/x`)).toBe(`/share/_site/${HASH}/${FRAME}/x`)
   expect(legacyPath('/')).toBeNull()

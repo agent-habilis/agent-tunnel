@@ -40,7 +40,6 @@ test('every file that starts the app goes out compressed as the browser accepts'
   expect(wasm).toBeDefined()
   const paths = [
     '/',
-    '/dashboard',
     '/home.js',
     '/home.css',
     '/visage.css',
@@ -106,7 +105,7 @@ test('the web app is not moved for a frame of its own, or a page with no frame r
 })
 
 test('the pages stay at the edge until a deploy, and a redirect never does', async () => {
-  for (const pathname of ['/', '/dashboard', '/share/', '/share/7g2fmCKyZdoZAM/docs/', '/home.js', '/home.css']) {
+  for (const pathname of ['/', '/share/', '/share/7g2fmCKyZdoZAM/docs/', '/home.js', '/home.css']) {
     const response = await fetch(BASE + pathname, { redirect: 'manual' })
     expect(response.status, pathname).toBe(200)
     expect(response.headers.get('cache-control'), pathname).toContain('s-maxage=')
@@ -115,12 +114,20 @@ test('the pages stay at the edge until a deploy, and a redirect never does', asy
   expect(moved.headers.get('cache-control') ?? 'none').not.toContain('s-maxage=')
 })
 
+test('a load of the dashboard leads to the landing page: there is no dashboard with no share', async () => {
+  for (const pathname of ['/dashboard', '/dashboard/']) {
+    const response = await fetch(BASE + pathname, { redirect: 'manual' })
+    expect(response.status, pathname).toBe(302)
+    expect(new URL(response.headers.get('location')!, BASE).pathname, pathname).toBe('/')
+    expect(response.headers.get('cache-control') ?? 'none', pathname).not.toContain('s-maxage=')
+  }
+})
+
 test('a link of the first layout, under /app/, moves to this one', async () => {
   for (const [from, to] of [
     ['/app/', '/'],
-    ['/app/share/', '/dashboard'],
+    ['/app/share/', '/'],
     ['/app/7g2fmCKyZdoZAM/docs/?q=1', '/share/7g2fmCKyZdoZAM/docs/?q=1'],
-    ['/dashboard/', '/dashboard'],
   ] as const) {
     const response = await fetch(BASE + from, { redirect: 'manual' })
     expect(response.status, from).toBe(301)

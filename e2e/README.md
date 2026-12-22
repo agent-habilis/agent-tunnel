@@ -129,11 +129,11 @@ gitignored. The next run clears it. CI uploads it as the `e2e-logs` artifact.
 
 - `folder-*`: `agent-tunnel folder`, the sample site in `fixtures/site`: rendering, redirects,
   media over byte ranges, the gallery and deep links, listings, 2 tabs, the bar, a provider
-  stop, and hot reload.
+  stop, hot reload, and long text.
 - `port-*`: `agent-tunnel port`, against a local app (`lib/port-app.ts`) that uses
   root-absolute URLs everywhere.
 - `browser-*`: a provider tab on the home page, viewed by a second Chrome: the sample site, a
-  live folder, Stop sharing, and a crashed tab.
+  live folder, picked files, Stop sharing, and a crashed tab.
 
 ## Write a scenario
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { labelOf, pathText, pingText, toneOf, viewersText } from './index.ts'
+import { goesWell, labelOf, pathText, pingText, toneOf, viewersText } from './index.ts'
 
 test('the path names the transport', () => {
   expect(pathText('webrtc')).toBe('WebRTC')
@@ -33,4 +33,13 @@ test('the label says reconnecting while it tries again', () => {
   expect(labelOf({ state: 'disconnected', trying: true })).toBe('reconnecting')
   expect(labelOf({ state: 'disconnected' })).toBe('disconnected')
   expect(labelOf({ state: 'connected', label: 'sharing' })).toBe('sharing')
+})
+
+test('all goes well while connected, and on the first try until it fails', () => {
+  expect(goesWell({ state: 'connected', trying: false })).toBe(true)
+  expect(goesWell({ state: 'connecting' })).toBe(true)
+  // The first try failed: it waits, then tries again.
+  expect(goesWell({ state: 'connecting', trying: false })).toBe(false)
+  expect(goesWell({ state: 'connecting', trying: true })).toBe(false)
+  expect(goesWell({ state: 'disconnected', trying: true })).toBe(false)
 })

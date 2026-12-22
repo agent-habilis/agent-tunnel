@@ -28,6 +28,11 @@ pub fn content_type(path: &Path) -> &'static str {
         Some("webp") => "image/webp",
         Some("avif") => "image/avif",
         Some("ico") => "image/x-icon",
+        Some("bmp") => "image/bmp",
+        Some("tif" | "tiff") => "image/tiff",
+        Some("heic") => "image/heic",
+        Some("heif") => "image/heif",
+        Some("jxl") => "image/jxl",
         Some("woff") => "font/woff",
         Some("woff2") => "font/woff2",
         Some("ttf") => "font/ttf",
@@ -64,6 +69,9 @@ mod tests {
             ("clip.MOV", "video/quicktime"),
             ("song.opus", "audio/ogg"),
             ("data.csv", "text/csv; charset=utf-8"),
+            ("scan.TIFF", "image/tiff"),
+            ("photo.heic", "image/heic"),
+            ("old.bmp", "image/bmp"),
         ] {
             assert_eq!(
                 mime::content_type(Path::new(file)),

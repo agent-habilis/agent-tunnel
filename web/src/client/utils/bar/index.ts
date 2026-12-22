@@ -27,6 +27,8 @@ export type BarModel = {
   bytesPerSecond: number
   /** Whether the share reads each file at request time, or is a snapshot. Not known (a port share), no row. */
   live?: boolean
+  /** No floating status: the page shows the status itself, in its cards (a listing), or no page of the shared site shows yet. */
+  inPage?: boolean
 }
 
 export type BarView = { update(model: BarModel): void }
@@ -38,6 +40,14 @@ export function toneOf(model: Pick<BarModel, 'state' | 'trying'>): Tone {
   if (model.state === 'connected') return 'ok'
   if (model.state === 'connecting' || model.trying) return 'wait'
   return 'down'
+}
+
+/**
+ * Connected, or the first try to connect with no failure yet: nothing to tell
+ * the person before the first page shows.
+ */
+export function goesWell(model: Pick<BarModel, 'state' | 'trying'>): boolean {
+  return model.state === 'connected' || (model.state === 'connecting' && model.trying === undefined)
 }
 
 export function labelOf(model: Pick<BarModel, 'state' | 'trying' | 'label'>): string {

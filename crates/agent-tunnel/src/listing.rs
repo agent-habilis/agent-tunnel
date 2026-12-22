@@ -23,11 +23,27 @@ const CSS: &str = include_str!("listing.css");
 /// the web app's bar. A new tab: GitHub is not shown in a frame.
 const BAR: &str = "<header class=\"bar\"><nav class=\"bar-box\"><span class=\"brand\"><span class=\"brand-badge\"><span class=\"i i-tram\"></span></span>agent-tunnel</span><a class=\"btn\" href=\"https://github.com/agent-habilis/agent-tunnel\" target=\"_blank\" rel=\"noopener\">GitHub</a></nav></header>";
 
+/// The connection, as the dashboard's Status and Transfer cards show a share.
+/// On the page from its first paint, so they do not come in after the rows:
+/// connected, as the page came through a tunnel, and a dash for each figure.
+/// The viewer, which has the tunnel, fills the `data-s` parts.
+const STATUS: &str = "<div class=\"cards\" data-agent-tunnel-status><section class=\"card\" aria-labelledby=\"h-status\"><div class=\"card-head\"><h2 id=\"h-status\">Status</h2><span class=\"badge\" data-s=\"badge\" data-tone=\"ok\"><span class=\"dot\"></span><span data-s=\"label\">connected</span></span></div><dl class=\"kv\"><dt>Name</dt><dd data-s=\"name\">—</dd><dt>Path</dt><dd data-s=\"path\">—</dd><dt>Ping</dt><dd data-s=\"ping\">—</dd><dt>Rate</dt><dd data-s=\"rate\">—</dd><dt>Peak</dt><dd data-s=\"peak\">—</dd><dt>Received</dt><dd data-s=\"received\">—</dd><dt>Mode</dt><dd data-s=\"mode\">—</dd></dl></section><section class=\"card transfer\" aria-labelledby=\"h-transfer\"><div class=\"card-head\"><h2 id=\"h-transfer\">Transfer</h2><span class=\"badge rate\" data-s=\"rate-badge\" title=\"Download\"><span aria-hidden=\"true\">↓</span><span data-s=\"figure\">0 B/s</span></span></div><div class=\"bars\" data-s=\"bars\" aria-hidden=\"true\"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class=\"card-foot\"><span>1 min ago</span><span>now</span></div></section></div>";
+
+/// The agent-habilis footer, as the web app's: its logo and name, and its
+/// sibling projects.
+const FOOT: &str = "<footer class=\"foot\"><a class=\"habilis\" href=\"https://agent-habilis.com\" target=\"_blank\" rel=\"noopener noreferrer\"><svg class=\"habilis-logo\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"agent-habilis\"><rect width=\"16\" height=\"16\" rx=\"3.5\" fill=\"#414141\"/><rect x=\"2\" y=\"2\" width=\"4\" height=\"12\" rx=\"0.75\" fill=\"#fefefe\"/><path d=\"M10 7h2v1h-2zM9 8h4v1h-4zM7 9h7v1h-7zM10 10h2v1h-2zM13 10h1v1h-1zM10 11h2v1h-2zM9 12h1v1h-1zM12 12h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1z\" fill=\"#b8b8b8\" shape-rendering=\"crispEdges\"/></svg><span class=\"habilis-text\"><strong>agent-habilis</strong><span>primitives for agents</span></span></a><nav class=\"foot-links\" aria-label=\"agent-habilis\"><a class=\"btn btn--sm\" href=\"https://agent-gossip.com\" target=\"_blank\" rel=\"noopener noreferrer\">agent-gossip</a><a class=\"btn btn--sm\" href=\"https://github.com/agent-habilis/agent-graph\" target=\"_blank\" rel=\"noopener noreferrer\">agent-graph</a><a class=\"btn btn--sm\" href=\"https://github.com/agent-habilis/agent-inject\" target=\"_blank\" rel=\"noopener noreferrer\">agent-inject</a><a class=\"btn btn--sm\" href=\"https://github.com/agent-habilis/agent-share\" target=\"_blank\" rel=\"noopener noreferrer\">agent-share</a></nav></footer>";
+
 /// 1 row of the card: an icon, the name, and when it changed and its size,
-/// if known.
+/// if known. A file opens in a tab of its own, where the browser shows it as
+/// it shows any file; a folder opens in place.
 fn row(href: &str, icon: &str, name: &str, modified: &str, size: &str) -> String {
+    let tab = if icon == "file" {
+        " target=\"_blank\" rel=\"noopener\""
+    } else {
+        ""
+    };
     format!(
-        "<li><a href=\"{href}\"><span class=\"i i-{icon}\"></span><span class=\"name\">{name}</span><span class=\"modified\">{modified}</span><span class=\"size\">{size}</span></a></li>\n"
+        "<li><a href=\"{href}\"{tab}><span class=\"i i-{icon}\"></span><span class=\"name\">{name}</span><span class=\"modified\">{modified}</span><span class=\"size\">{size}</span></a></li>\n"
     )
 }
 
@@ -68,7 +84,11 @@ pub fn render_listing(path: &str, entries: &[ListEntry]) -> String {
         let icon = if entry.dir { "folder" } else { "file" };
         html.push_str(&row(&href, icon, &name, &modified, &size));
     }
-    html.push_str("</ul>\n</main>\n</body>\n</html>\n");
+    html.push_str("</ul>\n");
+    html.push_str(STATUS);
+    html.push_str("\n</main>\n");
+    html.push_str(FOOT);
+    html.push_str("\n</body>\n</html>\n");
     html
 }
 

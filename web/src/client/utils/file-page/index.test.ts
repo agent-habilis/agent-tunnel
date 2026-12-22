@@ -5,6 +5,10 @@ import { imagePage, pageKind, textPage } from './index.ts'
 test('images and text get a page; other files open as they are', () => {
   expect(pageKind('image/jpeg')).toBe('image')
   expect(pageKind('image/svg+xml')).toBe('image')
+  expect(pageKind('image/bmp')).toBe('image')
+  // Not every browser draws these: they open as the file itself.
+  expect(pageKind('image/tiff')).toBeNull()
+  expect(pageKind('image/heic')).toBeNull()
   expect(pageKind('text/plain; charset=utf-8')).toBe('text')
   expect(pageKind('application/json')).toBe('text')
   expect(pageKind('text/csv; charset=utf-8')).toBe('text')

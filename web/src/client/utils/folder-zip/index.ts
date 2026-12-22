@@ -15,7 +15,7 @@ export type ListingRow = { href: string; dir: boolean; modified: Date | null }
 export type ZipProgress = { done: number; total: number }
 
 /** A fetch of 1 URL of the shared site: the frame's own `fetch`, so its worker answers it through the tunnel. */
-export type SiteFetch = (url: string, init: { signal: AbortSignal }) => Promise<Response>
+export type SiteFetch = (url: string, init: { signal: AbortSignal; cache: 'no-cache' }) => Promise<Response>
 
 /** The folder cannot be walked: a listing that is not agent-tunnel's, or a provider too old to list it. */
 export class NotAListing extends Error {
@@ -27,8 +27,22 @@ export class NotAListing extends Error {
 /** Files fetched at once: enough to fill the tunnel, few enough to keep memory even. */
 const PARALLEL = 4
 
+/**
+ * Folders below the first that the walk goes into. A provider lists no
+ * folder link that leads back to a folder above it, so this stops only a
+ * walk that would not end: a provider that does list one.
+ */
+const MAX_DEPTH = 64
+
+/** The folder is deeper than {@link MAX_DEPTH}: most likely a link that leads back into itself. */
+export class TooDeep extends Error {
+  constructor(path: string) {
+    super(`the folders go too deep: ${path}`)
+  }
+}
+
 const ROW =
-  /<li><a href="([^"]*)"><span class="i i-(folder|file)"><\/span><span class="name">[^<]*<\/span><span class="modified">([^<]*)<\/span>/g
+  /<li><a href="([^"]*)"[^>]*><span class="i i-(folder|file)"><\/span><span class="name">[^<]*<\/span><span class="modified">([^<]*)<\/span>/g
 
 /** `2026-12-21 21:00`, in UTC, as the listing writes it; `-` is not known. */
 function parseModified(text: string): Date | null {
@@ -64,12 +78,14 @@ export async function zipFolder(
   const now = new Date()
   const folders: ZipEntry[] = []
   const files: Wanted[] = []
-  const pending: { url: string; prefix: string }[] = [{ url: folderUrl, prefix: '' }]
+  const pending: { url: string; prefix: string; depth: number }[] = [{ url: folderUrl, prefix: '', depth: 0 }]
   while (pending.length > 0) {
-    const { url, prefix } = pending.shift()!
+    const { url, prefix, depth } = pending.shift()!
+    if (depth > MAX_DEPTH) throw new TooDeep(prefix)
     const listingUrl = new URL(url)
     listingUrl.search = LISTING_QUERY
-    const response = await fetchSite(listingUrl.href, { signal })
+    // `no-cache`, here and for each file: the folder as it is now, not a page the worker kept.
+    const response = await fetchSite(listingUrl.href, { signal, cache: 'no-cache' })
     const rows = response.ok ? listingRows(await response.text()) : null
     if (!rows) throw new NotAListing(url)
     for (const row of rows) {
@@ -77,7 +93,7 @@ export async function zipFolder(
       const target = new URL(row.href, url).href
       if (row.dir) {
         folders.push({ path, bytes: new Uint8Array(), modified: row.modified ?? now })
-        pending.push({ url: target, prefix: path })
+        pending.push({ url: target, prefix: path, depth: depth + 1 })
       } else {
         files.push({ url: target, path, modified: row.modified })
       }
@@ -88,17 +104,36 @@ export async function zipFolder(
   let done = 0
   progress({ done, total: files.length })
   let next = 0
+  // 1 file fails: the others stop, and none says how far it is after that.
+  const all = new AbortController()
+  const stop = () => all.abort(signal.reason)
+  if (signal.aborted) stop()
+  else signal.addEventListener('abort', stop, { once: true })
   const worker = async () => {
-    while (next < files.length) {
+    while (next < files.length && !all.signal.aborted) {
       const index = next++
       const file = files[index]!
-      const response = await fetchSite(file.url, { signal })
+      const response = await fetchSite(file.url, { signal: all.signal, cache: 'no-cache' })
       if (!response.ok) throw new Error(`${file.path}: ${response.status}`)
-      fetched[index] = { path: file.path, bytes: await response.bytes(), modified: file.modified ?? now }
+      const bytes = await response.bytes()
+      if (all.signal.aborted) return
+      fetched[index] = { path: file.path, bytes, modified: file.modified ?? now }
       progress({ done: ++done, total: files.length })
     }
   }
-  await Promise.all(Array.from({ length: Math.min(PARALLEL, files.length) }, worker))
+  const workers = Array.from({ length: Math.min(PARALLEL, files.length) }, () =>
+    worker().catch((error: unknown) => {
+      // The first failure stops the rest; theirs, an abort, is not the cause.
+      if (!all.signal.aborted) all.abort(error)
+      throw error
+    }),
+  )
+  // Every worker is done before the answer: none is left to fetch or to report.
+  const ended = await Promise.allSettled(workers)
+  signal.removeEventListener('abort', stop)
+  if (all.signal.aborted) throw all.signal.reason
+  const failed = ended.find((end) => end.status === 'rejected')
+  if (failed) throw failed.reason
   return zip([...folders, ...fetched])
 }
 

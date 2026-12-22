@@ -11,6 +11,15 @@ export default {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.browser("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
     const link = await shareFromHome(ctx, provider, "#share-folder", sampleFolder());
+    // The "Starting…" toast sank out, and stays in the page: its Cancel takes no focus there.
+    const toast = await until("the progress toast is out of sight", () =>
+      provider.evaluate<{ inert: boolean; button: boolean } | null>(`(() => {
+        const host = document.querySelector('.toast-host')
+        const toast = host?.querySelector('.toast')
+        return host?.dataset.shown === 'false' && toast ? { inert: toast.inert, button: !!toast.querySelector('button') } : null
+      })()`),
+    );
+    assert(toast.button && toast.inert, "a toast out of sight is inert, with its button");
 
     const viewer = await viewerChrome.page();
     await viewer.goto(link);
