@@ -1,34 +1,62 @@
 {
-  "about": "The folder listing page, rendered from the same input by crates/agent-tunnel/src/listing.rs and web/src/client/utils/listing/index.ts. Both test suites read this file. `modified` is milliseconds since the Unix epoch, or null if not known. `html` is the page, 1 line per item.",
+  "about": "The folder listing page, rendered from the same input by crates/agent-tunnel/src/listing.rs and web/src/client/utils/listing/index.ts. Both test suites read this file. `modified` is milliseconds since the Unix epoch, or null if not known. `html` is the page, 1 line per item; `{css}` stands for crates/agent-tunnel/src/listing.css, which both inline.",
   "cases": [
     {
       "name": "the root has no parent row; folders come first; hidden names are left out",
       "path": "/",
       "entries": [
-        { "name": "zeta.txt", "dir": false, "size": 512, "modified": 1765101600000 },
-        { "name": "docs", "dir": true, "size": 0, "modified": 1765098000000 },
-        { "name": ".keep", "dir": false, "size": 0, "modified": 1765098000000 },
-        { "name": "alpha.txt", "dir": false, "size": 4096, "modified": null },
-        { "name": "assets", "dir": true, "size": 0, "modified": null }
+        {
+          "name": "zeta.txt",
+          "dir": false,
+          "size": 512,
+          "modified": 1765101600000
+        },
+        {
+          "name": "docs",
+          "dir": true,
+          "size": 0,
+          "modified": 1765098000000
+        },
+        {
+          "name": ".keep",
+          "dir": false,
+          "size": 0,
+          "modified": 1765098000000
+        },
+        {
+          "name": "alpha.txt",
+          "dir": false,
+          "size": 4096,
+          "modified": null
+        },
+        {
+          "name": "assets",
+          "dir": true,
+          "size": 0,
+          "modified": null
+        }
       ],
       "html": [
         "<!DOCTYPE html>",
-        "<html>",
+        "<html lang=\"en\">",
         "<head>",
         "<meta charset=\"utf-8\">",
+        "<meta name=\"color-scheme\" content=\"dark\">",
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">",
         "<title>Index of /</title>",
+        "<style>{css}</style>",
         "</head>",
         "<body>",
-        "<h1>Index of /</h1>",
-        "<table>",
-        "<tr><th>Name</th><th>Last modified</th><th>Size</th></tr>",
-        "<tr><th colspan=\"3\"><hr></th></tr>",
-        "<tr><td><a href=\"assets/\">assets/</a></td><td>-</td><td align=\"right\">-</td></tr>",
-        "<tr><td><a href=\"docs/\">docs/</a></td><td>2025-12-07 09:00</td><td align=\"right\">-</td></tr>",
-        "<tr><td><a href=\"alpha.txt\">alpha.txt</a></td><td>-</td><td align=\"right\">4.0K</td></tr>",
-        "<tr><td><a href=\"zeta.txt\">zeta.txt</a></td><td>2025-12-07 10:00</td><td align=\"right\">512</td></tr>",
-        "<tr><th colspan=\"3\"><hr></th></tr>",
-        "</table>",
+        "<header class=\"bar\"><nav class=\"bar-box\"><span class=\"brand\"><span class=\"brand-badge\"><span class=\"i i-tram\"></span></span>agent-tunnel</span><a class=\"btn\" href=\"https://github.com/agent-habilis/agent-tunnel\" target=\"_blank\" rel=\"noopener\">GitHub</a></nav></header>",
+        "<main>",
+        "<div class=\"head\"><h1>Index of /</h1><button class=\"btn btn--primary\" type=\"button\" data-agent-tunnel-download>Download</button></div>",
+        "<ul class=\"files\">",
+        "<li><a href=\"assets/\"><span class=\"i i-folder\"></span><span class=\"name\">assets/</span><span class=\"modified\">-</span><span class=\"size\">-</span></a></li>",
+        "<li><a href=\"docs/\"><span class=\"i i-folder\"></span><span class=\"name\">docs/</span><span class=\"modified\">2025-12-07 09:00</span><span class=\"size\">-</span></a></li>",
+        "<li><a href=\"alpha.txt\"><span class=\"i i-file\"></span><span class=\"name\">alpha.txt</span><span class=\"modified\">-</span><span class=\"size\">4.0K</span></a></li>",
+        "<li><a href=\"zeta.txt\"><span class=\"i i-file\"></span><span class=\"name\">zeta.txt</span><span class=\"modified\">2025-12-07 10:00</span><span class=\"size\">512</span></a></li>",
+        "</ul>",
+        "</main>",
         "</body>",
         "</html>",
         ""
@@ -38,52 +66,74 @@
       "name": "a subfolder has a parent row; names are escaped in text and encoded in links",
       "path": "/my docs/<b>&/",
       "entries": [
-        { "name": "name with spaces.txt", "dir": false, "size": 12800, "modified": 0 },
-        { "name": "café & \"tea\".txt", "dir": false, "size": 1258291, "modified": 951782400000 },
-        { "name": "a#b?c!'()*.md", "dir": false, "size": 10485760000, "modified": 1700000000000 }
+        {
+          "name": "name with spaces.txt",
+          "dir": false,
+          "size": 12800,
+          "modified": 0
+        },
+        {
+          "name": "café & \"tea\".txt",
+          "dir": false,
+          "size": 1258291,
+          "modified": 951782400000
+        },
+        {
+          "name": "a#b?c!'()*.md",
+          "dir": false,
+          "size": 10485760000,
+          "modified": 1700000000000
+        }
       ],
       "html": [
         "<!DOCTYPE html>",
-        "<html>",
+        "<html lang=\"en\">",
         "<head>",
         "<meta charset=\"utf-8\">",
+        "<meta name=\"color-scheme\" content=\"dark\">",
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">",
         "<title>Index of /my docs/&lt;b&gt;&amp;/</title>",
+        "<style>{css}</style>",
         "</head>",
         "<body>",
-        "<h1>Index of /my docs/&lt;b&gt;&amp;/</h1>",
-        "<table>",
-        "<tr><th>Name</th><th>Last modified</th><th>Size</th></tr>",
-        "<tr><th colspan=\"3\"><hr></th></tr>",
-        "<tr><td><a href=\"../\">Parent Directory</a></td><td>&nbsp;</td><td align=\"right\">-</td></tr>",
-        "<tr><td><a href=\"a%23b%3Fc%21%27%28%29%2A.md\">a#b?c!&#39;()*.md</a></td><td>2023-11-14 22:13</td><td align=\"right\">9.8G</td></tr>",
-        "<tr><td><a href=\"caf%C3%A9%20%26%20%22tea%22.txt\">café &amp; &quot;tea&quot;.txt</a></td><td>2000-02-29 00:00</td><td align=\"right\">1.2M</td></tr>",
-        "<tr><td><a href=\"name%20with%20spaces.txt\">name with spaces.txt</a></td><td>1970-01-01 00:00</td><td align=\"right\">13K</td></tr>",
-        "<tr><th colspan=\"3\"><hr></th></tr>",
-        "</table>",
+        "<header class=\"bar\"><nav class=\"bar-box\"><span class=\"brand\"><span class=\"brand-badge\"><span class=\"i i-tram\"></span></span>agent-tunnel</span><a class=\"btn\" href=\"https://github.com/agent-habilis/agent-tunnel\" target=\"_blank\" rel=\"noopener\">GitHub</a></nav></header>",
+        "<main>",
+        "<div class=\"head\"><h1>Index of /my docs/&lt;b&gt;&amp;/</h1><button class=\"btn btn--primary\" type=\"button\" data-agent-tunnel-download>Download</button></div>",
+        "<ul class=\"files\">",
+        "<li><a href=\"../\"><span class=\"i i-up\"></span><span class=\"name\">Parent Directory</span><span class=\"modified\"></span><span class=\"size\"></span></a></li>",
+        "<li><a href=\"a%23b%3Fc%21%27%28%29%2A.md\"><span class=\"i i-file\"></span><span class=\"name\">a#b?c!&#39;()*.md</span><span class=\"modified\">2023-11-14 22:13</span><span class=\"size\">9.8G</span></a></li>",
+        "<li><a href=\"caf%C3%A9%20%26%20%22tea%22.txt\"><span class=\"i i-file\"></span><span class=\"name\">café &amp; &quot;tea&quot;.txt</span><span class=\"modified\">2000-02-29 00:00</span><span class=\"size\">1.2M</span></a></li>",
+        "<li><a href=\"name%20with%20spaces.txt\"><span class=\"i i-file\"></span><span class=\"name\">name with spaces.txt</span><span class=\"modified\">1970-01-01 00:00</span><span class=\"size\">13K</span></a></li>",
+        "</ul>",
+        "</main>",
         "</body>",
         "</html>",
         ""
       ]
     },
     {
-      "name": "an empty folder lists only its parent row",
+      "name": "an empty folder lists its parent row, and says it is empty",
       "path": "/empty/",
       "entries": [],
       "html": [
         "<!DOCTYPE html>",
-        "<html>",
+        "<html lang=\"en\">",
         "<head>",
         "<meta charset=\"utf-8\">",
+        "<meta name=\"color-scheme\" content=\"dark\">",
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">",
         "<title>Index of /empty/</title>",
+        "<style>{css}</style>",
         "</head>",
         "<body>",
-        "<h1>Index of /empty/</h1>",
-        "<table>",
-        "<tr><th>Name</th><th>Last modified</th><th>Size</th></tr>",
-        "<tr><th colspan=\"3\"><hr></th></tr>",
-        "<tr><td><a href=\"../\">Parent Directory</a></td><td>&nbsp;</td><td align=\"right\">-</td></tr>",
-        "<tr><th colspan=\"3\"><hr></th></tr>",
-        "</table>",
+        "<header class=\"bar\"><nav class=\"bar-box\"><span class=\"brand\"><span class=\"brand-badge\"><span class=\"i i-tram\"></span></span>agent-tunnel</span><a class=\"btn\" href=\"https://github.com/agent-habilis/agent-tunnel\" target=\"_blank\" rel=\"noopener\">GitHub</a></nav></header>",
+        "<main>",
+        "<div class=\"head\"><h1>Index of /empty/</h1><button class=\"btn btn--primary\" type=\"button\" data-agent-tunnel-download>Download</button></div>",
+        "<ul class=\"files\">",
+        "<li><a href=\"../\"><span class=\"i i-up\"></span><span class=\"name\">Parent Directory</span><span class=\"modified\"></span><span class=\"size\"></span></a></li>",
+        "<li class=\"empty\">This folder is empty</li>",
+        "</ul>",
+        "</main>",
         "</body>",
         "</html>",
         ""
