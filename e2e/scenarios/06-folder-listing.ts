@@ -9,7 +9,7 @@ export default {
     const { chrome, page } = await viewSample(ctx);
     await checkListing(
       page,
-      (url) => chrome.newPage(url),
+      (suffix) => chrome.openedPage(suffix),
       (m) => ctx.log(m),
     );
   },

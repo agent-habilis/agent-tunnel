@@ -64,7 +64,9 @@ self.addEventListener('fetch', (event) => {
  * no shell around it: the server sends it to the shell link of the same path.
  */
 async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
-  if (await ownerOf(site.hash, site.frame)) return kept(event, site, true)
+  // Straight from the tunnel, not from the kept pages: a kept copy checked
+  // after would tell the shell, and this tab would keep the old file.
+  if (await ownerOf(site.hash, site.frame)) return viaShell(event.request, site)
   return fetch(event.request)
 }
 
