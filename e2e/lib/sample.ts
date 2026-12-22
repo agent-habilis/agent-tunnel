@@ -182,7 +182,7 @@ export async function checkListing(page: Page, opened: (suffix: string) => Promi
  * screen, shows every part, and does not overflow.
  */
 export async function checkBarLayout(page: Page, label: string, log: Log) {
-  const longest = { state: "reconnecting", detail: "reconnecting in 15 s", rate: "999 MB/s" };
+  const longest = { state: "reconnecting", detail: "reconnecting in 15 s", rate: { digits: "999", unit: "MB/s" } };
   for (const width of [1024, 390, 320]) {
     await page.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: true });
     const box = (open: boolean) => `(() => {
@@ -224,7 +224,10 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
       const bar = document.querySelector('#bar')
       const longest = ${JSON.stringify(longest)}
       bar.querySelector('.state-text').textContent = longest.state
-      for (const part of ['detail', 'rate']) bar.querySelector('.' + part).textContent = longest[part]
+      bar.querySelector('.detail').textContent = longest.detail
+      // Into the Rate's 2 spans, so the unit box (as wide as the widest unit) is what is measured.
+      bar.querySelector('.rate .rate-digits').textContent = longest.rate.digits
+      bar.querySelector('.rate .rate-unit').textContent = longest.rate.unit
       bar.querySelector('.status-toggle').click()
     })()`);
     await Bun.sleep(600); // the open and the fold take 0.4 s
