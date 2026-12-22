@@ -115,7 +115,9 @@ impl Site {
                 return redirect_to_slash(&request.path);
             }
             let index = path.join("index.html");
-            if tokio::fs::metadata(&index).await.is_err() {
+            // The viewer walks a folder by its listings to zip it, also below
+            // a folder that has its own page.
+            if asks_listing(&request.path) || tokio::fs::metadata(&index).await.is_err() {
                 return self.listing(&path, &relative, body).await;
             }
             path = index;
@@ -350,6 +352,17 @@ fn is_hidden(relative: &Path) -> bool {
     })
 }
 
+/// The query that asks a folder for its listing, even with an `index.html`:
+/// the same as the browser provider's (`LISTING_QUERY`).
+const LISTING_QUERY: &str = "agent-tunnel-listing";
+
+fn asks_listing(path: &str) -> bool {
+    let without_fragment = path.split('#').next().unwrap_or_default();
+    without_fragment
+        .split_once('?')
+        .is_some_and(|(_, query)| query.split('&').any(|part| part == LISTING_QUERY))
+}
+
 /// The decoded path below the root, or `None` if it leaves the root.
 fn relative_path(path: &str) -> Option<PathBuf> {
     let path = request_path(path);
@@ -510,6 +523,18 @@ mod tests {
             path.ends_with("docs/index.html"),
             "a folder resolves to {}",
             path.display()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_listing_query_lists_a_folder_with_its_own_page() -> Result<()> {
+        let (_dir, site) = site()?;
+        let (head, html) = listing_of(site.answer(&get("/docs/?agent-tunnel-listing")).await)?;
+        assert_eq!(head.status, 200, "the viewer walks every folder to zip it");
+        assert!(
+            html.contains("<span class=\"name\">index.html</span>"),
+            "the folder's own page is a row of its listing: {html}"
         );
         Ok(())
     }
@@ -752,11 +777,11 @@ mod tests {
             "the title names the folder: {html}"
         );
         assert!(
-            html.contains("<a href=\"sub/\">sub/</a>"),
+            html.contains("<a href=\"sub/\"><span class=\"i i-folder\"></span><span class=\"name\">sub/</span>"),
             "a subfolder links with its slash: {html}"
         );
         assert!(
-            html.contains("<a href=\"a%20b.txt\">a b.txt</a>"),
+            html.contains("<a href=\"a%20b.txt\"><span class=\"i i-file\"></span><span class=\"name\">a b.txt</span>"),
             "a name links percent-encoded: {html}"
         );
         assert!(!html.contains(".hidden"), "a dot file stays out: {html}");

@@ -1,0 +1,71 @@
+/**
+ * The page that shows 1 file of the shared site, dark, as agent-tunnel's
+ * pages: an image on black, or text and JSON in a monospaced block. The
+ * service worker answers with it when the frame or a file's own tab opens
+ * the file, in place of the browser's own page for it: Safari draws text on
+ * white, and drops the style of its image page a frame before the next page
+ * on Back, both a flash. The file itself is still what any other request
+ * gets: an `<img>`, a `fetch`, a download.
+ */
+
+/** Text bigger than this opens as the browser shows it: a page would hold all of it in memory twice. */
+export const TEXT_PAGE_MAX_BYTES = 2 * 1024 * 1024
+
+const TEXT_TYPES = ['text/plain', 'text/csv', 'text/tab-separated-values', 'text/markdown', 'application/json']
+
+/** What a file of `contentType` opens as: an image page, a text page, or the file itself. */
+export function pageKind(contentType: string | null): 'image' | 'text' | null {
+  const type = (contentType ?? '').split(';', 1)[0]!.trim().toLowerCase()
+  if (type.startsWith('image/')) return 'image'
+  return TEXT_TYPES.includes(type) ? 'text' : null
+}
+
+function escape(text: string): string {
+  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
+}
+
+const STYLE = `
+:root { color-scheme: dark; }
+html, body { margin: 0; min-height: 100%; background: rgb(0 0 0); color: rgb(255 255 255); }
+body.image { display: grid; place-items: center; height: 100vh; height: 100dvh; }
+img { display: block; max-width: 100%; max-height: 100vh; max-height: 100dvh; object-fit: contain; }
+pre { margin: 0; padding: 20px 20px 96px; font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+`
+
+function page(title: string, bodyClass: string, body: string): string {
+  return [
+    '<!DOCTYPE html>',
+    '<html lang="en">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="color-scheme" content="dark">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
+    `<title>${escape(title)}</title>`,
+    `<style>${STYLE}</style>`,
+    '</head>',
+    `<body class="${bodyClass}">${body}</body>`,
+    '</html>',
+    '',
+  ].join('\n')
+}
+
+/** The page of an image: `src` is the file's URL, relative to the page, which is at that URL. */
+export function imagePage(name: string, src: string): string {
+  return page(name, 'image', `<img src="${escape(src)}" alt="${escape(name)}">`)
+}
+
+/** Text as it is shown: JSON that parses is indented; anything else is as it is. */
+export function formatText(contentType: string | null, text: string): string {
+  if (!(contentType ?? '').toLowerCase().startsWith('application/json')) return text
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2)
+  } catch {
+    // Not JSON after all: as it is.
+    return text
+  }
+}
+
+/** The page of a text file (see {@link formatText}). */
+export function textPage(name: string, contentType: string | null, text: string): string {
+  return page(name, 'text', `<pre>${escape(formatText(contentType, text))}</pre>`)
+}

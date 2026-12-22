@@ -3,8 +3,17 @@
  * Answers every fetch under `/share/_site/<hash>/` over the tunnel that the shell
  * page holds. See `messages.ts` for the protocol.
  */
+import { imagePage, pageKind, TEXT_PAGE_MAX_BYTES, textPage } from './utils/file-page/index.ts'
+import {
+  isForgetRequest,
+  type FetchRequest,
+  type OwnerQuery,
+  type ShellReply,
+  type StaleNotice,
+  type WorkerSignal,
+} from './utils/messages.ts'
+import { contentType } from './utils/mime.ts'
 import { frameUrlFor, isShellOf, siteLocation, siteRequest, type SiteRequest } from './utils/route/index.ts'
-import type { FetchRequest, OwnerQuery, ShellReply, WorkerSignal } from './utils/messages.ts'
 
 declare const self: ServiceWorkerGlobalScope
 
@@ -33,10 +42,10 @@ self.addEventListener('fetch', (event) => {
   const site = siteRequest(url)
   if (site) {
     if (event.request.destination === 'document') {
-      event.respondWith(asPage(event.request, site))
+      event.respondWith(asPage(event, site))
       return
     }
-    event.respondWith(viaShell(event.request, site))
+    event.respondWith(answer(event, site))
     return
   }
   // A root-absolute URL from the shared site, `/api/x`: it left the frame
@@ -53,10 +62,181 @@ self.addEventListener('fetch', (event) => {
  * that holds the frame is open, its tunnel answers. Else there is no shell
  * around it: the server sends it to the shell link of the same path.
  */
-async function asPage(request: Request, site: SiteRequest): Promise<Response> {
-  if (await ownerOf(site.hash, site.frame)) return viaShell(request, site)
-  return fetch(request)
+async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
+  if (await ownerOf(site.hash, site.frame)) return answer(event, site)
+  return fetch(event.request)
 }
+
+// ---------------------------------------------------------------- the answer
+
+/**
+ * 1 request of the shared site. A page the frame or a file's tab opens is
+ * shown dark: an image or a text file gets a page of its own (file-page). A
+ * GET comes from the kept pages when it can, and is checked over the tunnel
+ * after.
+ */
+async function answer(event: FetchEvent, site: SiteRequest): Promise<Response> {
+  const { request } = event
+  const url = new URL(request.url)
+  const opened = request.mode === 'navigate' && request.method === 'GET'
+  const file = url.pathname.split('/').at(-1) ?? ''
+  const name = safeDecode(file)
+  // An image needs nothing from the tunnel to show: its <img> asks for the file.
+  if (opened && file !== '' && pageKind(contentType(name)) === 'image') return htmlPage(imagePage(name, file))
+  const response = await kept(event, site, opened)
+  if (!opened || pageKind(response.headers.get('content-type')) !== 'text' || !response.ok) return response
+  const length = Number(response.headers.get('content-length') ?? Infinity)
+  if (length > TEXT_PAGE_MAX_BYTES) return response
+  return htmlPage(textPage(name, response.headers.get('content-type'), await response.text()))
+}
+
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
+function htmlPage(html: string): Response {
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } })
+}
+
+// ---------------------------------------------------------------- the kept pages
+
+/**
+ * What the frame has loaded, kept for Back: a page shows at once, not after
+ * a trip through the tunnel, and the frame has no gap between 2 pages for a
+ * flash. Cache Storage, not memory: the browser stops an idle worker, and
+ * Back can come minutes later. By share and path, not by frame, so a reload
+ * of the shell finds them too. Each is checked over the tunnel after it is
+ * used; a page that changed is kept anew, and the shell shows it again.
+ */
+const KEPT = 'agent-tunnel-kept-v1'
+/** Bigger files go through, not kept: a video, or a large download. */
+const KEPT_MAX_BYTES = 4 * 1024 * 1024
+const KEPT_MAX_ENTRIES = 300
+
+function keptKey({ hash, path }: SiteRequest): string {
+  return `${self.location.origin}/agent-tunnel-kept/${hash}${path}`
+}
+
+/** A reload asks for the site as it is now: it skips the kept copy. */
+const FRESH_MODES: readonly RequestCache[] = ['reload', 'no-cache', 'no-store']
+
+async function kept(event: FetchEvent, site: SiteRequest, opened: boolean): Promise<Response> {
+  const { request } = event
+  if (request.method !== 'GET' || request.headers.has('range')) return viaShell(request, site)
+  const cache = await caches.open(KEPT)
+  const key = keptKey(site)
+  const hit = FRESH_MODES.includes(request.cache) ? undefined : await cache.match(key)
+  if (hit) {
+    event.waitUntil(recheck(request, site, cache, key, hit.clone(), opened))
+    return hit
+  }
+  const response = await viaShell(request, site)
+  if (mayKeep(response)) event.waitUntil(keepIfFits(cache, key, response.clone()))
+  return response
+}
+
+/**
+ * Worth keeping: a whole answer, not too big. A compressed answer that the
+ * tunnel decoded has no length: its bytes are counted as they are read.
+ */
+function mayKeep(response: Response): boolean {
+  const length = Number(response.headers.get('content-length') ?? 0)
+  return response.status === 200 && length <= KEPT_MAX_BYTES
+}
+
+/** The bytes of `response`, or `null` past {@link KEPT_MAX_BYTES}. */
+async function readCapped(response: Response): Promise<Uint8Array<ArrayBuffer> | null> {
+  const reader = response.body?.getReader()
+  if (!reader) return new Uint8Array()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > KEPT_MAX_BYTES) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, at)
+    at += chunk.length
+  }
+  return bytes
+}
+
+async function keep(cache: Cache, key: string, bytes: Uint8Array<ArrayBuffer>, from: Response): Promise<void> {
+  // Without Vary: the key names the file, and a Vary keeps 1 copy per encoding asked.
+  const headers = new Headers(from.headers)
+  headers.delete('vary')
+  await cache.put(key, new Response(bytes, { status: from.status, headers }))
+  const keys = await cache.keys()
+  // Insertion order: the oldest go first.
+  for (const old of keys.slice(0, Math.max(0, keys.length - KEPT_MAX_ENTRIES))) await cache.delete(old)
+}
+
+/** Keep `response` if it fits. */
+async function keepIfFits(cache: Cache, key: string, response: Response): Promise<void> {
+  const bytes = await readCapped(response)
+  if (bytes) await keep(cache, key, bytes, response)
+}
+
+/** The kept copy was used: get the page anew, and if it changed, keep the new one and show it. */
+async function recheck(
+  request: Request,
+  site: SiteRequest,
+  cache: Cache,
+  key: string,
+  old: Response,
+  opened: boolean,
+): Promise<void> {
+  let fresh: Response
+  try {
+    fresh = await viaShell(request, site)
+  } catch {
+    // Offline for now: the kept copy stands.
+    return
+  }
+  const after = mayKeep(fresh) ? await readCapped(fresh.clone()) : null
+  let changed = true
+  if (after) {
+    changed = !sameBytes(new Uint8Array(await old.arrayBuffer()), after)
+    if (changed) await keep(cache, key, after, fresh)
+  } else {
+    await cache.delete(key)
+  }
+  await fresh.body?.cancel()
+  if (!changed || !opened) return
+  const shell = await ownerOf(site.hash, site.frame)
+  const notice: StaleNotice = { type: 'stale', url: request.url }
+  shell?.postMessage(notice)
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, i) => byte === b[i])
+}
+
+/** The shell's files changed on disk: drop the share's kept pages, then say so on the port. */
+self.addEventListener('message', (event) => {
+  if (!isForgetRequest(event.data)) return
+  const prefix = `${self.location.origin}/agent-tunnel-kept/${event.data.hash}/`
+  const port = event.ports[0]
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(KEPT)
+      for (const request of await cache.keys()) if (request.url.startsWith(prefix)) await cache.delete(request)
+      port?.postMessage(true)
+    })(),
+  )
+})
 
 /** Client id → its URL. A client keeps its URL for life: a navigation makes a new client. */
 const clientUrls = new Map<string, string>()

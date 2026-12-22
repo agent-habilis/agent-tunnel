@@ -10,10 +10,17 @@
 import { component } from 'visage-dom'
 
 import { Status } from '../../components/status/index.tsx'
+import { ToastView } from '../../components/toast/index.tsx'
 import { startViewer, status } from '../../viewer.ts'
 
 export const ViewerPage = component(function* ViewerPage() {
-  const render = () => <Status model={status} />
+  // The toast says how far a Download of a folder is, with Cancel.
+  const render = () => (
+    <>
+      <Status model={status} />
+      <ToastView />
+    </>
+  )
   yield this.client(render)
   const frame = document.querySelector('#site')
   if (!(frame instanceof HTMLIFrameElement)) throw new Error('the viewer page has no #site frame')

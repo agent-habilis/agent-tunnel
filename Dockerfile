@@ -62,6 +62,8 @@ RUN --mount=type=ssh \
     GIT_SSH_COMMAND='ssh -o StrictHostKeyChecking=yes' \
     bun install --frozen-lockfile
 COPY web ./web
+# The listing page's stylesheet, which the web listing shares with the native one.
+COPY crates/agent-tunnel/src/listing.css ./crates/agent-tunnel/src/listing.css
 COPY fixtures/site ./fixtures/site
 COPY --from=wasm /src/crates/agent-tunnel-wasm/dist ./crates/agent-tunnel-wasm/dist
 RUN bun web/src/server/build.ts web/dist

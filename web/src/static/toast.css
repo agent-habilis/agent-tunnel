@@ -1,0 +1,148 @@
+/* The toast of the viewer page (components/toast): the home page's toast, at
+   the bottom centre, over the shared site. Its own copy of visage's values,
+   as bar.css keeps its own: this page loads no visage. It says how far the
+   Download of a folder is, with Cancel, or why it failed, with Dismiss. */
+.toast-host {
+  position: fixed;
+  z-index: 50;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: min(560px, calc(100vw - 24px));
+  pointer-events: none;
+  font:
+    600 15px/1.3 -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    system-ui,
+    'Helvetica Neue',
+    Helvetica,
+    Arial,
+    sans-serif;
+}
+.toast {
+  --toast-motion: 0.5s cubic-bezier(0.32, 0.72, 0, 1);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  min-height: 56px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--status-glass);
+  -webkit-backdrop-filter: var(--status-blur);
+  backdrop-filter: var(--status-blur);
+  box-shadow: var(--status-edge);
+  color: rgb(255 255 255);
+  white-space: nowrap;
+  opacity: 0;
+  /* Hidden: its own height and its gap from the edge below its place, off the screen. */
+  transform: translateY(calc(100% + 12px + env(safe-area-inset-bottom)));
+  transition:
+    opacity var(--toast-motion),
+    transform var(--toast-motion);
+}
+/* The rim of light, as the status's (bar.css). */
+.toast::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--status-rim);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.toast-host[data-shown='true'] .toast {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.toast > * {
+  flex-shrink: 0;
+}
+.toast > span:not(.i):not(.spinner) {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The short words on a phone, the long ones elsewhere. */
+.toast-short {
+  display: none;
+}
+@media (max-width: 479px) {
+  .toast-long {
+    display: none;
+  }
+  .toast-short {
+    display: inline;
+  }
+}
+.toast--button {
+  padding-right: 6px;
+}
+.toast .btn {
+  height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(118 118 128 / 0.24);
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .toast .btn:hover {
+    background: rgb(120 120 128 / 0.32);
+  }
+}
+.toast .btn:active {
+  background: rgb(120 120 128 / 0.36);
+}
+.toast .i {
+  width: 20px;
+  height: 20px;
+  background: rgb(48 209 88);
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+.toast[data-ok='false'] > .i {
+  background: rgb(255 159 10);
+}
+.toast .i-check {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+.toast .i-alert {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cline x1='12' x2='12' y1='8' y2='12'/%3E%3Cline x1='12' x2='12.01' y1='16' y2='16'/%3E%3C/svg%3E");
+  background: rgb(255 159 10);
+}
+.spinner {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2.5px solid rgb(120 120 128 / 0.36);
+  border-top-color: rgb(255 255 255);
+  animation: toast-spin 800ms linear infinite;
+}
+@keyframes toast-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    transition: opacity 0.2s;
+    transform: none;
+  }
+}

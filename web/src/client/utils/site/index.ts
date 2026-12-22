@@ -35,6 +35,9 @@ export async function answer(
     // A folder URL without its slash would resolve the relative links of its
     // index.html 1 level too high.
     if (!bare.endsWith('/')) return redirectToSlash(path, bare)
+    // The viewer walks a folder by its listings to zip it, also below a
+    // folder that has its own page.
+    if (asksListing(path)) return listing(source, method, segments)
     entry = await source.resolve([...segments, 'index.html'])
     if (!entry) return listing(source, method, segments)
   }
@@ -99,6 +102,14 @@ async function listing(source: FileSource, method: string, segments: string[]): 
     ],
     body: method === 'HEAD' ? null : new Blob([bytes]).stream(),
   }
+}
+
+/** The query that asks a folder for its listing, even with an `index.html`. */
+export const LISTING_QUERY = 'agent-tunnel-listing'
+
+function asksListing(path: string): boolean {
+  const query = path.split('#', 1)[0]?.split('?')[1]
+  return query !== undefined && query.split('&').includes(LISTING_QUERY)
 }
 
 /** The path without its query or fragment. */

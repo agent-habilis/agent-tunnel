@@ -198,6 +198,8 @@ export async function buildAssets(): Promise<Assets> {
     '/favicon.svg': compressed(await text('favicon.svg'), SVG),
     '/shell.js': compressed(scripts.shell, JS),
     '/shell.css': compressed(await text('shell.css'), CSS),
+    // The viewer's toast: the Download of a folder.
+    '/toast.css': compressed(await text('toast.css'), CSS),
     // The worker lives at `/sw.js` and controls `/share/`.
     '/sw.js': compressed(swJs, { ...JS, 'service-worker-allowed': SHARE_PREFIX }),
     [binary.path]: binary.asset,

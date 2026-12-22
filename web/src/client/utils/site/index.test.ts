@@ -56,7 +56,7 @@ test('a listing shows the decoded folder path', async () => {
   const source = snapshotSource([{ path: 'my docs/a.txt', file: file('a.txt', 'a') }])
   const html = await text(await answer(source, 'GET', '/my%20docs/'))
   expect(html).toContain('<h1>Index of /my docs/</h1>')
-  expect(html).toContain('<a href="a.txt">a.txt</a>')
+  expect(html).toContain('<a href="a.txt"><span class="i i-file"></span><span class="name">a.txt</span>')
 })
 
 test('HEAD of a listing has the headers and no body', async () => {
@@ -127,7 +127,7 @@ test('a file share of a PDF lists it at the root, as a folder does, so it opens 
   const root = await answer(source, 'GET', '/')
   expect(root.status).toBe(200)
   expect(header(root, 'content-type')).toBe(contentType('index.html'))
-  expect(await text(root)).toContain('<a href="report.pdf">report.pdf</a>')
+  expect(await text(root)).toContain('<a href="report.pdf"><span class="i i-file"></span><span class="name">report.pdf</span>')
   const pdf = await answer(source, 'GET', '/report.pdf')
   expect(await text(pdf)).toBe('%PDF')
   expect(header(pdf, 'content-type')).toBe('application/pdf')
@@ -138,7 +138,7 @@ test('the listing of a single file says the mode and leaves out the modified tim
   const live = fileSource({ getFile: async () => file('report.pdf', '%PDF') })
   const root = await answer(live, 'GET', '/')
   expect(header(root, MODE_HEADER)).toBe('live')
-  expect(await text(root)).toMatch(/<td>-<\/td>/)
+  expect(await text(root)).toContain('<span class="modified">-</span>')
 })
 
 test('a folder listing says the mode', async () => {

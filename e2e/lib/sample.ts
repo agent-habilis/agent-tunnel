@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Browser, Page } from "./browser";
+import type { Page } from "./browser";
 import { knownFailure } from "./known";
 import { click, h1Is, inFrame, onWebRtc, shellPath } from "./viewer";
 import { SAMPLE_SITE } from "./scenario";
@@ -114,11 +114,11 @@ export async function checkGallery(page: Page, open: (url: string) => Promise<Pa
   await page.front();
 }
 
-export async function checkListing(page: Page, browser: Browser, log: Log) {
+export async function checkListing(page: Page, log: Log) {
   const root = await shellPath(page);
   await click(page, 'a[href="files/"]');
   await h1Is(page, "Index of /files/");
-  const names = await inFrame<string[]>(page, `[...doc.querySelectorAll('td a')].map((a) => a.textContent)`);
+  const names = await inFrame<string[]>(page, `[...doc.querySelectorAll('.files .name')].map((name) => name.textContent)`);
   log(`files/ lists: ${names.join(", ")}`);
   // Safari's origin private file system stores a name in the decomposed form (NFD): the listing shows the form of the file system.
   assertEqual(
@@ -132,6 +132,7 @@ export async function checkListing(page: Page, browser: Browser, log: Log) {
       "name with spaces.txt",
       "photo.jpg",
       "readme.txt",
+      "sample.pdf",
       "table.csv",
     ],
     "the listing shows folders first, then files, without hidden names",
@@ -158,15 +159,23 @@ export async function checkListing(page: Page, browser: Browser, log: Log) {
   await click(page, 'a[href="../"]');
   await h1Is(page, "Index of /files/docs/");
   assertEqual(await shellPath(page), `${root}files/docs/`, "Parent Directory goes 1 folder up");
-  // Plain text opens in a tab of its own, reflowed to the screen; the viewer stays on the listing.
+  // Plain text opens in place, over the listing, at its own address; Back closes it.
   await page.tap('a[href="guide.md"]');
-  const tab = await browser.openedPage("/files/docs/guide.md");
-  const guide = await until("the file opens from the listing in a tab of its own", () =>
-    tab.evaluate<string | null>(`document.body?.innerText.includes('# Guide') ? document.body.innerText : null`),
+  const guide = await until("the file opens in place, over the listing", () =>
+    inFrame<string | null>(
+      page,
+      `(doc.getElementById('agent-tunnel-file')?.innerText ?? '').includes('# Guide') ? doc.getElementById('agent-tunnel-file').innerText : null`,
+    ),
   );
   assert(guide.startsWith("# Guide"), "a file opens from the listing");
-  assertEqual(await shellPath(page), `${root}files/docs/`, "the viewer stays on the listing");
-  await tab.close();
+  assertEqual(await shellPath(page), `${root}files/docs/guide.md`, "the address is the file's");
+  await inFrame(page, `doc.defaultView.history.back()`);
+  await until(
+    "Back closes the file, on the listing",
+    async () =>
+      (await inFrame<boolean>(page, `!doc.getElementById('agent-tunnel-file') && !!doc.querySelector('.files')`)) &&
+      (await shellPath(page)) === `${root}files/docs/`,
+  );
 }
 
 /**
