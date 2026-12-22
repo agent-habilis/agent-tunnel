@@ -5,7 +5,7 @@
 //! must not stall the others, or the server's exit.
 
 use std::net::IpAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -24,9 +24,22 @@ use tokio::sync::broadcast;
 /// How long `share_port` waits to tell whether a server answers.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// What makes 2 shares the same: the folder's canonical path, compared as
+/// a path (its display string loses bytes that are not UTF-8), or the
+/// server's URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Key {
+    Folder(PathBuf),
+    Port(String),
+}
+
 /// 1 open share: what it shares, its link, and the provider that serves it.
 struct Share {
     id: String,
+    key: Key,
+    /// Whether open pages reload on a change: a folder's setting, false for
+    /// a port.
+    watch: bool,
     /// `folder` or `port`.
     kind: &'static str,
     /// The folder's path, or the server's URL.
@@ -56,6 +69,13 @@ pub(crate) struct ShareView {
     uptime_seconds: u64,
 }
 
+impl ShareView {
+    /// Its id, to name it in a message.
+    fn id(&self) -> &str {
+        &self.id
+    }
+}
+
 impl Share {
     fn view(&self) -> ShareView {
         let browsers = self.provider.session_count();
@@ -70,6 +90,14 @@ impl Share {
             uptime_seconds: uptime.as_secs(),
         }
     }
+}
+
+/// What a new share is, before it has an id and a link.
+struct Entry {
+    kind: &'static str,
+    key: Key,
+    what: String,
+    watch: bool,
 }
 
 /// The list itself.
@@ -109,7 +137,14 @@ impl Shares {
     /// Share `folder`, which the caller checked, or return its open share.
     pub(crate) async fn folder(&self, folder: &Path, watch: bool) -> Result<ShareView> {
         let what = folder.display().to_string();
-        if let Some(open) = self.find("folder", &what) {
+        let key = Key::Folder(folder.to_path_buf());
+        if let Some((open, open_watch)) = self.find(&key) {
+            if open_watch != watch {
+                bail!(
+                    "{what} is shared already as {}, with watch {open_watch}: stop_share it first to change watch",
+                    open.id()
+                );
+            }
             return Ok(open);
         }
         let site = Site::open(folder).with_context(|| format!("open {what}"))?;
@@ -120,7 +155,18 @@ impl Shares {
         };
         let changes = watcher.as_ref().map(Watcher::changes);
         let provider = spawn(Origin::Folder(site), changes).await?;
-        Ok(self.add("folder", what, provider, watcher).await)
+        Ok(self
+            .add(
+                Entry {
+                    kind: "folder",
+                    key,
+                    what,
+                    watch,
+                },
+                provider,
+                watcher,
+            )
+            .await)
     }
 
     /// Share the server at `target`, or return its open share, and whether
@@ -136,42 +182,44 @@ impl Shares {
         let what = format!("http://{target}");
         let probe = tokio::net::TcpStream::connect((target.host.as_str(), target.port));
         let answers = matches!(tokio::time::timeout(PROBE_TIMEOUT, probe).await, Ok(Ok(_)));
-        if let Some(open) = self.find("port", &what) {
+        let key = Key::Port(what.clone());
+        if let Some((open, _)) = self.find(&key) {
             return Ok((open, answers));
         }
         let provider = spawn(Origin::Port(Upstream::new(target)), None).await?;
-        Ok((self.add("port", what, provider, None).await, answers))
+        let entry = Entry {
+            kind: "port",
+            key,
+            what,
+            watch: false,
+        };
+        Ok((self.add(entry, provider, None).await, answers))
     }
 
-    fn find(&self, kind: &str, what: &str) -> Option<ShareView> {
+    /// The open share of `key`, and its watch setting.
+    fn find(&self, key: &Key) -> Option<(ShareView, bool)> {
         let open = self.lock();
-        let share = open
-            .shares
-            .iter()
-            .find(|share| share.kind == kind && share.what == what);
-        share.map(Share::view)
+        let share = open.shares.iter().find(|share| share.key == *key);
+        share.map(|share| (share.view(), share.watch))
     }
 
     /// Add a started provider, unless a call that ran at the same time
     /// added the same share first: then this one stops, and that one is the
     /// answer.
-    async fn add(
-        &self,
-        kind: &'static str,
-        what: String,
-        provider: Provider,
-        watcher: Option<Watcher>,
-    ) -> ShareView {
+    async fn add(&self, entry: Entry, provider: Provider, watcher: Option<Watcher>) -> ShareView {
+        let Entry {
+            kind,
+            key,
+            what,
+            watch,
+        } = entry;
         let ticket = provider.ticket();
         let relay = ticket.relay.is_some();
         let ticket = ticket.encode();
         let link = format!("{}/share/{ticket}/", self.web_url);
         let (view, spare) = {
             let mut open = self.lock();
-            let existing = open
-                .shares
-                .iter()
-                .find(|share| share.kind == kind && share.what == what);
+            let existing = open.shares.iter().find(|share| share.key == key);
             if let Some(existing) = existing {
                 (existing.view(), Some(provider))
             } else {
@@ -179,6 +227,8 @@ impl Shares {
                 open.next += 1;
                 let share = Share {
                     id,
+                    key,
+                    watch,
                     kind,
                     what,
                     link,

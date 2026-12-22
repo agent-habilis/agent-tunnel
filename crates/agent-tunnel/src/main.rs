@@ -103,7 +103,13 @@ async fn main() -> Result<()> {
             let changes = watcher.as_ref().map(Watcher::changes);
             share_origin(Origin::Folder(site), changes, share).await
         }
-        Command::Mcp { web_url, any_host } => mcp::run(&web_url, any_host).await,
+        Command::Mcp { web_url, any_host } => {
+            mcp::run(&web_url, any_host).await?;
+            // The shares are stopped. Exit now, not when the runtime's
+            // blocking pool is done: a write to a client that stopped reading
+            // stdout would hold it forever.
+            std::process::exit(0)
+        }
         Command::Port { target, share } => {
             let address = (target.host.as_str(), target.port);
             if tokio::net::TcpStream::connect(address).await.is_err() {

@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result, bail};
 const DATA_VOLUME: &str = "/System/Volumes/Data";
 
 /// Folders refused whole, with all below them.
-const SYSTEM_TREES: [&str; 9] = [
+const SYSTEM_TREES: [&str; 18] = [
     "/System",
     "/Library",
     "/usr",
@@ -22,6 +22,16 @@ const SYSTEM_TREES: [&str; 9] = [
     "/dev",
     "/private/etc",
     "/private/var/db",
+    "/private/var/log",
+    // Linux.
+    "/boot",
+    "/proc",
+    "/root",
+    "/run",
+    "/sys",
+    "/var/db",
+    "/var/lib",
+    "/var/log",
 ];
 
 /// Folders refused themselves, as they hold everyone's files; a folder
