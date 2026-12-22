@@ -802,3 +802,12 @@ textarea,
     max-height: none;
   }
 }
+
+/* Stop sharing, on the dashboard and in its confirm: solid red under white,
+   as Open is solid blue (visage's danger is a tint, which reads as a badge).
+   .btn.btn--danger outranks visage's .btn:hover fill, so hover keeps the red
+   and gets visage's lift on top. */
+.btn.btn--danger:not([disabled]) {
+  background-color: var(--red);
+  color: var(--label);
+}
