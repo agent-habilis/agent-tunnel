@@ -377,6 +377,10 @@ h1 {
 /* The rate on 1 line, whatever it says: it shrinks with a narrow card. */
 .transfer {
   container-type: inline-size;
+  /* As tall as the Status card beside it: the bars and their line stand on
+     its bottom, and the room left is over them. */
+  display: flex;
+  flex-direction: column;
 }
 .figure {
   margin: 12px 0 20px;
@@ -392,7 +396,9 @@ h1 {
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
+  flex: none;
   height: 75px;
+  margin-top: auto;
 }
 .bars i {
   position: relative;
