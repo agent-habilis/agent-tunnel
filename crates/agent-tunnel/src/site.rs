@@ -101,6 +101,14 @@ impl Site {
             return fixed(404, vec![], "not found");
         };
         if metadata.is_dir() {
+            // A link can name a hidden folder, or 1 outside the root: check
+            // the real folder before its listing or redirect says anything.
+            let Ok(real_dir) = tokio::fs::canonicalize(&path).await else {
+                return fixed(404, vec![], "not found");
+            };
+            if real_dir.strip_prefix(&self.root).map_or(true, is_hidden) {
+                return fixed(404, vec![], "not found");
+            }
             // A directory URL without its slash would resolve the relative
             // links of its index.html 1 level too high.
             if !request_path(&request.path).ends_with('/') {
@@ -525,12 +533,15 @@ mod tests {
         fs::create_dir_all(dir.path().join("docs/.private"))?;
         fs::write(dir.path().join("docs/.private/key"), "k")?;
         symlink(dir.path().join(".env"), dir.path().join("env.txt"))?;
+        symlink(dir.path().join("docs/.private"), dir.path().join("public"))?;
         for path in [
             "/.env",
             "/.git/config",
             "/%2egit/config",
             "/docs/.private/key",
             "/env.txt",
+            "/public/",
+            "/public",
         ] {
             assert_eq!(
                 fixed_status(&site, path).await,
