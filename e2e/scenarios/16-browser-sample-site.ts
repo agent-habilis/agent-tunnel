@@ -25,6 +25,6 @@ export default {
     await home();
     await checkGallery(viewer, (url) => viewerChrome.newPage(url), log);
     await home();
-    await checkListing(viewer, log);
+    await checkListing(viewer, (url) => viewerChrome.newPage(url), log);
   },
 } satisfies Scenario;

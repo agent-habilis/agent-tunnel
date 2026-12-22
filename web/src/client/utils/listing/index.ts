@@ -16,16 +16,24 @@ export type ListEntry = {
   modified: number | null
 }
 
-/** 1 row of the card: an icon, the name, and when it changed and its size, if known. */
+/**
+ * 1 row of the card: an icon, the name, and when it changed and its size, if
+ * known. A file opens in a tab of its own, where the browser shows it as it
+ * shows any file; a folder opens in place.
+ */
 function row(href: string, icon: string, name: string, modified: string, size: string): string {
-  return `<li><a href="${href}"><span class="i i-${icon}"></span><span class="name">${name}</span><span class="modified">${modified}</span><span class="size">${size}</span></a></li>`
+  const tab = icon === 'file' ? ' target="_blank" rel="noopener"' : ''
+  return `<li><a href="${href}"${tab}><span class="i i-${icon}"></span><span class="name">${name}</span><span class="modified">${modified}</span><span class="size">${size}</span></a></li>`
 }
 
-/** `path` is the decoded folder path, with its slashes: `/docs/`. */
-export function renderListing(path: string, entries: readonly ListEntry[]): string {
+/**
+ * `path` is the decoded folder path, with its slashes: `/docs/`. A folder
+ * hides its dot names; `dotNames` shows them, for files that were each picked.
+ */
+export function renderListing(path: string, entries: readonly ListEntry[], options: { dotNames?: boolean } = {}): string {
   const title = `Index of ${escape(path)}`
   const rows = entries
-    .filter((entry) => !entry.name.startsWith('.'))
+    .filter((entry) => options.dotNames || !entry.name.startsWith('.'))
     .sort((a, b) => Number(b.dir) - Number(a.dir) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((entry) => {
       const name = entry.dir ? `${entry.name}/` : entry.name

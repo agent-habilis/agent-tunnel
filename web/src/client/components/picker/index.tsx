@@ -1,5 +1,5 @@
 /**
- * The 2 ways to share, a folder or a file: on the landing page and on the idle
+ * The 2 ways to share, a folder or files: on the landing page and on the idle
  * dashboard. Each is live where the browser can (each request reads the file
  * on disk as it is then), else a snapshot of the pick. A pick starts the share
  * in place; the screen moves to the dashboard once the provider is up.
@@ -7,14 +7,14 @@
 import { component } from 'visage-dom'
 import { Routing } from 'visage-router'
 
-import { pickAnyFile, pickFolder } from '../../utils/pick.ts'
+import { pickFiles, pickFolder } from '../../utils/pick.ts'
 import { endProgress, showError, startProgress } from '../toast/index.tsx'
-import { fileSource, liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
+import { filesSource, liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
 import { dashboard } from '../../routes.tsx'
 import { moveTo, screenLink } from '../../screen.ts'
 import { cancelStart, phase, session, share } from '../../state.ts'
 
-type Kind = 'folder' | 'file'
+type Kind = 'folder' | 'files'
 
 /** `landing`: the landing page's picker, with the ids the end-to-end tests click. */
 export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
@@ -29,10 +29,10 @@ export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
     const picked: Promise<FileSource> =
       kind === 'folder'
         ? pickFolder().then((folder) => (Array.isArray(folder) ? snapshotSource(pickedEntries(folder)) : liveSource(folder)))
-        : pickAnyFile().then(fileSource)
+        : pickFiles().then(filesSource)
     void share(
       picked,
-      `a ${kind}`,
+      kind === 'folder' ? 'a folder' : 'the files',
       { report: showError, progress: { start: (title, short) => startProgress(title, short, cancelStart), end: endProgress } },
       (apply) => moveTo(routing, dashboard, apply),
     )
@@ -64,10 +64,10 @@ export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
             disabled={busy}
             onclick={() => pick('folder')}
           >
-            Share a folder
+            Share folder
           </button>
-          <button type="button" class="btn btn--lg" id={id('share-file')} disabled={busy} onclick={() => pick('file')}>
-            Share a file
+          <button type="button" class="btn btn--lg" id={id('share-file')} disabled={busy} onclick={() => pick('files')}>
+            Share files
           </button>
         </div>
       </div>

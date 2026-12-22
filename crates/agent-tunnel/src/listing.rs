@@ -24,10 +24,16 @@ const CSS: &str = include_str!("listing.css");
 const BAR: &str = "<header class=\"bar\"><nav class=\"bar-box\"><span class=\"brand\"><span class=\"brand-badge\"><span class=\"i i-tram\"></span></span>agent-tunnel</span><a class=\"btn\" href=\"https://github.com/agent-habilis/agent-tunnel\" target=\"_blank\" rel=\"noopener\">GitHub</a></nav></header>";
 
 /// 1 row of the card: an icon, the name, and when it changed and its size,
-/// if known.
+/// if known. A file opens in a tab of its own, where the browser shows it as
+/// it shows any file; a folder opens in place.
 fn row(href: &str, icon: &str, name: &str, modified: &str, size: &str) -> String {
+    let tab = if icon == "file" {
+        " target=\"_blank\" rel=\"noopener\""
+    } else {
+        ""
+    };
     format!(
-        "<li><a href=\"{href}\"><span class=\"i i-{icon}\"></span><span class=\"name\">{name}</span><span class=\"modified\">{modified}</span><span class=\"size\">{size}</span></a></li>\n"
+        "<li><a href=\"{href}\"{tab}><span class=\"i i-{icon}\"></span><span class=\"name\">{name}</span><span class=\"modified\">{modified}</span><span class=\"size\">{size}</span></a></li>\n"
     )
 }
 

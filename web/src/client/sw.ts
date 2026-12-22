@@ -57,20 +57,21 @@ self.addEventListener('fetch', (event) => {
 })
 
 /**
- * A frame URL opened as a page of its own, as a viewer on iOS opens a PDF
- * (iOS draws a PDF in a frame as an image of its first page). While the shell
- * that holds the frame is open, its tunnel answers. Else there is no shell
- * around it: the server sends it to the shell link of the same path.
+ * A frame URL opened as a page of its own, as a listing opens each file
+ * (and iOS draws a PDF in a frame as an image of its first page). The tab
+ * gets the file itself, so the browser shows it as it shows any file. While
+ * the shell that holds the frame is open, its tunnel answers. Else there is
+ * no shell around it: the server sends it to the shell link of the same path.
  */
 async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
-  if (await ownerOf(site.hash, site.frame)) return answer(event, site)
+  if (await ownerOf(site.hash, site.frame)) return kept(event, site, true)
   return fetch(event.request)
 }
 
 // ---------------------------------------------------------------- the answer
 
 /**
- * 1 request of the shared site. A page the frame or a file's tab opens is
+ * 1 request of the shared site, from the frame. A file the frame opens is
  * shown dark: an image or a text file gets a page of its own (file-page). A
  * GET comes from the kept pages when it can, and is checked over the tunnel
  * after.

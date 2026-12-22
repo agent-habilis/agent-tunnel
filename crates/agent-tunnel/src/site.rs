@@ -781,7 +781,7 @@ mod tests {
             "a subfolder links with its slash: {html}"
         );
         assert!(
-            html.contains("<a href=\"a%20b.txt\"><span class=\"i i-file\"></span><span class=\"name\">a b.txt</span>"),
+            html.contains("<a href=\"a%20b.txt\" target=\"_blank\" rel=\"noopener\"><span class=\"i i-file\"></span><span class=\"name\">a b.txt</span>"),
             "a name links percent-encoded: {html}"
         );
         assert!(!html.contains(".hidden"), "a dot file stays out: {html}");

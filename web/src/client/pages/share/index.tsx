@@ -49,7 +49,7 @@ const Idle = component(function* Idle() {
         <div class="stack">
           <StatusBadge>Not sharing</StatusBadge>
           <h2 class="h1" id="h-idle">
-            Share a folder or a file
+            Share a folder or files
           </h2>
         </div>
         <Picker />

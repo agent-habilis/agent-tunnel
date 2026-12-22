@@ -1,14 +1,14 @@
 /**
- * The pickers: a folder or a file, live where the browser can (Chromium's
+ * The pickers: a folder or files, live where the browser can (Chromium's
  * File System Access API), else a snapshot. Call each one synchronously from a click handler: an
  * `await` before the picker spends the user activation, and Safari then
  * refuses the picker. Both reject with an `AbortError` on cancel.
  */
-import type { DirectoryHandle, FileHandle } from './sources.ts'
+import type { DirectoryHandle, PickedFile } from './sources.ts'
 
 type Pickers = {
   showDirectoryPicker?: (options: { mode: 'read' }) => Promise<DirectoryHandle>
-  showOpenFilePicker?: (options: { multiple: false }) => Promise<FileHandle[]>
+  showOpenFilePicker?: (options: { multiple: true }) => Promise<PickedFile[]>
 }
 
 const pickers = () => window as unknown as Pickers
@@ -19,10 +19,10 @@ export function pickFolder(): Promise<DirectoryHandle | File[]> {
   return showDirectoryPicker ? showDirectoryPicker({ mode: 'read' }) : pickFolderFiles()
 }
 
-/** The file: its live handle where the browser has one (Chromium), else the file. */
-export function pickAnyFile(): Promise<FileHandle | File> {
+/** The files, 1 or many: their live handles where the browser has them (Chromium), else the files. */
+export function pickFiles(): Promise<PickedFile[]> {
   const { showOpenFilePicker } = pickers()
-  return showOpenFilePicker ? showOpenFilePicker({ multiple: false }).then(([handle]) => handle!) : pickFile()
+  return showOpenFilePicker ? showOpenFilePicker({ multiple: true }) : pickWith({ multiple: true }).then(orAbort)
 }
 
 /** `<input webkitdirectory>`: every desktop browser has it. */
@@ -30,13 +30,10 @@ function pickFolderFiles(): Promise<File[]> {
   return pickWith({ multiple: true, webkitdirectory: true })
 }
 
-/** `<input type="file">`: 1 file, on every browser. */
-function pickFile(): Promise<File> {
-  return pickWith({}).then((files) => {
-    const file = files[0]
-    if (!file) throw new DOMException('The user aborted a request.', 'AbortError')
-    return file
-  })
+/** A `change` with no file is a cancel. */
+function orAbort(files: File[]): File[] {
+  if (files.length === 0) throw new DOMException('The user aborted a request.', 'AbortError')
+  return files
 }
 
 function pickWith(options: { multiple?: boolean; webkitdirectory?: boolean }): Promise<File[]> {

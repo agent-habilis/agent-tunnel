@@ -28,7 +28,7 @@ export class NotAListing extends Error {
 const PARALLEL = 4
 
 const ROW =
-  /<li><a href="([^"]*)"><span class="i i-(folder|file)"><\/span><span class="name">[^<]*<\/span><span class="modified">([^<]*)<\/span>/g
+  /<li><a href="([^"]*)"[^>]*><span class="i i-(folder|file)"><\/span><span class="name">[^<]*<\/span><span class="modified">([^<]*)<\/span>/g
 
 /** `2026-12-21 21:00`, in UTC, as the listing writes it; `-` is not known. */
 function parseModified(text: string): Date | null {

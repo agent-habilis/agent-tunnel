@@ -38,7 +38,8 @@ export async function answer(
     // The viewer walks a folder by its listings to zip it, also below a
     // folder that has its own page.
     if (asksListing(path)) return listing(source, method, segments)
-    entry = await source.resolve([...segments, 'index.html'])
+    // Picked files are always listed: no index.html stands for them.
+    entry = source.picks ? null : await source.resolve([...segments, 'index.html'])
     if (!entry) return listing(source, method, segments)
   }
   if (entry?.kind !== 'file') return fixed(404, 'not found')
@@ -91,7 +92,7 @@ async function listing(source: FileSource, method: string, segments: string[]): 
   const entries = await source.list(segments)
   if (!entries) return fixed(404, 'not found')
   const folder = segments.length === 0 ? '/' : `/${segments.join('/')}/`
-  const bytes = new TextEncoder().encode(renderListing(folder, entries))
+  const bytes = new TextEncoder().encode(renderListing(folder, entries, { dotNames: source.picks }))
   return {
     status: 200,
     headers: [

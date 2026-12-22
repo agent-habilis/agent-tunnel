@@ -4,7 +4,7 @@
 // Each takes a viewer that shows the sample site's home, and leaves it on some other page.
 
 import type { Page } from "./chrome";
-import { click, h1Is, inFrame, shellPath, tap } from "./viewer";
+import { click, h1Is, inFrame, shellPath } from "./viewer";
 import { assert, assertEqual, until } from "./wait";
 
 type Log = (message: string) => void;
@@ -106,7 +106,8 @@ export async function checkGallery(page: Page, open: (url: string) => Promise<Pa
   await page.front();
 }
 
-export async function checkListing(page: Page, log: Log) {
+/** `open` opens a new tab of the same browser on a URL. */
+export async function checkListing(page: Page, open: (url: string) => Promise<Page>, log: Log) {
   const root = await shellPath(page);
   await click(page, 'a[href="files/"]');
   await h1Is(page, "Index of /files/");
@@ -135,23 +136,21 @@ export async function checkListing(page: Page, log: Log) {
   await click(page, 'a[href="../"]');
   await h1Is(page, "Index of /files/docs/");
   assertEqual(await shellPath(page), `${root}files/docs/`, "Parent Directory goes 1 folder up");
-  // Plain text opens in place, over the listing, at its own address; Back closes it.
-  await tap(page, 'a[href="guide.md"]');
-  const guide = await until("the file opens in place, over the listing", () =>
-    inFrame<string | null>(
-      page,
-      `(doc.getElementById('agent-tunnel-file')?.innerText ?? '').includes('# Guide') ? doc.getElementById('agent-tunnel-file').innerText : null`,
-    ),
+  // A file opens in a tab of its own, as the browser shows any file; a folder opens in place.
+  const targets = await inFrame<string[]>(page, `[...doc.querySelectorAll('.files a')].map((link) => link.target)`);
+  assertEqual(targets, ["", "", "_blank", "_blank"], "the file rows open a tab, the folder rows do not");
+  const guideUrl = await inFrame<string>(page, `doc.querySelector('a[href="guide.md"]').href`);
+  const tab = await open(guideUrl);
+  const guide = await until("the file shows in its tab", () =>
+    tab.evaluate<string | null>(`document.body?.innerText.includes('# Guide') ? document.body.innerText : null`),
   );
   assert(guide.startsWith("# Guide"), "a file opens from the listing");
-  assertEqual(await shellPath(page), `${root}files/docs/guide.md`, "the address is the file's");
-  await inFrame(page, `doc.defaultView.history.back()`);
-  await until(
-    "Back closes the file, on the listing",
-    async () =>
-      (await inFrame<boolean>(page, `!doc.getElementById('agent-tunnel-file') && !!doc.querySelector('.files')`)) &&
-      (await shellPath(page)) === `${root}files/docs/`,
+  assertEqual(
+    await tab.evaluate<string>("document.contentType"),
+    "text/plain",
+    "the tab gets the file itself, not a page about it",
   );
+  assertEqual(await shellPath(page), `${root}files/docs/`, "the listing stays where it was");
 }
 
 /**

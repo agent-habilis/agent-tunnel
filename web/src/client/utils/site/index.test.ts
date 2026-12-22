@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { contentType, opensInOwnTab } from '../mime.ts'
 import { answer, MODE_HEADER, type Reply } from './index.ts'
-import { fileSource, liveSource, pickedEntries, snapshotSource, type DirectoryHandle } from '../sources.ts'
+import { filesSource, liveSource, pickedEntries, snapshotSource, type DirectoryHandle } from '../sources.ts'
 
 const file = (name: string, text: string) => new File([text], name)
 
@@ -56,7 +56,9 @@ test('a listing shows the decoded folder path', async () => {
   const source = snapshotSource([{ path: 'my docs/a.txt', file: file('a.txt', 'a') }])
   const html = await text(await answer(source, 'GET', '/my%20docs/'))
   expect(html).toContain('<h1>Index of /my docs/</h1>')
-  expect(html).toContain('<a href="a.txt"><span class="i i-file"></span><span class="name">a.txt</span>')
+  expect(html).toContain(
+    '<a href="a.txt" target="_blank" rel="noopener"><span class="i i-file"></span><span class="name">a.txt</span>',
+  )
 })
 
 test('HEAD of a listing has the headers and no body', async () => {
@@ -112,33 +114,70 @@ test('a snapshot skips a picked path with a parent component', async () => {
   expect(await source.resolve(['x.txt'])).toBeNull()
 })
 
-test('a file share serves the file at the root and at its name, and nothing else', async () => {
-  const source = fileSource(file('page.html', '<p>hi</p>'))
+test('a file share of 1 file lists it at the root, and serves it at its name only', async () => {
+  const source = filesSource([file('page.html', '<p>hi</p>')])
   const root = await answer(source, 'GET', '/')
   expect(root.status).toBe(200)
-  expect(await text(root)).toBe('<p>hi</p>')
-  expect(header(root, 'content-type')).toBe(contentType('page.html'))
-  expect((await answer(source, 'GET', '/page.html')).status).toBe(200)
+  expect(header(root, 'content-type')).toBe('text/html; charset=utf-8')
+  expect(await text(root)).toContain('<span class="name">page.html</span>')
+  const page = await answer(source, 'GET', '/page.html')
+  expect(await text(page)).toBe('<p>hi</p>')
+  expect(header(page, 'content-type')).toBe(contentType('page.html'))
   expect((await answer(source, 'GET', '/style.css')).status).toBe(404)
+  expect((await answer(source, 'GET', '/page.html/deep')).status).toBe(404)
 })
 
-test('a file share of a PDF lists it at the root, as a folder does, so it opens in a tab of its own', async () => {
-  const source = fileSource(file('report.pdf', '%PDF'))
-  const root = await answer(source, 'GET', '/')
-  expect(root.status).toBe(200)
-  expect(header(root, 'content-type')).toBe(contentType('index.html'))
-  expect(await text(root)).toContain('<a href="report.pdf"><span class="i i-file"></span><span class="name">report.pdf</span>')
+test('a file share of many files lists them all, and serves each at its name', async () => {
+  const source = filesSource([file('report.pdf', '%PDF'), file('photo.png', 'png'), file('notes.txt', 'hi')])
+  const root = await text(await answer(source, 'GET', '/'))
+  for (const name of ['report.pdf', 'photo.png', 'notes.txt'])
+    expect(root).toContain(
+      `<a href="${name}" target="_blank" rel="noopener"><span class="i i-file"></span><span class="name">${name}</span>`,
+    )
+  expect(root).not.toContain('Parent Directory')
   const pdf = await answer(source, 'GET', '/report.pdf')
   expect(await text(pdf)).toBe('%PDF')
   expect(header(pdf, 'content-type')).toBe('application/pdf')
+  expect(await text(await answer(source, 'GET', '/notes.txt'))).toBe('hi')
   expect((await answer(source, 'GET', '/other.pdf')).status).toBe(404)
 })
 
-test('the listing of a single file says the mode and leaves out the modified time', async () => {
-  const live = fileSource({ getFile: async () => file('report.pdf', '%PDF') })
-  const root = await answer(live, 'GET', '/')
-  expect(header(root, MODE_HEADER)).toBe('live')
-  expect(await text(root)).toContain('<span class="modified">-</span>')
+test('a picked index.html is 1 more row of a file share, not its root', async () => {
+  const source = filesSource([file('index.html', '<h1>home</h1>'), file('a.css', 'body{}')])
+  const root = await text(await answer(source, 'GET', '/'))
+  expect(root).toContain('<span class="name">index.html</span>')
+  expect(root).toContain('<span class="name">a.css</span>')
+  expect(await text(await answer(source, 'GET', '/index.html'))).toBe('<h1>home</h1>')
+})
+
+test('the listing of a file share says the mode, and shows each row as a folder does', async () => {
+  const dated = (name: string) => new File(['%PDF'], name, { lastModified: Date.UTC(2025, 11, 7, 10, 0) })
+  const row = '<span class="name">report.pdf</span><span class="modified">2025-12-07 10:00</span><span class="size">4</span>'
+  const live = await answer(filesSource([{ name: 'report.pdf', getFile: async () => dated('report.pdf') }]), 'GET', '/')
+  expect(header(live, MODE_HEADER)).toBe('live')
+  expect(await text(live)).toContain(row)
+  const snapshot = await answer(filesSource([dated('report.pdf')]), 'GET', '/')
+  expect(header(snapshot, MODE_HEADER)).toBe('snapshot')
+  const folder = await answer(snapshotSource([{ path: 'report.pdf', file: dated('report.pdf') }]), 'GET', '/')
+  expect(await text(snapshot)).toBe(await text(folder))
+})
+
+test('a live file share reads each file as it is on disk at the request', async () => {
+  const disk = { text: 'old' }
+  const source = filesSource([{ name: 'a.txt', getFile: async () => file('a.txt', disk.text) }])
+  expect(await text(await answer(source, 'GET', '/a.txt'))).toBe('old')
+  disk.text = 'new, and longer'
+  expect(await text(await answer(source, 'GET', '/a.txt'))).toBe('new, and longer')
+  expect(await text(await answer(source, 'GET', '/'))).toContain('<span class="size">15</span>')
+})
+
+test('a live file that is gone from the disk is a 404, and leaves the listing', async () => {
+  const gone = { name: 'gone.txt', getFile: () => Promise.reject(new DOMException('gone', 'NotFoundError')) }
+  const source = filesSource([gone, { name: 'here.txt', getFile: async () => file('here.txt', 'here') }])
+  expect((await answer(source, 'GET', '/gone.txt')).status).toBe(404)
+  const root = await text(await answer(source, 'GET', '/'))
+  expect(root).toContain('<span class="name">here.txt</span>')
+  expect(root).not.toContain('gone.txt')
 })
 
 test('a folder listing says the mode', async () => {
@@ -148,9 +187,11 @@ test('a folder listing says the mode', async () => {
   expect(header(listing, MODE_HEADER)).toBe('snapshot')
 })
 
-test('a shared dotfile is served at the root: the listing hides dot names', async () => {
-  const root = await answer(fileSource(file('.notes.txt', 'hi')), 'GET', '/')
-  expect(await text(root)).toBe('hi')
+test('a file share lists a picked dotfile: a folder hides its dot names', async () => {
+  const picked = await text(await answer(filesSource([file('.notes.txt', 'hi')]), 'GET', '/'))
+  expect(picked).toContain('<span class="name">.notes.txt</span>')
+  const folder = snapshotSource([{ path: 'docs/.notes.txt', file: file('.notes.txt', 'hi') }])
+  expect(await text(await answer(folder, 'GET', '/docs/'))).not.toContain('.notes.txt')
 })
 
 test('every own-tab file has a type the browser shows or plays', () => {
@@ -189,7 +230,9 @@ test('the files that open in a tab of their own', () => {
 
 test('a file reply says the mode of the share', async () => {
   expect(header(await answer(site(), 'GET', '/'), MODE_HEADER)).toBe('snapshot')
-  expect(header(await answer(fileSource({ getFile: async () => file('a.txt', 'a') }), 'GET', '/a.txt'), MODE_HEADER)).toBe('live')
+  expect(
+    header(await answer(filesSource([{ name: 'a.txt', getFile: async () => file('a.txt', 'a') }]), 'GET', '/a.txt'), MODE_HEADER),
+  ).toBe('live')
 })
 
 test('the MIME table matches the native one on a few names', () => {
