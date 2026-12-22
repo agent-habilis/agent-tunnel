@@ -1,5 +1,7 @@
 //! The `agent-tunnel` command: share a folder or a local port, and print
-//! the link.
+//! the link. `mcp` serves the same to agent apps over MCP.
+
+mod mcp;
 
 use std::io;
 use std::path::PathBuf;
@@ -49,6 +51,13 @@ enum Command {
         #[command(flatten)]
         share: ShareArgs,
     },
+    /// Serve MCP on stdio, for an agent app to share a folder or a port and
+    /// get its link.
+    Mcp {
+        /// The web app that opens the links.
+        #[arg(long, default_value = "https://agent-tunnel.net")]
+        web_url: String,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -89,6 +98,7 @@ async fn main() -> Result<()> {
             let changes = watcher.as_ref().map(Watcher::changes);
             share_origin(Origin::Folder(site), changes, share).await
         }
+        Command::Mcp { web_url } => mcp::run(&web_url).await,
         Command::Port { target, share } => {
             let address = (target.host.as_str(), target.port);
             if tokio::net::TcpStream::connect(address).await.is_err() {
