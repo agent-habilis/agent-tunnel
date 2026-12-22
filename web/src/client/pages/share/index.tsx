@@ -1,16 +1,18 @@
 /**
- * The Share page: the sharer dashboard, the app at `/dashboard`. Idle, it has its own way to
- * share; sharing, it shows the link, the status, the upload and what the
- * viewers ask for.
+ * The Share page: the sharer dashboard, the app at `/dashboard`. It shows the
+ * link, the status, the upload and what the viewers ask for. There is no
+ * dashboard with no share: Stop sharing leads to the landing page, and so
+ * does this page when nothing is shared (Back, after a stop).
  */
 import { component } from 'visage-dom'
+import { Routing } from 'visage-router'
 
 import { InfoTip } from '../../components/info-tip/index.tsx'
 import { HIDDEN_IP, viewers as connected } from '../../connections/index.ts'
 import { formatBytes, formatRate, formatRtt, modeText, modeWord } from '../../utils/format/index.ts'
-import { Picker } from '../../components/picker/index.tsx'
 import { StatusBadge } from '../../components/status-badge/index.tsx'
-import { changeScreen } from '../../screen.ts'
+import { dashboard, home } from '../../routes.tsx'
+import { moveTo } from '../../screen.ts'
 import { confirmStop } from '../../components/stop-dialog/index.tsx'
 import { BARS, phase, rate, samples, sent, served, session, stop, uptimeMs, viewers, type Session } from '../../state.ts'
 import { copy } from '../../components/toast/index.tsx'
@@ -42,27 +44,13 @@ const EmptyList = component<{ icon: string; title: string; children: string; gho
   )
 })
 
-const Idle = component(function* Idle() {
-  yield () => (
-    <section class="card span-12" id="app-idle" attrs={{ 'aria-labelledby': 'h-idle' }}>
-      <div class="stack stack--loose">
-        <div class="stack">
-          <StatusBadge>Not sharing</StatusBadge>
-          <h2 class="h1" id="h-idle">
-            Share a folder or files
-          </h2>
-        </div>
-        <Picker />
-      </div>
-    </section>
-  )
-})
-
 const LinkCard = component<{ current: Session }>(function* LinkCard(props) {
+  const routing = this.inject(Routing)
   const onStop = async () => {
     if (!(await confirmStop())) return
+    // Back to the landing page, in 1 move with the end of the share.
     await stop((apply) =>
-      changeScreen(() => {
+      moveTo(routing, home, () => {
         apply()
         window.scrollTo({ top: 0 })
       }),
@@ -273,10 +261,21 @@ const Sharing = component<{ current: Session }>(function* Sharing(props) {
   )
 })
 
-/** The page's content: the idle card, or the share. */
+/** The share. With none, nothing: the landing page takes this page's place in the history. */
 export const SharePage = component(function* SharePage() {
+  const routing = this.inject(Routing)
   const render = () => {
     const current = session.value
+    if (!current) {
+      // Not in this render, and only if there is still no share then: the
+      // move to this page comes just before its share (components/picker).
+      if (!this.server) {
+        queueMicrotask(() => {
+          if (!session.value && location.pathname === routing.href(dashboard)) routing.navigate(home, { replace: true })
+        })
+      }
+      return <main class="bento dashboard" id="app"></main>
+    }
     return (
       <main class="bento dashboard" id="app">
         <div class="span-12 section-head page-head">
@@ -284,7 +283,7 @@ export const SharePage = component(function* SharePage() {
             Dashboard
           </h1>
         </div>
-        {current ? <Sharing current={current} /> : <Idle />}
+        <Sharing current={current} />
       </main>
     )
   }

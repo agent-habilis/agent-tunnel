@@ -15,7 +15,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 
 import { NO_CACHE, SAMPLE_MANIFEST, SAMPLE_PREFIX, writeAssets, type Asset, type Assets } from './assets/index.ts'
-import { DASHBOARD_PATH, HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
+import { HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
 
 /** web/: its tsconfig.json has the JSX and visage-dom of the components. */
 const WEB = path.resolve(import.meta.dir, '..', '..')
@@ -180,9 +180,8 @@ export async function buildAssets(): Promise<Assets> {
     ),
   )
   return {
-    // The 2 screens of 1 page, each rendered at its own path: the first paint is the right one, with no script.
+    // The landing page. The dashboard has no page of its own: it is a screen of this one, while a share runs.
     [HOME_PATH]: compressed(await page('home.html', slots['APP_HOME'], slots['PRELOAD_HOME']), HTML),
-    [DASHBOARD_PATH]: compressed(await page('home.html', slots['APP_DASHBOARD'], slots['PRELOAD_DASHBOARD']), HTML),
     // The edge rewrites every shell path to this one, so 1 cached copy
     // answers them all: the page reads its hash from the address bar.
     [SHARE_PREFIX]: compressed(await page('shell.html'), HTML),

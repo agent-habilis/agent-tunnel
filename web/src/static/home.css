@@ -436,7 +436,6 @@ textarea,
 }
 
 /* The sharer dashboard (/dashboard). visage's grid shows a hidden box: hide it. */
-#app-idle[hidden],
 #serving[hidden] {
   display: none;
 }
