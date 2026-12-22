@@ -182,9 +182,12 @@ textarea,
   --i: url("/icons/circle-alert.svg");
 }
 
-/* White on blue, as the brand badge (visage draws a symbol on a hue in black). */
+/* A feature's symbol: dim, a soft blue on a tint of itself, as agent-inject
+   does in purple. The one bright circle is the brand's. */
 .feature .i-badge[data-hue] {
-  color: var(--label);
+  --accent-soft: color-mix(in srgb, var(--blue) 50%, rgb(190 190 200));
+  background: color-mix(in srgb, var(--accent-soft) 18%, transparent);
+  color: var(--accent-soft);
 }
 
 /* Hero. */
