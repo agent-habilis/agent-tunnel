@@ -130,7 +130,7 @@ const StatusCard = component<{ current: Session }>(function* StatusCard(props) {
   }
 })
 
-/** What the share sends: the rate, with an arrow for its way, and the last minute in bars. As the Transfer card of a listing. */
+/** What the share sends: the rate in a badge, with an arrow for its way, and the last minute in bars. As the Transfer card of a listing. */
 const TransferCard = component(function* TransferCard() {
   yield () => {
     const values = samples.value
@@ -142,8 +142,10 @@ const TransferCard = component(function* TransferCard() {
             <h2 class="h3" id="h-transfer">
               Transfer
             </h2>
-            <span class="quiet" id="up-rate" title="Upload">
-              <span attrs={{ 'aria-hidden': 'true' }}>↑</span> {formatRate(rate.value)}
+            {/* Dim at 0, green while bytes go. */}
+            <span class="badge" id="up-rate" title="Upload" dataset={rate.value > 0 ? { hue: 'green' } : {}}>
+              <span attrs={{ 'aria-hidden': 'true' }}>↑</span>
+              {formatRate(rate.value)}
             </span>
           </div>
           <div class="bars" id="up-bars" attrs={{ 'aria-hidden': 'true' }}>

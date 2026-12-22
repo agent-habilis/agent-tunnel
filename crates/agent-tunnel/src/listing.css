@@ -352,8 +352,7 @@ h1 {
   background: currentColor;
 }
 /* Figures that change every second keep their width: no jitter. */
-.kv,
-.card-head .quiet {
+.kv {
   font-variant-numeric: tabular-nums;
 }
 .kv {
@@ -377,9 +376,10 @@ h1 {
   display: flex;
   flex-direction: column;
 }
-/* The rate, with an arrow for its way: down, what this viewer receives. */
+/* The rate, in a badge, with an arrow for its way: down, what this viewer
+   receives. Dim at 0, green while bytes come (the viewer sets the tone). */
 .rate {
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 /* The last minute, 1 bar per 4 s: a capsule of colour in a hatched track. */
 .bars {

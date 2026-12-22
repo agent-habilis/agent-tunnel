@@ -43,6 +43,9 @@ export function fillStatusCards(doc: Document, model: BarModel, transfer: Transf
   }
   const badge = part('badge')
   if (badge) badge.dataset.tone = toneOf(model)
+  // The rate's badge: dim at 0, green while bytes come.
+  const rate = part('rate-badge')
+  if (rate) rate.dataset.tone = model.bytesPerSecond > 0 ? 'ok' : 'idle'
   const mode = part('mode')
   if (mode) mode.title = model.live === undefined ? '' : modeText(model.live)
   const heights = barHeights(transfer)
