@@ -38,6 +38,19 @@ const SYSTEM_ROOTS: [&str; 9] = [
     "/var",
 ];
 
+/// The folders of home that hold all the user's files of a kind: refused
+/// themselves, so `~/Desktop` is not shared for `~/Desktop/report.html`. A
+/// folder inside them is fine (`~/Documents/site`).
+const PERSONAL_FOLDERS: [&str; 7] = [
+    "Desktop",
+    "Documents",
+    "Downloads",
+    "Movies",
+    "Music",
+    "Pictures",
+    "Public",
+];
+
 /// The folder `path` names, made absolute and canonical, or why it may not
 /// be shared. `~` is the home folder. A relative path is refused: it would
 /// resolve against the app's working directory, often `/`.
@@ -82,16 +95,29 @@ fn refuse_broad(folder: &Path, home: &Path) -> Result<()> {
             "it is the home folder, or holds it; share the folder that holds the artifact",
         );
     }
-    let plain: PathBuf = folder
-        .strip_prefix(DATA_VOLUME)
-        .map_or_else(|_| folder.to_path_buf(), |rest| Path::new("/").join(rest));
+    let plain = without_data_volume(folder);
+    let home = without_data_volume(home);
     if plain.components().any(
         |part| matches!(part, Component::Normal(name) if name.to_string_lossy().starts_with('.')),
     ) {
-        return refuse("a hidden folder holds settings and keys");
+        return refuse(
+            "a hidden folder holds settings and keys; copy the artifact's folder to a path with no hidden part, and share that",
+        );
     }
     if plain.starts_with(home.join("Library")) {
         return refuse("~/Library holds the settings and data of every app");
+    }
+    if PERSONAL_FOLDERS.iter().any(|name| plain == home.join(name)) {
+        return refuse(
+            "it holds all the user's files of a kind; put the artifact in a folder of its own inside it, and share that",
+        );
+    }
+    let temp = std::fs::canonicalize(std::env::temp_dir()).map(|temp| without_data_volume(&temp));
+    if temp.is_ok_and(|temp| plain == temp) {
+        return refuse("it is the temporary folder of every app; share a folder inside it");
+    }
+    if is_volume_root(folder) {
+        return refuse("it is the root of a disk; share the folder that holds the artifact");
     }
     let in_tree = SYSTEM_TREES.iter().any(|tree| plain.starts_with(tree));
     let is_root = SYSTEM_ROOTS.iter().any(|root| plain == Path::new(root));
@@ -99,6 +125,25 @@ fn refuse_broad(folder: &Path, home: &Path) -> Result<()> {
         return refuse("it is a system folder");
     }
     Ok(())
+}
+
+/// `path` as `/` shows it, without the data volume's longer prefix.
+fn without_data_volume(path: &Path) -> PathBuf {
+    path.strip_prefix(DATA_VOLUME)
+        .map_or_else(|_| path.to_path_buf(), |rest| Path::new("/").join(rest))
+}
+
+/// Whether `folder` is the root of a mounted disk: its device differs from
+/// its parent's.
+fn is_volume_root(folder: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let Some(parent) = folder.parent() else {
+        return true;
+    };
+    match (std::fs::metadata(folder), std::fs::metadata(parent)) {
+        (Ok(inner), Ok(outer)) => inner.dev() != outer.dev(),
+        _ => false,
+    }
 }
 
 /// Whether 2 paths are the same folder on disk.
@@ -147,7 +192,15 @@ mod tests {
     fn hidden_library_system_and_relative_paths_are_refused() -> anyhow::Result<()> {
         let base = tempfile::Builder::new().prefix("guard").tempdir()?;
         let home = std::fs::canonicalize(base.path())?;
-        for dir in [".ssh", "work/.git", "Library/Caches", "site"] {
+        for dir in [
+            ".ssh",
+            "work/.git",
+            "Library/Caches",
+            "Desktop",
+            "Downloads",
+            "Documents/site",
+            "site",
+        ] {
             std::fs::create_dir_all(home.join(dir))?;
         }
         std::fs::write(home.join("site/report.html"), "x")?;
@@ -156,6 +209,8 @@ mod tests {
             "~/work/.git",
             "~/Library",
             "~/Library/Caches",
+            "~/Desktop",
+            "~/Downloads",
             "/etc",
             "/usr/bin",
             "/Volumes",

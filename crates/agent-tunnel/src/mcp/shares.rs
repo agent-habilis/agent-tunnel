@@ -32,6 +32,9 @@ struct Share {
     /// The folder's path, or the server's URL.
     what: String,
     link: String,
+    /// Whether the link names a relay: without one, a browser elsewhere
+    /// cannot reach the share.
+    relay: bool,
     started: Instant,
     provider: Provider,
     /// Kept for the life of the share: dropping it stops the reloads.
@@ -45,6 +48,9 @@ pub(crate) struct ShareView {
     kind: &'static str,
     what: String,
     link: String,
+    /// false when no relay answered: the link may not open from elsewhere,
+    /// so stop the share and start it again.
+    relay: bool,
     /// Browsers connected now.
     browsers: usize,
     uptime_seconds: u64,
@@ -59,6 +65,7 @@ impl Share {
             kind: self.kind,
             what: self.what.clone(),
             link: self.link.clone(),
+            relay: self.relay,
             browsers,
             uptime_seconds: uptime.as_secs(),
         }
@@ -155,7 +162,9 @@ impl Shares {
         provider: Provider,
         watcher: Option<Watcher>,
     ) -> ShareView {
-        let ticket = provider.ticket().encode();
+        let ticket = provider.ticket();
+        let relay = ticket.relay.is_some();
+        let ticket = ticket.encode();
         let link = format!("{}/share/{ticket}/", self.web_url);
         let (view, spare) = {
             let mut open = self.lock();
@@ -173,6 +182,7 @@ impl Shares {
                     kind,
                     what,
                     link,
+                    relay,
                     started: Instant::now(),
                     provider,
                     _watcher: watcher,
