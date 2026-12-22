@@ -191,13 +191,13 @@ textarea,
 /* The bar and the hero fit the screen: the hero's top is the bar and a gap
    on each side of it down (--sitebar-block), and 1 gap stays under it. The
    room between the title and the lead is responsive: a spacer row, the only
-   gap, grows to 3 × space-8 on a tall screen and shrinks to nothing on a
+   gap, grows to space-8, the widest of the system's spaces, on a tall screen and shrinks to nothing on a
    short one. svh, the height with the toolbars shown, so the hero does not
    jump when Safari folds them. Its min-content wins over the cap: a screen
    too short for the hero lets it grow rather than spill. */
 .card.hero {
   display: grid;
-  grid-template-rows: auto minmax(0, calc(var(--space-8) * 3)) auto;
+  grid-template-rows: auto minmax(0, var(--space-8)) auto;
   max-height: calc(100svh - var(--sitebar-block) - var(--gap));
   min-height: min-content;
 }
