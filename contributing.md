@@ -230,20 +230,32 @@ A release is declared by a change file and cut by merging a PR. `knope`
    with change files, `.github/workflows/auto-release.yml` runs
    `knope release`: it commits the version bump (the workspace `Cargo.toml`,
    `Cargo.lock`, `CHANGELOG.md`, change files deleted) as "chore: release
-   <version>", pushes it straight to `main` with `GITHUB_TOKEN` (`main` has
-   no protection to bypass), and creates the GitHub Release and its
-   `v<version>` tag. CI does not gate the bump commit.
+   <version>", pushes it straight to `main`, and creates the GitHub Release
+   and its `v<version>` tag. The push uses the release GitHub App (secrets
+   `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`), which is a bypass actor
+   on the "Protect main" ruleset. CI does not gate the bump commit.
 3. `auto-release.yml` then calls `.github/workflows/release.yml` through
    `workflow_call`: the tag comes from `GITHUB_TOKEN`, which does not fire
    `release.yml`'s `push: tags`. `release.yml` builds `agent-tunnel` for
    Linux (x86_64, arm64) and macOS (arm64, x86_64), and uploads each archive
-   and its `.sha256` to the release.
+   and its `.sha256` to the release. Then it pushes the formula bump (the
+   version and the 4 checksums) to `agent-habilis/homebrew-tap`, again
+   through the App. The formula lives only in the tap; edit it there.
+
+   The formula job needs every build. If one fails or is cancelled (a
+   hosted macOS runner is sometimes never acquired, and the job is cancelled
+   after 15 minutes), the job is skipped: the release is out, but the tap
+   stays on the version before it, and the run looks almost green. Open the
+   run and use **Re-run failed jobs**: the upload overwrites its assets and
+   the formula commit is idempotent. The job fails, rather than push a
+   half-updated formula, if a checksum is missing or does not land, and it
+   leaves the formula alone when it already holds a newer version.
 
 A push to `main` with no change files and no tag for the version in
 `Cargo.toml` runs `knope publish` (the `Release` step only). That cuts the
 first release, and recovers a run that pushed the bump but failed before the
-tag. A push from `GITHUB_TOKEN` starts no workflow, so to retry by hand,
-start `auto-release.yml` with **Run workflow**.
+tag. The push of the bump starts that run. To retry by hand, start
+`auto-release.yml` with **Run workflow**.
 
 If a second merge lands during a run, the push to `main` fails and the next
 push to `main` releases the change files that are still there.
