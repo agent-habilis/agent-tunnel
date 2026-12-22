@@ -155,18 +155,13 @@ impl Shares {
         };
         let changes = watcher.as_ref().map(Watcher::changes);
         let provider = spawn(Origin::Folder(site), changes).await?;
-        Ok(self
-            .add(
-                Entry {
-                    kind: "folder",
-                    key,
-                    what,
-                    watch,
-                },
-                provider,
-                watcher,
-            )
-            .await)
+        let entry = Entry {
+            kind: "folder",
+            key,
+            what,
+            watch,
+        };
+        self.add(entry, provider, watcher).await
     }
 
     /// Share the server at `target`, or return its open share, and whether
@@ -193,7 +188,7 @@ impl Shares {
             what,
             watch: false,
         };
-        Ok((self.add(entry, provider, None).await, answers))
+        Ok((self.add(entry, provider, None).await?, answers))
     }
 
     /// The open share of `key`, and its watch setting.
@@ -205,8 +200,13 @@ impl Shares {
 
     /// Add a started provider, unless a call that ran at the same time
     /// added the same share first: then this one stops, and that one is the
-    /// answer.
-    async fn add(&self, entry: Entry, provider: Provider, watcher: Option<Watcher>) -> ShareView {
+    /// answer, if it has the same watch setting.
+    async fn add(
+        &self,
+        entry: Entry,
+        provider: Provider,
+        watcher: Option<Watcher>,
+    ) -> Result<ShareView> {
         let Entry {
             kind,
             key,
@@ -221,7 +221,7 @@ impl Shares {
             let mut open = self.lock();
             let existing = open.shares.iter().find(|share| share.key == key);
             if let Some(existing) = existing {
-                (existing.view(), Some(provider))
+                (existing.view(), Some((provider, existing.watch != watch)))
             } else {
                 let id = format!("s{}", open.next);
                 open.next += 1;
@@ -242,10 +242,18 @@ impl Shares {
                 (view, None)
             }
         };
-        if let Some(spare) = spare {
+        if let Some((spare, clash)) = spare {
             stop_provider(spare).await;
+            if clash {
+                bail!(
+                    "{} is shared already as {}, with watch {}: stop_share it first to change watch",
+                    view.what,
+                    view.id(),
+                    !watch
+                );
+            }
         }
-        view
+        Ok(view)
     }
 
     /// Every open share.

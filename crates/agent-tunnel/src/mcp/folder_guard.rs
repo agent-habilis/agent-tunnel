@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result, bail};
 const DATA_VOLUME: &str = "/System/Volumes/Data";
 
 /// Folders refused whole, with all below them.
-const SYSTEM_TREES: [&str; 18] = [
+const SYSTEM_TREES: [&str; 16] = [
     "/System",
     "/Library",
     "/usr",
@@ -26,8 +26,6 @@ const SYSTEM_TREES: [&str; 18] = [
     // Linux.
     "/boot",
     "/proc",
-    "/root",
-    "/run",
     "/sys",
     "/var/db",
     "/var/lib",
@@ -36,7 +34,7 @@ const SYSTEM_TREES: [&str; 18] = [
 
 /// Folders refused themselves, as they hold everyone's files; a folder
 /// below them is fine (`/tmp/report`).
-const SYSTEM_ROOTS: [&str; 9] = [
+const SYSTEM_ROOTS: [&str; 10] = [
     "/Applications",
     "/Volumes",
     "/opt",
@@ -44,6 +42,8 @@ const SYSTEM_ROOTS: [&str; 9] = [
     "/private",
     "/private/tmp",
     "/private/var",
+    // Linux: a removable disk mounts below it, at /run/media/<user>/<disk>.
+    "/run",
     "/tmp",
     "/var",
 ];

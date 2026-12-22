@@ -104,11 +104,16 @@ async fn main() -> Result<()> {
             share_origin(Origin::Folder(site), changes, share).await
         }
         Command::Mcp { web_url, any_host } => {
-            mcp::run(&web_url, any_host).await?;
-            // The shares are stopped. Exit now, not when the runtime's
-            // blocking pool is done: a write to a client that stopped reading
-            // stdout would hold it forever.
-            std::process::exit(0)
+            // Exit now, not when the runtime's blocking pool is done: a stdin
+            // read, or a write to a client that stopped reading, would hold it.
+            let code = match mcp::run(&web_url, any_host).await {
+                Ok(()) => 0,
+                Err(error) => {
+                    eprintln!("Error: {error:#}");
+                    1
+                }
+            };
+            std::process::exit(code)
         }
         Command::Port { target, share } => {
             let address = (target.host.as_str(), target.port);
