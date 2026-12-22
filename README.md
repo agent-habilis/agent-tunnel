@@ -44,6 +44,12 @@ place.
 Byte ranges get a 206, so audio and video seek. A folder with no
 `index.html` gets a file listing.
 
+#### 🤖 Agent apps
+
+`agent-tunnel mcp` gives Claude Desktop, Claude Code, Codex, Cursor and
+opencode the same shares as tools, so an agent shares what it made and
+hands you the link. `agent-tunnel plug` sets it up in each app.
+
 #### 🌍 Multi-machine
 
 Same host, the local network, or across the public internet. When no
@@ -91,6 +97,41 @@ port as `docker run -p` does: `3000`, `127.0.0.1:3000`, `box.lan:8080`,
 `[::1]:3000`. The host defaults to `localhost`.
 
 Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
+
+<br>
+
+### `agent-tunnel plug`
+
+```sh
+agent-tunnel plug
+```
+
+```text
+   Installed claude-code (~/.claude.json)
+   Installed claude-desktop (~/Library/Application Support/Claude/claude_desktop_config.json)
+     Skipped codex (not detected)
+   Installed cursor (~/.cursor/mcp.json)
+     Skipped opencode (not detected)
+```
+
+`plug` registers `agent-tunnel mcp` in each agent app it finds, then lists
+every app and where the server stands in it. It keeps the rest of each
+config as it was: other servers, keys, and the comments of Codex's
+`config.toml`. Claude Code is set up through its own `claude mcp add`.
+Restart Claude Desktop after a `plug`: it reads its config at launch.
+
+- `--agent <app>` acts on that app only; repeat it for more.
+- Run `plug` again after the binary moves: an entry for another path shows
+  as `Out of date`.
+- `agent-tunnel unplug` takes the entry out again.
+- macOS only for now. On another system `plug` changes nothing.
+
+The server is `agent-tunnel mcp`, on stdio. Its tools: `share_folder`,
+`share_port`, `list_shares`, `share_status` and `stop_share`. Its
+instructions tell the agent to share artifacts with it, and to share a port
+when you ask to open a local server elsewhere. A share stays live while the
+app runs the server, and stops with it. It refuses to share your home folder
+or `/`.
 
 <br>
 
