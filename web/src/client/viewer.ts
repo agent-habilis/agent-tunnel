@@ -10,7 +10,7 @@ import { signal } from 'visage-dom'
 
 import { endProgress, showError, startProgress } from './components/toast/index.tsx'
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
-import { pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
+import { goesWell, pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
@@ -38,21 +38,29 @@ export const status = signal<BarModel>({
   detail: pathText(null),
   ping: pingText(null),
   bytesPerSecond: 0,
+  // Nothing floats before the first page shows what it is.
+  inPage: true,
 })
 
 /** The frame of the shared site, once the viewer has started. */
 let siteFrame: HTMLIFrameElement | null = null
 /** What this viewer has received, for the cards of a listing. */
 let transfer = emptyTransfer()
+/** A page has loaded in the frame: it is known whether it is a listing. */
+let pageShown = false
 
 /**
- * The status changed, or the frame shows another page: a listing has its own
- * cards for it (utils/status-cards), filled here, and no floating status.
+ * The status changed, or the frame shows another page. The floating status is
+ * for a page of the shared site. A listing, which is agent-tunnel's own page,
+ * has its cards for it (utils/status-cards), filled here. Until the first
+ * page loads, it is not known which of the 2 comes, so nothing floats while
+ * all goes well: only a connection in trouble shows.
  */
 function setStatus(patch: Partial<BarModel> = {}): void {
   const next = { ...status.value, ...patch }
   const doc = siteFrame?.contentDocument
-  status.value = { ...next, inPage: doc ? fillStatusCards(doc, next, transfer) : false }
+  const inCards = doc ? fillStatusCards(doc, next, transfer) : false
+  status.value = { ...next, inPage: inCards || (!pageShown && goesWell(next)) }
 }
 
 /**
@@ -302,6 +310,7 @@ function followFrame(frame: HTMLIFrameElement): void {
   const view = frame.contentWindow
   if (!view) return
   // A listing shows the status in its own cards; any other page, floating.
+  pageShown = true
   setStatus()
   openFilesInTab(view)
   const sync = () => {
