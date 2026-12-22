@@ -493,14 +493,15 @@ textarea,
 #up-rate {
   white-space: nowrap;
 }
-/* The figure as wide as its widest text, 000 MB/s, in whatever font the page
-   gets: a hidden line of no height under it sets the width, so the badge keeps
-   its size from B/s to MB/s. */
-#up-rate .rate-figure {
+/* The digits never move: they are all 1 width (tabular-nums), and the unit
+   sits at the right of a box as wide as its widest text, MB/s, in whatever
+   font the page gets. A hidden line of no height under it sets that width. */
+#up-rate .rate-unit {
   display: inline-block;
+  text-align: right;
 }
-#up-rate .rate-figure::after {
-  content: '000 MB/s';
+#up-rate .rate-unit::after {
+  content: 'MB/s';
   display: block;
   height: 0;
   overflow: hidden;

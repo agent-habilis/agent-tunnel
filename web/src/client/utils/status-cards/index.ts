@@ -6,12 +6,13 @@
  * of the floating status on that page.
  */
 import { labelOf, toneOf, type BarModel } from '../bar/index.ts'
-import { formatBytes, formatRate, modeText, modeWord } from '../format/index.ts'
+import { formatBytes, formatRate, modeText, modeWord, rateParts } from '../format/index.ts'
 import { peakOf, type Transfer } from '../transfer/index.ts'
 
 /** The words of the cards, by their `data-s` part. */
 export function cardTexts(model: BarModel, transfer: Transfer): Record<string, string> {
   const rate = formatRate(model.bytesPerSecond)
+  const { digits, unit } = rateParts(model.bytesPerSecond)
   return {
     label: labelOf(model),
     name: model.name ?? '—',
@@ -21,7 +22,8 @@ export function cardTexts(model: BarModel, transfer: Transfer): Record<string, s
     peak: formatRate(peakOf(transfer)),
     received: formatBytes(transfer.received),
     mode: model.live === undefined ? '—' : modeWord(model.live),
-    figure: rate,
+    'rate-digits': digits,
+    'rate-unit': unit,
   }
 }
 

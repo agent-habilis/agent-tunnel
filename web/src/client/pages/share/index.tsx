@@ -9,7 +9,7 @@ import { Routing } from 'visage-router'
 
 import { InfoTip } from '../../components/info-tip/index.tsx'
 import { HIDDEN_IP, viewers as connected } from '../../connections/index.ts'
-import { formatBytes, formatRate, formatRtt, modeText, modeWord } from '../../utils/format/index.ts'
+import { formatBytes, formatRate, formatRtt, modeText, modeWord, rateParts } from '../../utils/format/index.ts'
 import { StatusBadge } from '../../components/status-badge/index.tsx'
 import { dashboard, home } from '../../routes.tsx'
 import { moveTo } from '../../screen.ts'
@@ -145,7 +145,10 @@ const TransferCard = component(function* TransferCard() {
             {/* Dim at 0, green while bytes go. */}
             <span class="badge" id="up-rate" title="Upload" dataset={rate.value > 0 ? { hue: 'green' } : {}}>
               <span attrs={{ 'aria-hidden': 'true' }}>↑</span>
-              <span class="rate-figure">{formatRate(rate.value)}</span>
+              <span class="rate-figure">
+                <span class="rate-digits">{rateParts(rate.value).digits}</span>{' '}
+                <span class="rate-unit">{rateParts(rate.value).unit}</span>
+              </span>
             </span>
           </div>
           <div class="bars" id="up-bars" attrs={{ 'aria-hidden': 'true' }}>

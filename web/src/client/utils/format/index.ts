@@ -22,19 +22,25 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
- * `001 KB/s`. Always 3 whole digits, zero-padded, so a rate that changes every
- * second keeps its width. From 1000 of a unit, after rounding, the next one:
- * `999.6 KB/s` is `001 MB/s`.
+ * `001` and `KB/s`. Always 3 whole digits, zero-padded, so a rate that changes
+ * every second keeps its width. From 1000 of a unit, after rounding, the next
+ * one: `999.6 KB/s` is `001 MB/s`. Apart, so a badge can hold the digits still
+ * and the unit at its right edge.
  */
-export function formatRate(bytesPerSecond: number): string {
+export function rateParts(bytesPerSecond: number): { digits: string; unit: string } {
   let value = bytesPerSecond
   let unit = 0
   while (Math.round(value) >= 1000 && unit < UNITS.length - 1) {
     value /= 1000
     unit += 1
   }
-  const digits = String(Math.min(Math.round(value), 999)).padStart(3, '0')
-  return `${digits} ${UNITS[unit]}/s`
+  return { digits: String(Math.min(Math.round(value), 999)).padStart(3, '0'), unit: `${UNITS[unit]}/s` }
+}
+
+/** `001 KB/s`: the 2 parts of `rateParts`, in 1 text. */
+export function formatRate(bytesPerSecond: number): string {
+  const { digits, unit } = rateParts(bytesPerSecond)
+  return `${digits} ${unit}`
 }
 
 export function transportLabel(transport: string): string {

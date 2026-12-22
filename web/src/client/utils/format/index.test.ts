@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { formatBytes, formatRate, formatRtt, transportLabel } from './index.ts'
+import { formatBytes, formatRate, formatRtt, rateParts, transportLabel } from './index.ts'
 
 test('bytes use decimal units, never 3 digits, 1 decimal below 10', () => {
   expect(formatBytes(0)).toBe('0 B')
@@ -30,6 +30,10 @@ test('a rate that rounds to 1000 of a unit takes the next one', () => {
   expect(formatRate(999.6)).toBe('001 KB/s')
   expect(formatRate(999_600)).toBe('001 MB/s')
   expect(formatRate(999_499)).toBe('999 KB/s')
+})
+
+test('the digits and the unit of a rate come apart, for a badge that holds the digits still', () => {
+  expect(rateParts(340_000)).toEqual({ digits: '340', unit: 'KB/s' })
 })
 
 test('transports read as words', () => {
