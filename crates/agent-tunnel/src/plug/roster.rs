@@ -95,6 +95,7 @@ pub(crate) fn unplug(named: &[Client]) -> Result<()> {
     }
     let home = home()?;
     let mut acted = 0;
+    let mut failed = 0;
     for client in targets(named, |client| client.detected(&home)) {
         let path = home_path(&client.entry(&home).path);
         match client.remove(&home) {
@@ -114,7 +115,10 @@ pub(crate) fn unplug(named: &[Client]) -> Result<()> {
                 &format!("{} (not present at {path})", client.label()),
             ),
             Ok(Removal::Absent) => {}
-            Err(error) => warn(&format!("{}: {error:#}", client.label())),
+            Err(error) => {
+                warn(&format!("{}: {error:#}", client.label()));
+                failed += 1;
+            }
         }
     }
     if acted == 0 {
@@ -125,6 +129,9 @@ pub(crate) fn unplug(named: &[Client]) -> Result<()> {
             "Finished",
             &format!("unplugging agent-tunnel · {acted} {noun}"),
         );
+    }
+    if failed > 0 {
+        anyhow::bail!("{failed} app(s) could not be unplugged");
     }
     Ok(())
 }

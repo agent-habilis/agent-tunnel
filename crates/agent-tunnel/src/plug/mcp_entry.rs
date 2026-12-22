@@ -323,7 +323,17 @@ fn read(path: &Path) -> Result<Option<String>> {
 /// `before` (`None`: no file), as an app rewrote it meanwhile.
 fn write_atomic(path: &Path, before: Option<&str>, text: &str) -> Result<()> {
     use std::io::Write as _;
-    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let is_link =
+        std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink());
+    let target = match std::fs::canonicalize(path) {
+        Ok(target) => target,
+        // A link to nothing: a rename would replace the link with a file.
+        Err(_) if is_link => bail!(
+            "{} is a link to a missing file: fix the link, then run plug again",
+            path.display()
+        ),
+        Err(_) => path.to_path_buf(),
+    };
     let dir = target.parent().context("a config path has a folder")?;
     std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     let mut temporary = tempfile::Builder::new()
@@ -543,6 +553,37 @@ mod tests {
         assert!(
             std::fs::read_to_string(&real)?.contains(BIN),
             "the write lands in the link's target"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_link_to_nothing_and_a_file_changed_meanwhile_are_refused() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dangling = entry(&dir, "config.toml", Format::CodexToml);
+        symlink(dir.path().join("missing.toml"), &dangling.path)?;
+        assert!(
+            dangling.install(BIN).is_err(),
+            "a rename would replace the link with a file"
+        );
+        assert!(
+            std::fs::symlink_metadata(&dangling.path)?
+                .file_type()
+                .is_symlink(),
+            "the user's link stays"
+        );
+
+        let cursor = entry(&dir, "mcp.json", Format::McpServers);
+        std::fs::write(&cursor.path, "{}")?;
+        let raced = super::write_atomic(&cursor.path, Some("{\"old\": 1}"), "{\"ours\": 1}\n");
+        assert!(
+            raced.is_err(),
+            "the app rewrote the file after plug read it"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&cursor.path)?,
+            "{}",
+            "the app's write wins"
         );
         Ok(())
     }
