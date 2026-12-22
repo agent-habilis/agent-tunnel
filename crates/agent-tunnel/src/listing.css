@@ -298,7 +298,7 @@ h1 {
     display: none;
   }
 }
-/* The connection: Status and Transfer, as the dashboard's Status and Upload
+/* The connection: Status and Transfer, as the dashboard's Status and Transfer
    cards. Hidden until the viewer fills them: the page has no script. */
 /* Half the row each, as on the dashboard; 1 over the other on a phone. */
 .cards {
@@ -353,7 +353,6 @@ h1 {
 }
 /* Figures that change every second keep their width: no jitter. */
 .kv,
-.figure,
 .card-head .quiet {
   font-variant-numeric: tabular-nums;
 }
@@ -372,19 +371,14 @@ h1 {
   overflow-wrap: anywhere;
 }
 /* The rate on 1 line, whatever it says: it shrinks with a narrow card. */
+/* As tall as the Status card beside it: the bars take the room under the
+   title, and their line stands on the card's bottom. */
 .transfer {
-  container-type: inline-size;
-  /* As tall as the Status card beside it: the bars and their line stand on
-     its bottom, and the room left is over them. */
   display: flex;
   flex-direction: column;
 }
-.figure {
-  margin: 12px 0 20px;
-  font-size: min(56px, 13cqi);
-  line-height: 1;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+/* The rate, with an arrow for its way: down, what this viewer receives. */
+.rate {
   white-space: nowrap;
 }
 /* The last minute, 1 bar per 4 s: a capsule of colour in a hatched track. */
@@ -393,9 +387,9 @@ h1 {
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
-  flex: none;
-  height: 75px;
-  margin-top: auto;
+  flex: 1;
+  min-height: 120px;
+  margin-top: var(--pad);
 }
 .bars i {
   position: relative;

@@ -1,6 +1,6 @@
 /**
  * What a viewer has received, for the cards of a listing: the total, and the
- * rate of the last minute in bars, as the dashboard's Upload card keeps what
+ * rate of the last minute in bars, as the dashboard's Transfer card keeps what
  * a share has sent.
  */
 

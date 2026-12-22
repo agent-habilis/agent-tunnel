@@ -1,6 +1,6 @@
 /**
  * The Share page: the sharer dashboard, the app at `/dashboard`. It shows the
- * link, the status, the upload and what the viewers ask for. There is no
+ * link, the status, the transfer and what the viewers ask for. There is no
  * dashboard with no share: Stop sharing leads to the landing page, and so
  * does this page when nothing is shared (Back, after a stop).
  */
@@ -130,24 +130,22 @@ const StatusCard = component<{ current: Session }>(function* StatusCard(props) {
   }
 })
 
-const UploadCard = component(function* UploadCard() {
+/** What the share sends: the rate, with an arrow for its way, and the last minute in bars. As the Transfer card of a listing. */
+const TransferCard = component(function* TransferCard() {
   yield () => {
     const values = samples.value
     const top = Math.max(...values, 1)
     return (
-      <section class="card span-8 md-3 upload" attrs={{ 'aria-labelledby': 'h-upload' }}>
+      <section class="card span-8 md-3 transfer" attrs={{ 'aria-labelledby': 'h-transfer' }}>
         <div class="stack">
           <div class="row row--between">
-            <h2 class="h3" id="h-upload">
-              Upload
+            <h2 class="h3" id="h-transfer">
+              Transfer
             </h2>
-            <span class="quiet" id="up-sent">
-              {`${formatBytes(sent.value)} sent`}
+            <span class="quiet" id="up-rate" title="Upload">
+              <span attrs={{ 'aria-hidden': 'true' }}>↑</span> {formatRate(rate.value)}
             </span>
           </div>
-          <p class="figure" id="up-rate">
-            {formatRate(rate.value)}
-          </p>
           <div class="bars" id="up-bars" attrs={{ 'aria-hidden': 'true' }}>
             {Array.from({ length: BARS }, (_, index) => (
               <i class="bar" title={formatRate(values[index]!)} style={{ '--v': `${(values[index]! / top) * 100}%` }}></i>
@@ -254,7 +252,7 @@ const Sharing = component<{ current: Session }>(function* Sharing(props) {
     <div id="serving" class="span-12 bento">
       <LinkCard current={props.current} />
       <StatusCard current={props.current} />
-      <UploadCard />
+      <TransferCard />
       <ConnectionsCard />
       <ActivityCard />
     </div>

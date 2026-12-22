@@ -24,7 +24,6 @@ test('the words of the cards, for a connected viewer', () => {
     peak: '1.0 KB/s',
     received: '4.0 KB',
     mode: 'snapshot',
-    'received-text': '4.0 KB received',
     figure: '2.0 KB/s',
   })
 })

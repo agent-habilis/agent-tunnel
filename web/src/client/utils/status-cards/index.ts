@@ -1,6 +1,6 @@
 /**
  * The 2 cards of the connection on a listing page: Status and Transfer, as
- * the dashboard's Status and Upload cards show a share. The page (listing,
+ * the dashboard's Status and Transfer cards show a share. The page (listing,
  * from either provider) holds them with a dash for each figure, as it has no
  * script and no tunnel; the viewer fills them here. They take the place
  * of the floating status on that page.
@@ -21,7 +21,6 @@ export function cardTexts(model: BarModel, transfer: Transfer): Record<string, s
     peak: formatRate(peakOf(transfer)),
     received: formatBytes(transfer.received),
     mode: model.live === undefined ? '—' : modeWord(model.live),
-    'received-text': `${formatBytes(transfer.received)} received`,
     figure: rate,
   }
 }

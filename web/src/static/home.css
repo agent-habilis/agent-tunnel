@@ -446,8 +446,7 @@ textarea,
 }
 /* Figures that change every second keep their width: no jitter. */
 .dashboard .kv dd,
-#up-rate,
-#up-sent {
+#up-rate {
   font-variant-numeric: tabular-nums;
 }
 /* The Status rows at the body's line height, no extra gap between them. */
@@ -460,34 +459,23 @@ textarea,
   padding-top: var(--space-5);
 }
 
-/* As tall as the Status card beside it: the bars and their line stand on its
-   bottom, and the room left is over them. */
-.upload {
+/* As tall as the Status card beside it: the bars take the room under the
+   title, and their line stands on the card's bottom. As a listing's card. */
+.transfer {
   display: grid;
 }
-.upload > .stack {
-  grid-template-rows: auto auto 1fr auto;
+.transfer > .stack {
+  grid-template-rows: auto 1fr auto;
 }
-.upload .bars {
-  align-self: end;
-  height: 75px;
+.transfer .bars {
+  height: auto;
+  min-height: 120px;
+  margin-top: var(--space-2);
 }
-.upload .bar {
+.transfer .bar {
   --hue: var(--blue);
 }
-/* The rate on 1 line, whatever it says: it shrinks with a narrow card
-   rather than wrap, and the sent text gives way first. */
-.upload {
-  container-type: inline-size;
-}
 #up-rate {
-  white-space: nowrap;
-  font-size: min(var(--size-figure), 13cqi);
-}
-#up-sent {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 /* An empty list: visage's empty state, with less room around it inside a card. */
