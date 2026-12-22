@@ -3,6 +3,8 @@
 target
 crates/*/target
 crates/agent-tunnel-wasm/dist
+web/dist
+web/agent-tunnel-web
 **/node_modules
 **/*.test.ts
 **/.DS_Store

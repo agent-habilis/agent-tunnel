@@ -12,7 +12,7 @@ pub enum Origin {
     /// A folder of static files, answered by the provider's own HTTP rules.
     Folder(Site),
     /// A local HTTP server: each request goes to it as it is.
-    Port(Upstream),
+    Port(Box<Upstream>),
 }
 
 impl fmt::Display for Origin {

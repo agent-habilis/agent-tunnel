@@ -88,7 +88,7 @@ async fn provider(origin: Origin) -> Result<Provider> {
 
 async fn port_provider(port: u16) -> Result<Provider> {
     let target: Target = port.to_string().parse().map_err(anyhow::Error::msg)?;
-    provider(Origin::Port(Upstream::new(target))).await
+    provider(Origin::Port(Box::new(Upstream::new(target)))).await
 }
 
 async fn connect(provider: &Provider) -> Result<(Endpoint, Connection)> {

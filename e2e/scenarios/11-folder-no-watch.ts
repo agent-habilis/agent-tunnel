@@ -17,7 +17,8 @@ export default {
 
     ctx.write(dir, "index.html", "<h1>After</h1>");
     await holds(
-      async () => (await inFrame<boolean>(tab, `win.marked === true && doc.querySelector('h1').textContent === 'Before'`)) === true,
+      async () =>
+        (await inFrame<boolean>(tab, `win.marked === true && doc.querySelector('h1').textContent === 'Before'`)) === true,
       "the page stays as it was",
     );
     const next = await frameFetch(tab, "./", { cache: "no-store" });

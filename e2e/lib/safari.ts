@@ -85,17 +85,31 @@ export class Safari implements Browser {
     };
     const base = `http://127.0.0.1:${port}`;
     try {
-      await until(`the ${kind} driver answers`, () => fetch(`${base}/status`).then((r) => r.ok, () => false), 20_000);
-      const answer = await request(base, "POST", "/session", {
-        capabilities: { alwaysMatch: { timeouts: { script: 120_000, pageLoad: 60_000 } } },
-      });
-      const session = answer.sessionId as string;
+      await until(
+        `the ${kind} driver answers`,
+        () =>
+          fetch(`${base}/status`).then(
+            (r) => r.ok,
+            () => false,
+          ),
+        20_000,
+      );
+      const answer = await request<{ sessionId: string; capabilities?: { browserName?: string; browserVersion?: string } }>(
+        base,
+        "POST",
+        "/session",
+        {
+          capabilities: { alwaysMatch: { timeouts: { script: 120_000, pageLoad: 60_000 } } },
+        },
+      );
+      const session = answer.sessionId;
       opts.record(`${kind} session ${session}: ${answer.capabilities?.browserName} ${answer.capabilities?.browserVersion}`);
       return new Safari(kind, name, base, session, stopDriver, opts);
     } catch (error) {
       await stopDriver();
       throw new Error(
         `${(error as Error).message}\nIf Safari refused the session: Remote Automation is off for this Safari. Run \`sudo ${driver} --enable\` once.`,
+        { cause: error },
       );
     }
   }
@@ -113,8 +127,8 @@ export class Safari implements Browser {
     return run;
   }
 
-  call(method: string, path: string, body?: unknown): Promise<any> {
-    return request(this.base, method, `/session/${this.session}${path}`, body);
+  call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    return request<T>(this.base, method, `/session/${this.session}${path}`, body);
   }
 
   forget(handle: string) {
@@ -132,7 +146,7 @@ export class Safari implements Browser {
   }
 
   async newPage(url = "about:blank"): Promise<Page> {
-    const { handle } = await this.chainOnly(async () => {
+    const { handle } = await this.chainOnly<{ handle: string }>(async () => {
       // A new window needs a current one, and the page that closed was the current one.
       const open: string[] = await this.call("GET", "/window/handles");
       if (!this.current || !open.includes(this.current)) {
@@ -205,7 +219,11 @@ class SafariPage implements Page {
 
   evaluate<T>(expression: string): Promise<T> {
     return this.run(async () => {
-      const result = await this.browser.call("POST", "/execute/async", { script: WRAP(expression), args: [] });
+      const result = await this.browser.call<{ ok: boolean; error: string; value: unknown; console: string[] }>(
+        "POST",
+        "/execute/async",
+        { script: WRAP(expression), args: [] },
+      );
       for (const line of result.console) this.browser.log(line);
       if (!result.ok) throw new Error(result.error);
       return result.value as T;
@@ -234,7 +252,9 @@ class SafariPage implements Page {
    * to a window that does not have focus, and reports success.
    */
   async click(selector: string) {
-    await this.run(() => this.browser.call("POST", "/execute/sync", { script: "document.querySelector(arguments[0]).click()", args: [selector] }));
+    await this.run(() =>
+      this.browser.call("POST", "/execute/sync", { script: "document.querySelector(arguments[0]).click()", args: [selector] }),
+    );
   }
 
   /**
@@ -248,7 +268,10 @@ class SafariPage implements Page {
       const frame = await this.browser.call("POST", "/element", { using: "css selector", value: "#site" });
       await this.browser.call("POST", "/frame", { id: frame });
       try {
-        const target = await this.browser.call("POST", "/element", { using: "css selector", value: selector });
+        const target = await this.browser.call<Record<string, string>>("POST", "/element", {
+          using: "css selector",
+          value: selector,
+        });
         await this.browser.call("POST", `/element/${target[ELEMENT]}/click`, {});
       } finally {
         await this.browser.call("POST", "/frame/parent", {});
@@ -283,17 +306,19 @@ class SafariPage implements Page {
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 
 /** One WebDriver command: the `value` of the answer, or an error with the text Safari gave. */
-async function request(base: string, method: string, path: string, body?: unknown): Promise<any> {
+async function request<T>(base: string, method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(base + path, {
     method,
     headers: { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(150_000),
   });
-  const answer: any = await response.json().catch(() => ({}));
+  const answer = (await response.json().catch(() => ({}))) as { value?: T & { error?: string; message?: string } };
   if (!response.ok) {
-    const value = answer.value ?? {};
-    throw new Error(`safaridriver ${method} ${path.replace(/\/session\/[^/]+/, "")}: ${value.error ?? response.status}: ${value.message ?? ""}`);
+    const value: { error?: string; message?: string } = answer.value ?? {};
+    throw new Error(
+      `safaridriver ${method} ${path.replace(/\/session\/[^/]+/, "")}: ${value.error ?? response.status}: ${value.message ?? ""}`,
+    );
   }
-  return answer.value;
+  return answer.value as T;
 }

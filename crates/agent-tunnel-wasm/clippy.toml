@@ -19,32 +19,50 @@ absolute-paths-max-segments = 3
 
 # Domain terms that must not trip clippy::doc_markdown.
 doc-valid-idents = [
-    "..",
-    "iroh",
-    "QUIC",
-    "WebRTC",
-    "GitHub",
-    "JavaScript",
-    "TypeScript",
-    "RustSec",
-    "PascalCase",
-    "camelCase",
-    "snake_case",
+  "..",
+  "iroh",
+  "QUIC",
+  "WebRTC",
+  "GitHub",
+  "JavaScript",
+  "TypeScript",
+  "RustSec",
+  "PascalCase",
+  "camelCase",
+  "snake_case",
 ]
 
 # The crates with 2 or more versions in this crate's Cargo.lock, which
 # upstream code pulls in, as in the root clippy.toml. A new duplicate fails
 # `cargo clippy -- -D warnings`. Remove a crate when its versions meet.
 allowed-duplicate-crates = [
-    # 2 generations of RustCrypto and `getrandom`.
-    "base64", "block-buffer", "cpufeatures", "crypto-common", "digest", "getrandom", "r-efi",
-    "sha2",
-    # Proc-macro and error crates of 2 major versions.
-    "syn", "thiserror", "thiserror-impl",
-    # 2 lines of `embedded-io` under the network stack.
-    "embedded-io",
-    # 2 generations of the platform bindings.
-    "jni", "jni-sys", "windows-sys", "windows-targets", "windows_aarch64_gnullvm",
-    "windows_aarch64_msvc", "windows_i686_gnu", "windows_i686_msvc", "windows_x86_64_gnu",
-    "windows_x86_64_gnullvm", "windows_x86_64_msvc",
+  # 2 generations of RustCrypto and `getrandom`.
+  "base64",
+  "block-buffer",
+  "cpufeatures",
+  "crypto-common",
+  "digest",
+  "getrandom",
+  "r-efi",
+  "sha2",
+  # Proc-macro and error crates of 2 major versions.
+  "syn",
+  "thiserror",
+  "thiserror-impl",
+  # iroh 1.7: `n0-dns-resolver` uses lru 0.18, `iroh-relay` uses lru 0.19.
+  "lru",
+  # 2 lines of `embedded-io` under the network stack.
+  "embedded-io",
+  # 2 generations of the platform bindings.
+  "jni",
+  "jni-sys",
+  "windows-sys",
+  "windows-targets",
+  "windows_aarch64_gnullvm",
+  "windows_aarch64_msvc",
+  "windows_i686_gnu",
+  "windows_i686_msvc",
+  "windows_x86_64_gnu",
+  "windows_x86_64_gnullvm",
+  "windows_x86_64_msvc",
 ]

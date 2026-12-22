@@ -326,14 +326,14 @@ async fn a_client_finds_the_provider_by_id_alone() -> Result<()> {
         origin: Origin::Folder(Site::open(dir.path())?),
         changes: None,
         reach: Reach::Internet {
-            relays: agent_tunnel_proto::relay_ladder(),
+            relays: agent_tunnel_proto::relay_map(None),
         },
         ice: IceConfig::default(),
     })
     .await?;
 
     let client = Endpoint::builder(presets::Minimal)
-        .relay_mode(RelayMode::custom(agent_tunnel_proto::relay_ladder()))
+        .relay_mode(RelayMode::Custom(agent_tunnel_proto::relay_map(None)))
         .address_lookup(PkarrResolver::n0_dns())
         .bind()
         .await?;

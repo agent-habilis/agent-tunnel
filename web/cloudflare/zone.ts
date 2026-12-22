@@ -81,7 +81,9 @@ export function comparable(rule: Partial<Rule>): Omit<Rule, 'enabled'> & { enabl
 export function differs(wanted: readonly Rule[], live: readonly Partial<Rule>[]): boolean {
   const canonical = (value: unknown): string =>
     JSON.stringify(value, (_, v) =>
-      v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v,
+      v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
+        : v,
     )
   return canonical(wanted.map(comparable)) !== canonical(live.map(comparable))
 }

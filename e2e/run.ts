@@ -31,7 +31,9 @@ import { stamp } from "./lib/wait";
 
 async function loadScenarios(): Promise<Scenario[]> {
   const dir = join(import.meta.dir, "scenarios");
-  const files = readdirSync(dir).filter((name) => name.endsWith(".ts")).sort();
+  const files = readdirSync(dir)
+    .filter((name) => name.endsWith(".ts"))
+    .sort();
   const scenarios: Scenario[] = [];
   for (const file of files) scenarios.push((await import(join(dir, file))).default as Scenario);
   return scenarios;
@@ -165,7 +167,9 @@ async function main(): Promise<number> {
 
   const left = leftovers(runId, args.keep);
   const passed = results.filter((r) => r.ok).length;
-  console.log(`\n${passed}/${results.length} passed${picked.length > scenarios.length ? `, ${picked.length - scenarios.length} skipped` : ""}`);
+  console.log(
+    `\n${passed}/${results.length} passed${picked.length > scenarios.length ? `, ${picked.length - scenarios.length} skipped` : ""}`,
+  );
   for (const r of results.filter((r) => !r.ok)) console.log(`  ✗ ${r.name}`);
   for (const line of knownFailures) console.log(line);
   if (remoteLeft) left.push(`on ${REMOTE}: ${remoteLeft.replaceAll("\n", "; ")}`);

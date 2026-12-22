@@ -69,7 +69,10 @@ export async function checkGallery(page: Page, open: (url: string) => Promise<Pa
   await click(page, 'a[href="gallery/"]');
   await h1Is(page, "Gallery");
   await until("the 6 thumbnails load", () =>
-    inFrame<boolean>(page, `[...doc.querySelectorAll('.grid img')].filter((img) => img.complete && img.naturalWidth === 800).length === 6`),
+    inFrame<boolean>(
+      page,
+      `[...doc.querySelectorAll('.grid img')].filter((img) => img.complete && img.naturalWidth === 800).length === 6`,
+    ),
   );
   await click(page, 'a[href="cellular.html"]');
   await h1Is(page, "Cellular automaton");
@@ -120,7 +123,17 @@ export async function checkListing(page: Page, browser: Browser, log: Log) {
   // Safari's origin private file system stores a name in the decomposed form (NFD): the listing shows the form of the file system.
   assertEqual(
     names.map((name) => name.normalize("NFC")),
-    ["Parent Directory", "docs/", "empty/", "café.txt", "data.json", "name with spaces.txt", "photo.jpg", "readme.txt", "table.csv"],
+    [
+      "Parent Directory",
+      "docs/",
+      "empty/",
+      "café.txt",
+      "data.json",
+      "name with spaces.txt",
+      "photo.jpg",
+      "readme.txt",
+      "table.csv",
+    ],
     "the listing shows folders first, then files, without hidden names",
   );
   // A link from the listing, in the form that it lists, gets the file.
@@ -133,7 +146,11 @@ export async function checkListing(page: Page, browser: Browser, log: Log) {
     })()`,
   );
   assertEqual(cafe.status, 200, "the link to café.txt from the listing gets 200");
-  assertEqual(cafe.bytes, [...readFileSync(join(SAMPLE_SITE, "files/café.txt"))], "the link to café.txt from the listing gets the same bytes");
+  assertEqual(
+    cafe.bytes,
+    [...readFileSync(join(SAMPLE_SITE, "files/café.txt"))],
+    "the link to café.txt from the listing gets the same bytes",
+  );
   await click(page, 'a[href="docs/"]');
   await h1Is(page, "Index of /files/docs/");
   await click(page, 'a[href="deep/"]');
@@ -175,10 +192,26 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
         parts: ['.state-text', '.detail', '.rate'].filter(shown).length,
       }
     })()`;
-    type Box = { open: boolean; left: number; bottom: number; right: number; width: number; height: number; overflow: boolean; site: boolean; parts: number };
+    type Box = {
+      open: boolean;
+      left: number;
+      bottom: number;
+      right: number;
+      width: number;
+      height: number;
+      overflow: boolean;
+      site: boolean;
+      parts: number;
+    };
     const folded = await page.evaluate<Box>(box(false));
-    assert(folded.open && Math.round(folded.width) === 56 && Math.round(folded.height) === 56, `the ${label} status is a 56 px circle at ${width} px (got ${folded.width}x${folded.height})`);
-    assert(Math.abs(folded.left - 12) < 1 && Math.abs(folded.bottom - 12) < 1, `the ${label} status sits 12 px from the bottom-left corner at ${width} px (got left ${folded.left}, bottom ${folded.bottom})`);
+    assert(
+      folded.open && Math.round(folded.width) === 56 && Math.round(folded.height) === 56,
+      `the ${label} status is a 56 px circle at ${width} px (got ${folded.width}x${folded.height})`,
+    );
+    assert(
+      Math.abs(folded.left - 12) < 1 && Math.abs(folded.bottom - 12) < 1,
+      `the ${label} status sits 12 px from the bottom-left corner at ${width} px (got left ${folded.left}, bottom ${folded.bottom})`,
+    );
     assert(folded.site, `the ${label} site takes the whole viewport at ${width} px`);
 
     await page.evaluate(`(() => {
@@ -190,7 +223,9 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
     })()`);
     await Bun.sleep(600); // the open and the fold take 0.4 s
     const opened = await page.evaluate<Box>(box(true));
-    log(`${label} status at ${width} px: open ${Math.round(opened.width)}x${Math.round(opened.height)}, ${opened.parts} parts${opened.overflow ? ", OVERFLOW" : ""}`);
+    log(
+      `${label} status at ${width} px: open ${Math.round(opened.width)}x${Math.round(opened.height)}, ${opened.parts} parts${opened.overflow ? ", OVERFLOW" : ""}`,
+    );
     assert(opened.open, `the ${label} status opens on a click at ${width} px`);
     assert(opened.right >= 0 && !opened.overflow, `the open ${label} status fits at ${width} px`);
     assertEqual(opened.parts, 3, `the open ${label} status shows the state, the detail and the rate at ${width} px`);
@@ -198,10 +233,14 @@ export async function checkBarLayout(page: Page, label: string, log: Log) {
     // The page listens for the key on the document: a key event from the script reaches it in each browser.
     await page.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     // The fold takes 0.4 s: wait until it is a circle again, not a fixed time.
-    await until(`Escape folds the ${label} status at ${width} px`, async () => {
-      const after = await page.evaluate<Box>(box(false));
-      return after.open && Math.round(after.width) === 56 && Math.round(after.height) === 56;
-    }, 3_000);
+    await until(
+      `Escape folds the ${label} status at ${width} px`,
+      async () => {
+        const after = await page.evaluate<Box>(box(false));
+        return after.open && Math.round(after.width) === 56 && Math.round(after.height) === 56;
+      },
+      3_000,
+    );
   }
   await page.viewport(null);
 }

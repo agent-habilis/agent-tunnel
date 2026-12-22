@@ -3,10 +3,6 @@
 
 # encode_head builds the framed bytes that go on the wire in 1 write: a byte buffer.
 pub_vec_return|crates/agent-tunnel-proto/src/head.rs|1|encode_head returns the framed byte buffer that the caller writes to the stream at once.
-# relay_ladder: the callers keep the list (Reach::Internet and the browser endpoint builder hold it).
-pub_vec_return|crates/agent-tunnel-proto/src/relays.rs|1|relay_ladder hands an owned list to callers that keep it: Reach::Internet and the browser endpoint builder.
-# The crate root re-exports relay_ladder, so callers name it through the crate: agent_tunnel_proto::relay_ladder.
-fn_import|crates/agent-tunnel-proto/src/lib.rs|1|the crate facade re-exports relay_ladder, so its public path is agent_tunnel_proto::relay_ladder, with no relays module to name.
 
 # iroh names the method `Endpoint::addr`: the tests dial the provider by it.
 abbrev_name|crates/agent-tunnel/tests/cut.rs|1|iroh's Endpoint::addr

@@ -126,7 +126,7 @@ async fn provider(target: &str) -> Result<Provider> {
         .parse()
         .map_err(|error: String| anyhow::anyhow!(error))?;
     let provider = Provider::spawn(ProviderOpts {
-        origin: Origin::Port(Upstream::new(target)),
+        origin: Origin::Port(Box::new(Upstream::new(target))),
         changes: None,
         reach: Reach::Local,
         ice: IceConfig::host_only(),

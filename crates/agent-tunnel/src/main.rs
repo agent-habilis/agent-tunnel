@@ -12,7 +12,7 @@ use agent_tunnel::stops::Stops;
 use agent_tunnel::target::Target;
 use agent_tunnel::upstream::Upstream;
 use agent_tunnel::watcher::Watcher;
-use agent_tunnel_proto::{Change, relay_ladder};
+use agent_tunnel_proto::{Change, relay_map};
 use anyhow::{Context as _, Result};
 use clap::{Args, Parser, Subcommand};
 use habilis_network_iroh_webrtc_transport::IceConfig;
@@ -95,7 +95,7 @@ async fn main() -> Result<()> {
             if tokio::net::TcpStream::connect(address).await.is_err() {
                 println!("! nothing answers on {target} yet");
             }
-            share_origin(Origin::Port(Upstream::new(target)), None, share).await
+            share_origin(Origin::Port(Box::new(Upstream::new(target))), None, share).await
         }
     }
 }
@@ -112,7 +112,7 @@ async fn share_origin(
         origin,
         changes,
         reach: Reach::Internet {
-            relays: share.relay.map_or_else(relay_ladder, |url| vec![url]),
+            relays: relay_map(share.relay),
         },
         ice: if share.host_ice {
             IceConfig::host_only()

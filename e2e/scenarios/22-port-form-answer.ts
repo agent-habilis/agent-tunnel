@@ -28,7 +28,10 @@ export default {
     await h1Is(tab, "Got ada | café & co | go=yes | a.txt:hello");
     const path = await framePath(tab);
     assert(path.startsWith("/share/_site/") && path.endsWith("/survey"), `the answer shows the clean path (got ${path})`);
-    await until("the address bar has no answer id", async () => !(await tab.evaluate<string>("location.href")).includes("__post"));
+    await until(
+      "the address bar has no answer id",
+      async () => !(await tab.evaluate<string>("location.href")).includes("__post"),
+    );
 
     ctx.log("reload: the page is a GET of the same path, so the form is back");
     await inFrame(tab, "win.location.reload()");

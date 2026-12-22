@@ -62,9 +62,7 @@ function main(): number {
         `macro-rules: ${file}: ${count} macro_rules! not allowed. Write a fn, a generic or a trait, or add a row to ${allowFile} with a reason.`,
       );
     } else if (expected !== count) {
-      problems.push(
-        `macro-rules: ${file}: ${count} macro_rules! found, ${expected} allowed. Set the count in ${allowFile}.`,
-      );
+      problems.push(`macro-rules: ${file}: ${count} macro_rules! found, ${expected} allowed. Set the count in ${allowFile}.`);
     }
   }
   for (const file of [...allowed.keys()].sort()) {

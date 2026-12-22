@@ -46,7 +46,9 @@ export class Proc {
     opts.record(`spawn ${name} pid ${this.proc.pid}: ${cmd.join(" ")}`);
     void this.pump(this.proc.stdout, "out");
     void this.pump(this.proc.stderr, "err");
-    void this.proc.exited.then((code) => opts.record(`exit ${name} pid ${this.proc.pid}: code ${code} signal ${this.proc.signalCode}`));
+    void this.proc.exited.then((code) =>
+      opts.record(`exit ${name} pid ${this.proc.pid}: code ${code} signal ${this.proc.signalCode}`),
+    );
   }
 
   /** 1 reader per stream for the whole life of the child: a reader that stops would close the pipe. */
@@ -75,11 +77,15 @@ export class Proc {
 
   /** Wait for a line of stdout that matches `pattern`, and return the match. */
   waitFor(pattern: RegExp, timeoutMs = 60_000): Promise<RegExpExecArray> {
-    return until(`${this.name} prints ${pattern}`, () => {
-      const match = pattern.exec(this.text);
-      if (!match && !this.running) throw new Error(`${this.name} exited before it printed ${pattern}`);
-      return match;
-    }, timeoutMs);
+    return until(
+      `${this.name} prints ${pattern}`,
+      () => {
+        const match = pattern.exec(this.text);
+        if (!match && !this.running) throw new Error(`${this.name} exited before it printed ${pattern}`);
+        return match;
+      },
+      timeoutMs,
+    );
   }
 
   /** Has stdout printed `pattern` since the start, or since the offset? */

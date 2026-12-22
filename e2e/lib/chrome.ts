@@ -4,7 +4,6 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Subprocess } from "bun";
 
 import type { Browser, BrowserOptions, Page } from "./browser";
 import { Forward, REMOTE, REMOTE_CHROME, REMOTE_ROOT, remoteArgv, remoteKill } from "./remote";
@@ -59,10 +58,17 @@ export class Chrome implements Browser {
     })();
     opts.record(`spawn chrome ${name} on ${REMOTE}, DevTools port ${port}`);
     const forward = await Forward.open(port, false, opts.record);
-    await until(`${name} DevTools on ${REMOTE}`, () => {
-      if (proc.exitCode !== null) throw new Error(`chrome ${name} on ${REMOTE} exited`);
-      return fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.ok, () => false);
-    }, 60_000);
+    await until(
+      `${name} DevTools on ${REMOTE}`,
+      () => {
+        if (proc.exitCode !== null) throw new Error(`chrome ${name} on ${REMOTE} exited`);
+        return fetch(`http://127.0.0.1:${port}/json/version`).then(
+          (r) => r.ok,
+          () => false,
+        );
+      },
+      60_000,
+    );
     opts.record(`chrome ${name} runs on ${REMOTE} as pid ${pid}`);
     const stop = async () => {
       if (pid) remoteKill(pid, "KILL");
@@ -106,13 +112,15 @@ export class Chrome implements Browser {
 
   /** The first tab. */
   async page(): Promise<ChromePage> {
-    const targets: any[] = await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json();
-    return ChromePage.connect(targets.find((target) => target.type === "page").webSocketDebuggerUrl, this.consoleLine);
+    const targets: Target[] = await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json();
+    const first = targets.find((target) => target.type === "page");
+    if (!first) throw new Error(`${this.name} has no tab`);
+    return ChromePage.connect(first.webSocketDebuggerUrl, this.consoleLine);
   }
 
   /** A new tab on `url`. */
   async newPage(url = "about:blank"): Promise<ChromePage> {
-    const target: any = await (
+    const target: Target = await (
       await fetch(`http://127.0.0.1:${this.port}/json/new?${encodeURIComponent(url)}`, { method: "PUT" })
     ).json();
     return ChromePage.connect(target.webSocketDebuggerUrl, this.consoleLine);
@@ -123,8 +131,8 @@ export class Chrome implements Browser {
    * such as a plain text file, which the viewer opens in a tab of its own.
    */
   async openedPage(suffix: string): Promise<Page> {
-    const target: any = await until(`a tab on …${suffix}`, async () => {
-      const targets: any[] = await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json();
+    const target: Target = await until(`a tab on …${suffix}`, async () => {
+      const targets: Target[] = await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json();
       return targets.find((each) => each.type === "page" && each.url.endsWith(suffix));
     });
     return ChromePage.connect(target.webSocketDebuggerUrl, this.consoleLine);
@@ -140,10 +148,30 @@ export class Chrome implements Browser {
   }
 }
 
+/** A tab or a worker, as Chrome lists them at `/json/list`. */
+type Target = { type: string; url: string; webSocketDebuggerUrl: string };
+
+/** A value of the page, as the DevTools protocol sends it. */
+type RemoteObject = { value?: unknown; description?: string };
+
+type ExceptionDetails = { text: string; exception?: { description?: string } };
+
+/** 1 message from the browser: the reply to a command (`id`), or an event (`method`). */
+type Message = {
+  id?: number;
+  method?: string;
+  error?: { message: string };
+  result?: unknown;
+  params?: { type?: string; args?: RemoteObject[]; exceptionDetails?: ExceptionDetails };
+};
+
+/** The reply to `Runtime.evaluate`. */
+type Evaluated = { result: RemoteObject; exceptionDetails?: ExceptionDetails };
+
 /** 1 tab: `send` a command and wait for its result. Console output goes to the browser's log. */
 export class ChromePage implements Page {
   private nextId = 1;
-  private readonly pending = new Map<number, (message: any) => void>();
+  private readonly pending = new Map<number, (message: Message) => void>();
   private onLoad: (() => void) | null = null;
 
   private constructor(private readonly socket: WebSocket) {}
@@ -156,16 +184,17 @@ export class ChromePage implements Page {
     });
     const page = new ChromePage(socket);
     socket.onmessage = (event) => {
-      const message = JSON.parse(String(event.data));
+      const message: Message = JSON.parse(String(event.data));
       if (message.method === "Page.loadEventFired") page.onLoad?.();
       if (message.method === "Runtime.consoleAPICalled") {
-        const text = message.params.args.map((arg: any) => arg.value ?? arg.description ?? "").join(" ");
-        log(`console.${message.params.type} | ${text}`);
+        const text = (message.params?.args ?? []).map((arg) => arg.value ?? arg.description ?? "").join(" ");
+        log(`console.${message.params?.type} | ${text}`);
       }
       if (message.method === "Runtime.exceptionThrown") {
-        const details = message.params.exceptionDetails;
-        log(`exception | ${details.exception?.description ?? details.text}`);
+        const details = message.params?.exceptionDetails;
+        log(`exception | ${details?.exception?.description ?? details?.text}`);
       }
+      if (message.id === undefined) return;
       page.pending.get(message.id)?.(message);
       page.pending.delete(message.id);
     };
@@ -174,7 +203,7 @@ export class ChromePage implements Page {
     return page;
   }
 
-  send(method: string, params: object = {}): Promise<any> {
+  send(method: string, params: object = {}): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       this.pending.set(id, (message) => (message.error ? reject(new Error(message.error.message)) : resolve(message.result)));
@@ -184,7 +213,7 @@ export class ChromePage implements Page {
 
   /** Evaluate `expression` in the page, await a promise it returns, and return its value. */
   async evaluate<T>(expression: string): Promise<T> {
-    const result = await this.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    const result = (await this.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })) as Evaluated;
     if (result.exceptionDetails) {
       throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
     }
@@ -218,7 +247,10 @@ export class ChromePage implements Page {
   }
 
   async click(selector: string) {
-    await this.send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(selector)}).click()`, userGesture: true });
+    await this.send("Runtime.evaluate", {
+      expression: `document.querySelector(${JSON.stringify(selector)}).click()`,
+      userGesture: true,
+    });
   }
 
   async viewport(width: number | null) {

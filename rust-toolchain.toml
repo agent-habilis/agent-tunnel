@@ -1,7 +1,7 @@
 [toolchain]
-# Same nightly as habilis-network v0.7.1, so the git dependency builds with
+# Same nightly as habilis-network (the pinned rev), so the git dependency builds with
 # the toolchain it was tested on.
-channel = "nightly-2026-06-05"
+channel = "nightly-2026-08-21"
 components = ["clippy", "rustfmt"]
 targets = ["wasm32-unknown-unknown"]
 profile = "minimal"

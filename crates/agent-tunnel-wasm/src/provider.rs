@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use agent_tunnel_proto::{
     CUT_BODY, Change, HTTP_ALPN, Headers, RequestHead, ResponseHead, SIGNAL_ALPN, Ticket,
-    encode_head, read_head, relay_ladder,
+    encode_head, read_head, relay_map,
 };
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
     Connection, Incoming, RecvStream, SendStream,
@@ -82,7 +82,7 @@ impl Provider {
         let hub = BrowserHubTransport::new(local);
         let handle = WebRtcHandle::new(Arc::clone(&hub));
 
-        let builder = online_builder(key, relay_ladder())
+        let builder = online_builder(key, relay_map(None))
             .alpns(vec![SIGNAL_ALPN.to_vec(), HTTP_ALPN.to_vec()]);
         let transport = handle.transport();
         let selector = handle.path_selector();
