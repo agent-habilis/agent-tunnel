@@ -9,7 +9,8 @@ import { Routing } from 'visage-router'
 
 import { InfoTip } from '../../components/info-tip/index.tsx'
 import { HIDDEN_IP, viewers as connected } from '../../connections/index.ts'
-import { formatBytes, formatRate, formatRtt, modeText, modeWord, rateParts } from '../../utils/format/index.ts'
+import { formatBytes, formatRate, formatRtt, modeText, modeWord } from '../../utils/format/index.ts'
+import { Rate } from '../../components/rate/index.tsx'
 import { StatusBadge } from '../../components/status-badge/index.tsx'
 import { dashboard, home } from '../../routes.tsx'
 import { moveTo } from '../../screen.ts'
@@ -108,9 +109,13 @@ const StatusCard = component<{ current: Session }>(function* StatusCard(props) {
           <dt>Viewers</dt>
           <dd id="st-viewers">{String(viewers.value)}</dd>
           <dt>Rate</dt>
-          <dd id="st-rate">{formatRate(rate.value)}</dd>
+          <dd id="st-rate">
+            <Rate bytesPerSecond={rate.value} />
+          </dd>
           <dt>Peak</dt>
-          <dd id="st-peak">{formatRate(Math.max(...samples.value))}</dd>
+          <dd id="st-peak">
+            <Rate bytesPerSecond={Math.max(...samples.value)} />
+          </dd>
           <dt>Sent</dt>
           <dd id="st-sent">{formatBytes(sent.value)}</dd>
           <dt>Uptime</dt>
@@ -135,7 +140,6 @@ const TransferCard = component(function* TransferCard() {
   yield () => {
     const values = samples.value
     const top = Math.max(...values, 1)
-    const { digits, unit } = rateParts(rate.value)
     return (
       <section class="card span-8 md-3 transfer" attrs={{ 'aria-labelledby': 'h-transfer' }}>
         <div class="stack">
@@ -146,9 +150,7 @@ const TransferCard = component(function* TransferCard() {
             {/* Dim at 0, green while bytes go. */}
             <span class="badge" id="up-rate" title="Upload" dataset={rate.value > 0 ? { hue: 'green' } : {}}>
               <span attrs={{ 'aria-hidden': 'true' }}>↑</span>
-              <span class="rate-figure">
-                <span class="rate-digits">{digits}</span> <span class="rate-unit">{unit}</span>
-              </span>
+              <Rate bytesPerSecond={rate.value} />
             </span>
           </div>
           <div class="bars" id="up-bars" attrs={{ 'aria-hidden': 'true' }}>
@@ -206,7 +208,9 @@ const ConnectionsCard = component(function* ConnectionsCard() {
                   </span>
                   <span class="connection-speed">
                     <span>{viewer.pingMs === null ? '—' : formatRtt(viewer.pingMs)}</span>
-                    <span class="quiet">{formatRate(viewer.rate)}</span>
+                    <span class="quiet">
+                      <Rate bytesPerSecond={viewer.rate} />
+                    </span>
                   </span>
                   <span class="connection-page mono">{viewer.page ?? '—'}</span>
                   <span class="connection-since quiet">{uptimeText(now - viewer.openedMs)}</span>

@@ -380,3 +380,25 @@
     backdrop-filter: none;
   }
 }
+
+/* A rate (components/rate): the digits never move, as they are all 1 width,
+   and the unit sits at the right of a box as wide as the widest unit in the
+   page's font. Hidden lines of no height under it, 1 per unit, set that
+   width. A column flex box takes the baseline of its first item, the unit's
+   text, so the unit stays on the digits' line. */
+.rate-figure {
+  font-variant-numeric: tabular-nums;
+}
+.rate-unit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.rate-unit::after {
+  content: 'KB/s\A MB/s\A GB/s\A TB/s';
+  white-space: pre;
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
