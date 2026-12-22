@@ -1,7 +1,6 @@
 //! The MCP tools of `agent-tunnel mcp`: share a folder or a port, list the
 //! shares, read 1, stop 1.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use agent_tunnel::target::Target;
@@ -10,18 +9,18 @@ use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{ErrorData, ServerHandler, tool, tool_handler, tool_router};
 use serde::Serialize;
-use tokio::sync::Mutex;
 
+use super::folder_guard::{home, shareable_folder};
 use super::instructions::INSTRUCTIONS;
 use super::share_folder_args::ShareFolderArgs;
 use super::share_port_args::SharePortArgs;
 use super::share_ref::ShareRef;
 use super::shares::{ShareView, Shares};
 
-/// The server: its open shares, behind 1 lock, as tool calls can come at once.
+/// The server: its open shares, which tool calls running at once share.
 #[derive(Clone)]
 pub(crate) struct TunnelServer {
-    pub(crate) shares: Arc<Mutex<Shares>>,
+    pub(crate) shares: Arc<Shares>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -46,38 +45,57 @@ fn refused(reason: String) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(reason)])
 }
 
+/// A tool's result, or the refusal the model reads.
+fn answer<T: Serialize>(result: anyhow::Result<T>) -> Result<CallToolResult, ErrorData> {
+    match result {
+        Ok(value) => json(&value),
+        Err(error) => Ok(refused(format!("{error:#}"))),
+    }
+}
+
 #[tool_router]
 impl TunnelServer {
-    /// A server whose links open on `web_url`.
-    pub(crate) fn new(web_url: &str) -> Self {
+    /// A server whose links open on `web_url`; a port share reaches past
+    /// this machine only with `any_host`.
+    pub(crate) fn new(web_url: &str, any_host: bool) -> Self {
         Self {
-            shares: Arc::new(Mutex::new(Shares::new(web_url))),
+            shares: Arc::new(Shares::new(web_url, any_host)),
             tool_router: Self::tool_router(),
         }
     }
 
     #[tool(
-        description = "Share a folder of files you made or found (a built site, a report, a page, an export) so any browser can open it, on this machine, another device, or by another person. Returns {id, link, ...}: give the user the link. Pages reload when the files change, unless watch is false. A folder already shared returns its open share. Share the folder that holds the artifact, never a home folder or secrets."
+        description = "Share a folder that holds an artifact (a built site, a report, a page, an export) so a browser can open it: on another device, or by another person. Anyone with the returned link can read every file in the folder, except dotfiles, while this app runs. path is absolute or starts with ~. To share 1 file, copy it into a new folder of its own and share that folder. Returns {id, link, ...}: give the user the link. Pages reload when the files change, unless watch is false. A folder already shared returns its open share.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = true
+        )
     )]
     async fn share_folder(
         &self,
         Parameters(args): Parameters<ShareFolderArgs>,
     ) -> Result<CallToolResult, ErrorData> {
-        let path = PathBuf::from(&args.path);
-        let shared = self
-            .shares
-            .lock()
-            .await
-            .folder(&path, args.watch.unwrap_or(true))
-            .await;
-        match shared {
-            Ok(view) => json(&view),
-            Err(error) => Ok(refused(format!("{error:#}"))),
-        }
+        let folder = match home().and_then(|home| shareable_folder(&args.path, &home)) {
+            Ok(folder) => folder,
+            Err(error) => return Ok(refused(format!("{error:#}"))),
+        };
+        answer(
+            self.shares
+                .folder(&folder, args.watch.unwrap_or(true))
+                .await,
+        )
     }
 
     #[tool(
-        description = "Share a server running on this machine (a dev server, a preview, an app on a port) so another device or person can open it in a browser, as this machine would see it. target is a port or host:port. Returns {id, link, answers, ...}: give the user the link. answers is false when nothing listens there yet: start the server, then the link works. A target already shared returns its open share."
+        description = "Share a server running on this machine (a dev server, a preview, an app on a port) so another device or person can open it in a browser, as this machine sees it. Anyone with the returned link can use the server while this app runs. target is a port or localhost:port. Returns {id, link, answers, ...}: give the user the link. answers is false when nothing listens there yet: start the server, and the link works. A target already shared returns its open share.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = true
+        )
     )]
     async fn share_port(
         &self,
@@ -87,27 +105,31 @@ impl TunnelServer {
             Ok(target) => target,
             Err(reason) => return Ok(refused(format!("not a port or host:port: {reason}"))),
         };
-        match self.shares.lock().await.port(target).await {
-            Ok((share, answers)) => json(&PortShared { share, answers }),
-            Err(error) => Ok(refused(format!("{error:#}"))),
-        }
+        answer(
+            self.shares
+                .port(target)
+                .await
+                .map(|(share, answers)| PortShared { share, answers }),
+        )
     }
 
     #[tool(
-        description = "List the shares this server holds open: each {id, kind, what, link, browsers, uptime_seconds}. Check it before sharing the same folder or port again."
+        description = "List the shares this server holds open: each {id, kind, what, link, browsers, uptime_seconds}. Check it before sharing the same folder or port again.",
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_shares(&self) -> Result<CallToolResult, ErrorData> {
-        json(&self.shares.lock().await.list())
+        json(&self.shares.list())
     }
 
     #[tool(
-        description = "1 share by id: its link, and how many browsers have it open now (browsers), to tell whether someone opened the link."
+        description = "1 share by id: its link, and how many browsers have it open now (browsers), to tell whether someone opened the link.",
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn share_status(
         &self,
         Parameters(args): Parameters<ShareRef>,
     ) -> Result<CallToolResult, ErrorData> {
-        match self.shares.lock().await.status(&args.id) {
+        match self.shares.status(&args.id) {
             Some(view) => json(&view),
             None => Ok(refused(format!(
                 "no open share {}: see list_shares",
@@ -117,13 +139,19 @@ impl TunnelServer {
     }
 
     #[tool(
-        description = "Stop a share by id: its link stops working for everyone. Stop a share when the user is done with it, or asks."
+        description = "Stop a share by id: its link stops working for everyone. Stop a share when the user is done with it, or asks.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn stop_share(
         &self,
         Parameters(args): Parameters<ShareRef>,
     ) -> Result<CallToolResult, ErrorData> {
-        match self.shares.lock().await.stop(&args.id).await {
+        match self.shares.stop(&args.id).await {
             Ok(Some(view)) => json(&view),
             Ok(None) => Ok(refused(format!(
                 "no open share {}: see list_shares",

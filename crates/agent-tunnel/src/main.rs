@@ -59,6 +59,11 @@ enum Command {
         /// The web app that opens the links.
         #[arg(long, default_value = "https://agent-tunnel.net")]
         web_url: String,
+        /// Let `share_port` reach other machines (`box.lan:8080`). Off, it
+        /// shares servers on this machine only, so an agent cannot publish
+        /// a router's or a cloud's admin page.
+        #[arg(long)]
+        any_host: bool,
     },
     /// Register `agent-tunnel mcp` in the agent apps on this machine (Claude
     /// Code, Claude Desktop, Codex, Cursor, opencode), then list where it is.
@@ -114,7 +119,7 @@ async fn main() -> Result<()> {
             let changes = watcher.as_ref().map(Watcher::changes);
             share_origin(Origin::Folder(site), changes, share).await
         }
-        Command::Mcp { web_url } => mcp::run(&web_url).await,
+        Command::Mcp { web_url, any_host } => mcp::run(&web_url, any_host).await,
         Command::Plug { agents } => plug::plug(&agents),
         Command::Unplug { agents } => plug::unplug(&agents),
         Command::Port { target, share } => {

@@ -1,7 +1,13 @@
 //! The shares this server holds open, for as long as it runs.
+//!
+//! The list sits behind a lock that is held only to read or change it,
+//! never across a provider's start or stop or a network wait: a slow call
+//! must not stall the others, or the server's exit.
 
-use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::net::IpAddr;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
@@ -14,6 +20,9 @@ use anyhow::{Context as _, Result, bail};
 use habilis_network_iroh_webrtc_transport::IceConfig;
 use serde::Serialize;
 use tokio::sync::broadcast;
+
+/// How long `share_port` waits to tell whether a server answers.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// 1 open share: what it shares, its link, and the provider that serves it.
 struct Share {
@@ -56,33 +65,47 @@ impl Share {
     }
 }
 
-/// The open shares, and where their links point.
-pub(crate) struct Shares {
-    web_url: String,
-    open: Vec<Share>,
+/// The list itself.
+struct Open {
+    shares: Vec<Share>,
     next: u32,
 }
 
+/// The open shares, where their links point, and which hosts a port share
+/// may reach.
+pub(crate) struct Shares {
+    web_url: String,
+    any_host: bool,
+    open: Mutex<Open>,
+}
+
 impl Shares {
-    /// No shares yet; links open on `web_url`.
-    pub(crate) fn new(web_url: &str) -> Self {
+    /// No shares yet; links open on `web_url`. A port share reaches this
+    /// machine only, unless `any_host`.
+    pub(crate) fn new(web_url: &str, any_host: bool) -> Self {
         Self {
             web_url: web_url.trim_end_matches('/').to_owned(),
-            open: Vec::new(),
-            next: 1,
+            any_host,
+            open: Mutex::new(Open {
+                shares: Vec::new(),
+                next: 1,
+            }),
         }
     }
 
-    /// Share `path`, or return the share that has it open already.
-    pub(crate) async fn folder(&mut self, path: &Path, watch: bool) -> Result<ShareView> {
-        let folder = std::fs::canonicalize(path)
-            .with_context(|| format!("no folder at {}", path.display()))?;
-        refuse_broad(&folder)?;
+    fn lock(&self) -> std::sync::MutexGuard<'_, Open> {
+        self.open
+            .lock()
+            .expect("no code panics while it holds the share list")
+    }
+
+    /// Share `folder`, which the caller checked, or return its open share.
+    pub(crate) async fn folder(&self, folder: &Path, watch: bool) -> Result<ShareView> {
         let what = folder.display().to_string();
         if let Some(open) = self.find("folder", &what) {
             return Ok(open);
         }
-        let site = Site::open(&folder).with_context(|| format!("open {what}"))?;
+        let site = Site::open(folder).with_context(|| format!("open {what}"))?;
         let watcher = if watch {
             Some(Watcher::start(site.root())?)
         } else {
@@ -90,86 +113,130 @@ impl Shares {
         };
         let changes = watcher.as_ref().map(Watcher::changes);
         let provider = spawn(Origin::Folder(site), changes).await?;
-        Ok(self.add("folder", what, provider, watcher))
+        Ok(self.add("folder", what, provider, watcher).await)
     }
 
-    /// Share the local server at `target`, or return the share that has it
-    /// open already, and whether anything answers there now.
-    pub(crate) async fn port(&mut self, target: Target) -> Result<(ShareView, bool)> {
+    /// Share the server at `target`, or return its open share, and whether
+    /// a server answers there now.
+    pub(crate) async fn port(&self, target: Target) -> Result<(ShareView, bool)> {
+        if !self.any_host && !is_loopback(&target.host) {
+            bail!(
+                "{} is another machine: share_port shares a server on this one (localhost:<port>). \
+                 The user can allow other hosts with `agent-tunnel mcp --any-host`",
+                target.host
+            );
+        }
         let what = format!("http://{target}");
-        let answers = tokio::net::TcpStream::connect((target.host.as_str(), target.port))
-            .await
-            .is_ok();
+        let probe = tokio::net::TcpStream::connect((target.host.as_str(), target.port));
+        let answers = matches!(tokio::time::timeout(PROBE_TIMEOUT, probe).await, Ok(Ok(_)));
         if let Some(open) = self.find("port", &what) {
             return Ok((open, answers));
         }
         let provider = spawn(Origin::Port(Upstream::new(target)), None).await?;
-        Ok((self.add("port", what, provider, None), answers))
+        Ok((self.add("port", what, provider, None).await, answers))
     }
 
     fn find(&self, kind: &str, what: &str) -> Option<ShareView> {
-        let open = self
-            .open
+        let open = self.lock();
+        let share = open
+            .shares
             .iter()
             .find(|share| share.kind == kind && share.what == what);
-        open.map(Share::view)
+        share.map(Share::view)
     }
 
-    fn add(
-        &mut self,
+    /// Add a started provider, unless a call that ran at the same time
+    /// added the same share first: then this one stops, and that one is the
+    /// answer.
+    async fn add(
+        &self,
         kind: &'static str,
         what: String,
         provider: Provider,
         watcher: Option<Watcher>,
     ) -> ShareView {
-        let id = format!("s{}", self.next);
-        self.next += 1;
         let ticket = provider.ticket().encode();
-        let share = Share {
-            id,
-            kind,
-            what,
-            link: format!("{}/share/{ticket}/", self.web_url),
-            started: Instant::now(),
-            provider,
-            _watcher: watcher,
+        let link = format!("{}/share/{ticket}/", self.web_url);
+        let (view, spare) = {
+            let mut open = self.lock();
+            let existing = open
+                .shares
+                .iter()
+                .find(|share| share.kind == kind && share.what == what);
+            if let Some(existing) = existing {
+                (existing.view(), Some(provider))
+            } else {
+                let id = format!("s{}", open.next);
+                open.next += 1;
+                let share = Share {
+                    id,
+                    kind,
+                    what,
+                    link,
+                    started: Instant::now(),
+                    provider,
+                    _watcher: watcher,
+                };
+                let view = share.view();
+                open.shares.push(share);
+                (view, None)
+            }
         };
-        let view = share.view();
-        self.open.push(share);
+        if let Some(spare) = spare {
+            stop_provider(spare).await;
+        }
         view
     }
 
     /// Every open share.
     pub(crate) fn list(&self) -> Vec<ShareView> {
-        self.open.iter().map(Share::view).collect()
+        self.lock().shares.iter().map(Share::view).collect()
     }
 
     /// 1 share, by id.
     pub(crate) fn status(&self, id: &str) -> Option<ShareView> {
-        self.open
+        self.lock()
+            .shares
             .iter()
             .find(|share| share.id == id)
             .map(Share::view)
     }
 
     /// Stop the share `id`. Returns what it was, or `None` with no such share.
-    pub(crate) async fn stop(&mut self, id: &str) -> Result<Option<ShareView>> {
-        let Some(index) = self.open.iter().position(|share| share.id == id) else {
-            return Ok(None);
+    pub(crate) async fn stop(&self, id: &str) -> Result<Option<ShareView>> {
+        let share = {
+            let mut open = self.lock();
+            let Some(index) = open.shares.iter().position(|share| share.id == id) else {
+                return Ok(None);
+            };
+            open.shares.remove(index)
         };
-        let share = self.open.remove(index);
         let view = share.view();
         share.provider.shutdown().await?;
         Ok(Some(view))
     }
 
     /// Stop every share, when the server ends.
-    pub(crate) async fn stop_all(&mut self) {
-        for share in self.open.drain(..) {
-            if let Err(error) = share.provider.shutdown().await {
-                tracing::warn!(%error, id = share.id, "a share did not stop cleanly");
-            }
+    pub(crate) async fn stop_all(&self) {
+        let shares: Vec<Share> = self.lock().shares.drain(..).collect();
+        for share in shares {
+            stop_provider(share.provider).await;
         }
+    }
+}
+
+/// Whether `host` is this machine.
+fn is_loopback(host: &str) -> bool {
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    bare.eq_ignore_ascii_case("localhost")
+        || bare
+            .parse::<IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
+}
+
+async fn stop_provider(provider: Provider) {
+    if let Err(error) = provider.shutdown().await {
+        tracing::warn!(%error, "a share did not stop cleanly");
     }
 }
 
@@ -186,17 +253,30 @@ async fn spawn(origin: Origin, changes: Option<broadcast::Sender<Change>>) -> Re
     Ok(Provider::spawn(options).await?)
 }
 
-/// Refuse the folders that hold far more than an artifact: the root and the
-/// home folder. The model is told to share the folder that holds the
-/// artifact; this stops the worst slip.
-fn refuse_broad(folder: &Path) -> Result<()> {
-    let home: Option<PathBuf> = std::env::var_os("HOME").map(PathBuf::from);
-    let home = home.and_then(|home| std::fs::canonicalize(home).ok());
-    if folder.parent().is_none() || Some(folder) == home.as_deref() {
-        bail!(
-            "refusing to share {}: share the folder that holds the artifact, not the whole home or disk",
-            folder.display()
-        );
+#[cfg(test)]
+mod tests {
+    use super::is_loopback;
+
+    #[test]
+    fn only_this_machine_is_loopback() {
+        for host in [
+            "localhost",
+            "LOCALHOST",
+            "127.0.0.1",
+            "127.1.2.3",
+            "::1",
+            "[::1]",
+        ] {
+            assert!(is_loopback(host), "{host} is this machine");
+        }
+        for host in [
+            "box.lan",
+            "10.0.0.1",
+            "169.254.169.254",
+            "0.0.0.0",
+            "example.com",
+        ] {
+            assert!(!is_loopback(host), "{host} reaches past this machine");
+        }
     }
-    Ok(())
 }
