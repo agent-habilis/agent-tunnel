@@ -3,6 +3,7 @@
 use std::future::{self, Future};
 use std::io;
 use std::pin::pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
@@ -17,7 +18,8 @@ use super::{Link, Local, PipeError, codes, endpoint, local as local_end};
 
 const CHUNK: usize = 64 * 1024;
 
-/// How long a command has to end by itself after its stdin closes.
+/// How long a command has to end by itself after its stdin closes, and how long
+/// the last bytes of a peer that is gone have to be written.
 const GRACE: Duration = Duration::from_secs(2);
 
 type Input = Box<dyn AsyncRead + Send + Unpin>;
@@ -89,47 +91,15 @@ async fn reap(child: &mut Child) {
 
 async fn exchange(
     connection: &Connection,
-    (send, recv): (SendStream, RecvStream),
-    (input, output): (Input, Output),
+    streams: (SendStream, RecvStream),
+    local: (Input, Output),
     child: Option<&mut Child>,
 ) -> Result<(), PipeError> {
-    let has_child = child.is_some();
-    let (exited, has_exited) = oneshot::channel::<()>();
-    let mut exited = Some(exited);
-    let mut waiting = pin!(async {
-        match child {
-            Some(child) => child.wait().await.map(local_end::status_byte),
-            None => Ok(0),
-        }
-    });
-    let mut bytes = pin!(async {
-        tokio::try_join!(
-            outgoing(send, input),
-            incoming(recv, output, has_child, has_exited)
-        )
-    });
-
-    let mut status = None;
-    let wanted = loop {
-        tokio::select! {
-            moved = &mut bytes => break moved?.0,
-            ended = &mut waiting, if status.is_none() => {
-                status = Some(ended?);
-                if has_child && let Some(exited) = exited.take() {
-                    // The receiver is gone if the peer ended its direction.
-                    let _: Result<(), ()> = exited.send(());
-                }
-            }
-        }
+    let status = tokio::select! {
+        status = transfer(streams, local, child) => status?,
+        // No peer closes before it has our verdict, unless it gave up.
+        error = gone(connection) => return Err(error.into()),
     };
-    let status = match status {
-        // The peer wanted no more: a command that a closed pipe ended did not
-        // fail, and one that goes on works for nobody.
-        _ if !wanted => 0,
-        Some(status) => status,
-        None => waiting.await?,
-    };
-
     let theirs = verdicts(connection, status).await?;
     if status != 0 {
         return Err(PipeError::CommandFailed(status));
@@ -140,8 +110,73 @@ async fn exchange(
     Ok(())
 }
 
+/// Completes some time after the connection ends: what came before is still
+/// written, and an error that says more comes first.
+async fn gone(connection: &Connection) -> ConnectionError {
+    let error = connection.closed().await;
+    time::sleep(GRACE).await;
+    error
+}
+
+/// Move the bytes of both directions, and give the verdict on the local command.
+async fn transfer(
+    (send, recv): (SendStream, RecvStream),
+    (input, output): (Input, Output),
+    child: Option<&mut Child>,
+) -> Result<u8, PipeError> {
+    let has_child = child.is_some();
+    let (exited, has_exited) = oneshot::channel::<()>();
+    let mut exited = Some(exited);
+    let mut waiting = pin!(async {
+        match child {
+            Some(child) => child.wait().await.map(local_end::status_byte),
+            None => Ok(0),
+        }
+    });
+    let unwanted = AtomicBool::new(false);
+    let mut bytes = pin!(async {
+        tokio::try_join!(
+            async {
+                let mut input = input;
+                let wanted = outgoing(send, &mut input).await?;
+                // Said before the input closes: a command that this one ends
+                // must find it.
+                unwanted.store(!wanted, Ordering::Release);
+                Ok(())
+            },
+            incoming(recv, output, has_child, has_exited)
+        )
+    });
+
+    let mut status = None;
+    loop {
+        tokio::select! {
+            moved = &mut bytes => {
+                moved?;
+                break;
+            }
+            ended = &mut waiting, if status.is_none() => {
+                let ended = ended?;
+                // The peer wanted no more: a command that a closed pipe ended
+                // did not fail. One that ended before that did it by itself.
+                status = Some(if unwanted.load(Ordering::Acquire) { 0 } else { ended });
+                if has_child && let Some(exited) = exited.take() {
+                    // The receiver is gone if the peer ended its direction.
+                    let _: Result<(), ()> = exited.send(());
+                }
+            }
+        }
+    }
+    match status {
+        Some(status) => Ok(status),
+        // It works for nobody.
+        None if unwanted.load(Ordering::Acquire) => Ok(0),
+        None => Ok(waiting.await?),
+    }
+}
+
 /// The local input to the peer. False if the peer wanted no more of it.
-async fn outgoing(mut send: SendStream, mut input: Input) -> Result<bool, PipeError> {
+async fn outgoing(mut send: SendStream, input: &mut Input) -> Result<bool, PipeError> {
     let mut stopped = pin!(send.stopped());
     let mut chunk = vec![0; CHUNK];
     loop {

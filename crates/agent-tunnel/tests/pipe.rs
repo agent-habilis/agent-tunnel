@@ -7,8 +7,10 @@ use std::time::Duration;
 
 use agent_tunnel::pipe::{Link, Local, PipeError, PipeHost, guest, pump};
 use agent_tunnel::provider::Reach;
-use agent_tunnel_proto::PipeMode;
+use agent_tunnel_proto::{PIPE_ALPN, PipeHello, PipeMode, PipeReply, encode_head, read_head};
 use anyhow::{Context as _, Result};
+use habilis_network_iroh_webrtc_transport::iroh::endpoint::presets;
+use habilis_network_iroh_webrtc_transport::iroh::{Endpoint, RelayMode};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream, duplex, empty, sink};
 use tokio::sync::oneshot;
 use tokio::time::{sleep, timeout};
@@ -345,5 +347,151 @@ async fn only_the_first_guest_with_the_ticket_gets_the_pipe() -> Result<()> {
     .await?;
     sent?;
     got?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failure_counts_though_the_peer_reads_no_more() -> Result<()> {
+    // `sleep` keeps the stdout of the shell open, so only the peer that stops
+    // to read ends that direction.
+    let line = "sleep 5 & exit 7";
+    let (ours, theirs) = links(PipeMode::TwoWay).await?;
+    let (host, joined) = timeout(SOON, async {
+        tokio::join!(
+            pump::run(ours, command(line, PipeMode::TwoWay), forever()),
+            pump::run(theirs, command(line, PipeMode::TwoWay), forever()),
+        )
+    })
+    .await?;
+    for result in [host, joined] {
+        assert!(
+            matches!(
+                result,
+                Err(PipeError::CommandFailed(7) | PipeError::PeerCommandFailed(7))
+            ),
+            "a command that failed by itself is a failure, got {result:?}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_peer_that_leaves_ends_the_wait_for_a_command() -> Result<()> {
+    let (ours, theirs) = links(PipeMode::TwoWay).await?;
+    // Both directions end at once, and the command goes on.
+    let local = command("exec sleep 60 >&-", PipeMode::TwoWay);
+    let host = pump::run(ours, local, forever());
+    let joined = pump::run(
+        theirs,
+        Ok(Local::new(empty(), sink())),
+        sleep(Duration::from_secs(1)),
+    );
+    let (host, _) = timeout(SOON, async { tokio::join!(host, joined) }).await?;
+    assert!(
+        matches!(host, Err(PipeError::PeerStopped)),
+        "nobody waits for the command any more, got {host:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_peer_that_leaves_ends_a_write_that_blocks() -> Result<()> {
+    let (ours, theirs) = links(PipeMode::OneWay).await?;
+    let input = std::io::Cursor::new(b"hello".to_vec());
+    let sender = pump::run(
+        ours,
+        Ok(Local::new(input, sink())),
+        sleep(Duration::from_secs(1)),
+    );
+    // The output takes 1 byte, and nobody reads it.
+    let (output, _stdout) = duplex(1);
+    let receiver = pump::run(theirs, Ok(Local::new(empty(), output)), forever());
+    let (_, got) = timeout(SOON, async { tokio::join!(sender, receiver) }).await?;
+    assert!(matches!(got, Err(PipeError::PeerStopped)), "got {got:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_peer_that_hangs_up_does_not_block_the_guest() -> Result<()> {
+    let mode = PipeMode::OneWay;
+    let host = PipeHost::bind(Reach::Local, mode).await?;
+    let endpoint: Endpoint = Endpoint::builder(presets::Minimal)
+        .relay_mode(RelayMode::Disabled)
+        .bind()
+        .await?;
+    let guests = async {
+        // The guest is connected, and says hello after the other one is gone.
+        let guest = endpoint.connect(host.address(), PIPE_ALPN).await?;
+        let silent = endpoint.connect(host.address(), PIPE_ALPN).await?;
+        silent.close(0u32.into(), b"");
+        sleep(Duration::from_millis(500)).await;
+        let (mut send, mut recv) = guest.open_bi().await?;
+        let token = host.token();
+        send.write_all(&encode_head(&PipeHello { token, mode })?)
+            .await?;
+        let reply: PipeReply = read_head(&mut recv).await?;
+        anyhow::Ok(reply)
+    };
+    let (link, reply) = timeout(Duration::from_secs(5), async {
+        tokio::join!(host.accept(), guests)
+    })
+    .await
+    .context("the host answers the guest")?;
+    link?;
+    assert_eq!(reply?, PipeReply::Accepted, "the ticket is not used yet");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_host_gives_1_link_to_all_its_callers() -> Result<()> {
+    let mode = PipeMode::OneWay;
+    let host = PipeHost::bind(Reach::Local, mode).await?;
+    let joining = guest::join(Reach::Local, host.address(), host.token(), mode);
+    let (first, second, guest) = Box::pin(timeout(SOON, async {
+        tokio::join!(host.accept(), host.accept(), joining)
+    }))
+    .await
+    .context("the call that got no guest ends too")?;
+    guest?;
+    let (won, lost) = if first.is_ok() {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    assert!(won.is_ok(), "1 of the calls has the guest, got {won:?}");
+    assert!(
+        matches!(lost, Err(PipeError::Taken)),
+        "the ticket is used, got {lost:?}"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_signal_ends_the_wait_for_a_ticket_on_stdin() -> Result<()> {
+    use std::os::unix::process::ExitStatusExt as _;
+    use std::process::Stdio;
+
+    use tokio::process::Command;
+
+    let mut recv = Command::new(env!("CARGO_BIN_EXE_agent-tunnel"))
+        .args(["pipe", "recv", "-"])
+        .stdin(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
+    // Held open: a terminal does not end by itself.
+    let _stdin = recv.stdin.take();
+    let pid = recv.id().context("it runs")?.to_string();
+    // The time to start, and to reach the read.
+    sleep(Duration::from_secs(2)).await;
+    Command::new("kill").args(["-TERM", &pid]).status().await?;
+    let status = timeout(SOON, recv.wait())
+        .await
+        .context("SIGTERM ends it")??;
+    // On a slow machine the signal can come before the program handles it.
+    assert!(
+        status.code() == Some(143) || status.signal() == Some(15),
+        "a shell sees the status of the signal, got {status:?}"
+    );
     Ok(())
 }

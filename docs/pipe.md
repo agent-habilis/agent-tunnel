@@ -116,7 +116,9 @@ Rules:
   that the side was stopped, failed, or refused the guest. Any other end of the
   connection is an error, never an EOF.
 - **Bytes that nobody wants.** When a command ends, or closes its stdin, its side
-  stops the stream. The peer ends that direction with no error.
+  stops the stream. The peer ends that direction with no error, and does not
+  count how its command ends after that. A command that failed before is still a
+  failure.
 - **A signal.** SIGHUP, SIGINT and SIGTERM close the connection with a code of
   their own: the other side exits 3.
 - **No delay.** Each read is written and flushed at once. A chat line must not
@@ -125,7 +127,8 @@ Rules:
   gone without a word is an error after 30 s.
 
 When the peer ends its direction, the stdin of the local command is closed. If
-the connection is gone, the command gets 2 s to exit, then it is killed.
+the connection is gone, the last bytes get 2 s to be written; then the command
+gets 2 s to exit, and is killed.
 
 The process exits with `process::exit`, as `mcp` does: a blocked stdin read
 would hold the runtime.

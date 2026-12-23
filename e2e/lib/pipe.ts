@@ -39,6 +39,19 @@ export class PipeEnd {
     });
   }
 
+  /** Wait until stdout has this text: the bytes flow. */
+  async receives(text: string) {
+    await until(`${this.name} receives ${JSON.stringify(text)}`, async () => (await Bun.file(this.out).text()) === text);
+  }
+
+  /** Write to a stdin that is a `pipe`, and leave it open. */
+  async write(text: string) {
+    const { stdin } = this.proc;
+    if (!stdin || typeof stdin === "number") throw new Error(`the stdin of ${this.name} is not a pipe`);
+    stdin.write(text);
+    await stdin.flush();
+  }
+
   kill(signal: "SIGTERM" | "SIGKILL") {
     this.proc.kill(signal);
   }

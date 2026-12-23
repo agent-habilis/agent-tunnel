@@ -28,13 +28,11 @@ async function failure(ctx: Context) {
 }
 
 async function stopped(ctx: Context) {
-  // It says when the bytes flow, so the signal comes in the middle of the pipe.
-  const sender = new PipeEnd(ctx, "stopped-send", ["send", "--", "sh", "-c", "echo started >&2; exec sleep 60"]);
+  const sender = new PipeEnd(ctx, "stopped-send", ["send", "--", "sh", "-c", "echo started; exec sleep 60"]);
   const receiver = new PipeEnd(ctx, "stopped-recv", ["recv", await sender.ticket()]);
-  await Bun.sleep(4_000);
+  await receiver.receives("started\n");
   sender.kill("SIGTERM");
   const [sent, got] = await Promise.all([sender.ended(), receiver.ended()]);
-  assert(sent.stderr === "started\n", `the receiver was there before the signal (got ${sent.stderr})`);
   assert(sent.code === 143, `a signal is in the exit status (got ${sent.code})`);
   assert(got.code === 3, `the receiver learns that the sender was stopped (got ${got.code}: ${got.stderr})`);
   ctx.log("a stopped sender is not an end of file");
@@ -43,11 +41,12 @@ async function stopped(ctx: Context) {
 async function killed(ctx: Context) {
   const sender = new PipeEnd(ctx, "killed-send", ["send"], "pipe");
   const receiver = new PipeEnd(ctx, "killed-recv", ["recv", await sender.ticket()]);
-  await Bun.sleep(4_000);
+  await sender.write("started\n");
+  await receiver.receives("started\n");
   sender.kill("SIGKILL");
   const [, got] = await Promise.all([sender.ended(), receiver.ended()]);
   assert(got.code === 1, `a sender that dies is an error, not an end of file (got ${got.code})`);
-  assert(got.stderr.includes("connection was lost"), `and the receiver was connected (got ${got.stderr})`);
+  assert(got.stderr.includes("connection was lost"), `and it says so (got ${got.stderr})`);
   ctx.log("a killed sender is an error");
 }
 

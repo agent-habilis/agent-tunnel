@@ -144,7 +144,10 @@ export const HomePage = component(function* HomePage() {
           Pipe a command on one machine into a command on another. The bytes go peer to peer, encrypted, and nothing is stored.
         </div>
         {steps(PIPE_STEPS)}
-        <div class="quiet">The first command prints the ticket. A ticket works once.</div>
+        <div class="quiet">
+          The first command prints the ticket. A ticket works once. A transfer that fails can leave a part of the files: use{' '}
+          <code>set -o pipefail</code>, and check the exit status first.
+        </div>
       </section>
 
       <div class="span-12 section-head" id="features">

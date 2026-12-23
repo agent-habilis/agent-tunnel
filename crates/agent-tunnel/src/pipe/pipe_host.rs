@@ -7,6 +7,7 @@ use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
     Connection, Incoming, RecvStream, SendStream,
 };
 use habilis_network_iroh_webrtc_transport::iroh::{Endpoint, EndpointAddr};
+use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 use tokio::time;
 
@@ -27,6 +28,8 @@ pub struct PipeHost {
     endpoint: Endpoint,
     token: [u8; PIPE_TOKEN_LEN],
     mode: PipeMode,
+    /// True once a guest has the pipe. Held by the call that waits for one.
+    taken: Mutex<bool>,
 }
 
 /// A peer that said hello, before the answer.
@@ -59,6 +62,7 @@ impl PipeHost {
             endpoint,
             token,
             mode,
+            taken: Mutex::new(false),
         })
     }
 
@@ -88,11 +92,15 @@ impl PipeHost {
     }
 
     /// Wait for the first peer with the token. Every other one is refused,
-    /// before it and after it.
+    /// before it and after it. A second call waits for the first one.
     ///
     /// # Errors
-    /// The endpoint closed.
+    /// The endpoint closed, or an earlier call got the guest.
     pub async fn accept(&self) -> Result<Link, PipeError> {
+        let mut taken = self.taken.lock().await;
+        if *taken {
+            return Err(PipeError::Taken);
+        }
         // Side by side: a peer that says nothing does not block the others.
         let mut hellos = JoinSet::new();
         loop {
@@ -101,8 +109,12 @@ impl PipeHost {
                     let incoming = incoming.ok_or(PipeError::Stopped)?;
                     hellos.spawn(greeted(incoming));
                 }
-                Some(Ok(Some(caller))) = hellos.join_next() => {
+                // Any result, and not only a caller: a pattern that does not
+                // match turns the branch off until the next peer dials.
+                Some(greeted) = hellos.join_next() => {
+                    let Ok(Some(caller)) = greeted else { continue };
                     if let Some(link) = self.answer(caller).await {
+                        *taken = true;
                         tokio::spawn(refuse_the_rest(self.endpoint.clone(), self.token, hellos));
                         return Ok(link);
                     }
@@ -189,7 +201,8 @@ async fn refuse_the_rest(
                 let Some(incoming) = incoming else { return };
                 hellos.spawn(greeted(incoming));
             }
-            Some(Ok(Some(caller))) = hellos.join_next() => {
+            Some(greeted) = hellos.join_next() => {
+                let Ok(Some(caller)) = greeted else { continue };
                 let reply = if same_token(token, caller.hello.token) {
                     PipeReply::Taken
                 } else {

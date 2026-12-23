@@ -6,7 +6,7 @@
 use std::ffi::OsString;
 use std::fs;
 use std::future;
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -176,10 +176,16 @@ async fn join(
     signal: watch::Receiver<Option<u8>>,
 ) -> Result<()> {
     let ticket = if ticket == "-" && mode == PipeMode::OneWay {
+        use tokio::io::AsyncReadExt as _;
+
         let mut text = String::new();
-        io::stdin()
-            .read_to_string(&mut text)
-            .context("read the ticket from stdin")?;
+        let mut stdin = tokio::io::stdin();
+        tokio::select! {
+            read = stdin.read_to_string(&mut text) => {
+                read.context("read the ticket from stdin")?;
+            }
+            () = stopped(signal.clone()) => return Err(PipeError::Stopped.into()),
+        }
         text
     } else {
         ticket
@@ -219,7 +225,7 @@ impl TicketFile {
     fn write(path: &Path, ticket: &str) -> Result<Self> {
         let mut draft = path.as_os_str().to_owned();
         draft.push(format!(".{}", std::process::id()));
-        let draft = Self(draft.into());
+        let draft = PathBuf::from(draft);
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -228,7 +234,9 @@ impl TicketFile {
             options.mode(0o600);
         }
         let named = || format!("write the ticket to {}", path.display());
-        let mut file = options.open(&draft.0).with_context(named)?;
+        let mut file = options.open(&draft).with_context(named)?;
+        // Only now is the draft ours to remove.
+        let draft = Self(draft);
         writeln!(file, "{ticket}").with_context(named)?;
         // Unlike a rename, a link fails if the file is there.
         fs::hard_link(&draft.0, path).with_context(named)?;
@@ -357,6 +365,20 @@ mod tests {
         );
         drop(file);
         assert!(!path.exists(), "the pipe is over: so is its ticket");
+        Ok(())
+    }
+
+    #[test]
+    fn a_draft_of_another_program_is_not_removed() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("ticket");
+        let draft = dir.path().join(format!("ticket.{}", std::process::id()));
+        fs::write(&draft, "theirs")?;
+        assert!(
+            TicketFile::write(&path, "pipe_x").is_err(),
+            "the name of the draft is taken"
+        );
+        assert_eq!(fs::read_to_string(&draft)?, "theirs", "and it is as before");
         Ok(())
     }
 }
