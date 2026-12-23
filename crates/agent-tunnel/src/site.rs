@@ -132,12 +132,22 @@ impl Site {
             return fixed(404, vec![], "not found");
         }
         // A file's site: the root lists the file, and only its own path
-        // finds anything.
+        // finds anything, and only while that path is the file itself: a
+        // symlink or a folder swapped in under its name serves nothing.
         if let Some(only) = &self.only {
             if relative.as_os_str().is_empty() {
                 return self.listing(&self.root, &relative, body).await;
             }
-            if relative != Path::new(only) {
+            let path = self.root.join(only);
+            let is_only =
+                relative == Path::new(only) && !request_path(&request.path).ends_with('/');
+            let is_itself = tokio::fs::canonicalize(&path)
+                .await
+                .is_ok_and(|real| real == path);
+            let is_file = tokio::fs::symlink_metadata(&path)
+                .await
+                .is_ok_and(|metadata| metadata.is_file());
+            if !(is_only && is_itself && is_file) {
                 return fixed(404, vec![], "not found");
             }
         }
@@ -730,6 +740,77 @@ mod tests {
         assert!(
             !html.contains("secret.txt") && !html.contains("href=\"index.html\""),
             "no other name of the folder shows: {html}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_file_site_finds_its_file_by_any_spelling_of_its_path() -> Result<()> {
+        let dir = tempdir()?;
+        fs::write(dir.path().join("report.html"), "report")?;
+        let site = Site::open_file(&dir.path().join("report.html"))?;
+        for path in [
+            "/%72eport.html",
+            "/./report.html",
+            "/report.html?agent-tunnel-listing",
+        ] {
+            assert!(
+                matches!(site.answer(&get(path)).await, Answer::File { .. }),
+                "{path} names the file"
+            );
+        }
+        assert_eq!(
+            fixed_status(&site, "/report.html/").await,
+            404,
+            "a file is no folder: its relative links would resolve 1 level deep"
+        );
+        let (_, html) = listing_of(site.answer(&get("/?agent-tunnel-listing")).await)?;
+        assert!(
+            html.contains("report.html"),
+            "the listing query lists the file too"
+        );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_file_site_serves_nothing_once_its_name_is_swapped() -> Result<()> {
+        let dir = tempdir()?;
+        let report = dir.path().join("report.html");
+        fs::write(&report, "report")?;
+        fs::write(dir.path().join("secret.txt"), "secret")?;
+        fs::create_dir(dir.path().join("sub"))?;
+        fs::write(dir.path().join("sub/index.html"), "sub")?;
+        let site = Site::open_file(&report)?;
+
+        fs::remove_file(&report)?;
+        symlink(dir.path().join("secret.txt"), &report)?;
+        assert_eq!(
+            fixed_status(&site, "/report.html").await,
+            404,
+            "a link to another file of the folder serves nothing"
+        );
+
+        fs::remove_file(&report)?;
+        symlink(dir.path().join("sub"), &report)?;
+        assert_eq!(
+            fixed_status(&site, "/report.html").await,
+            404,
+            "a link to a folder"
+        );
+        assert_eq!(
+            fixed_status(&site, "/report.html/").await,
+            404,
+            "nor its index"
+        );
+
+        fs::remove_file(&report)?;
+        fs::create_dir(&report)?;
+        fs::write(report.join("index.html"), "x")?;
+        assert_eq!(
+            fixed_status(&site, "/report.html/").await,
+            404,
+            "a folder swapped in under the name serves nothing"
         );
         Ok(())
     }
