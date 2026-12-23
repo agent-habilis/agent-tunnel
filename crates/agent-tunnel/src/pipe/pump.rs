@@ -3,7 +3,6 @@
 use std::future::{self, Future};
 use std::io;
 use std::pin::pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
@@ -11,7 +10,7 @@ use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
 };
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::process::Child;
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 use tokio::time;
 
 use super::{Link, Local, PipeError, codes, endpoint, local as local_end};
@@ -122,26 +121,23 @@ async fn gone(connection: &Connection) -> ConnectionError {
 async fn transfer(
     (send, recv): (SendStream, RecvStream),
     (input, output): (Input, Output),
-    child: Option<&mut Child>,
+    mut child: Option<&mut Child>,
 ) -> Result<u8, PipeError> {
     let has_child = child.is_some();
     let (exited, has_exited) = oneshot::channel::<()>();
     let mut exited = Some(exited);
-    let mut waiting = pin!(async {
-        match child {
-            Some(child) => child.wait().await.map(local_end::status_byte),
-            None => Ok(0),
-        }
-    });
-    let unwanted = AtomicBool::new(false);
+    let unwanted = Notify::new();
+    let looked = Notify::new();
     let mut bytes = pin!(async {
         tokio::try_join!(
             async {
                 let mut input = input;
-                let wanted = outgoing(send, &mut input).await?;
-                // Said before the input closes: a command that this one ends
-                // must find it.
-                unwanted.store(!wanted, Ordering::Release);
+                if !outgoing(send, &mut input).await? {
+                    // The input stays open until the loop looked at the command:
+                    // one that ended by then did not end because of it.
+                    unwanted.notify_one();
+                    looked.notified().await;
+                }
                 Ok(())
             },
             incoming(recv, output, has_child, has_exited)
@@ -149,29 +145,46 @@ async fn transfer(
     });
 
     let mut status = None;
+    // The peer wanted no more: a command that a closed pipe ends does not fail,
+    // and one that goes on works for nobody.
+    let mut excused = false;
     loop {
         tokio::select! {
             moved = &mut bytes => {
                 moved?;
                 break;
             }
-            ended = &mut waiting, if status.is_none() => {
-                let ended = ended?;
-                // The peer wanted no more: a command that a closed pipe ended
-                // did not fail. One that ended before that did it by itself.
-                status = Some(if unwanted.load(Ordering::Acquire) { 0 } else { ended });
-                if has_child && let Some(exited) = exited.take() {
-                    // The receiver is gone if the peer ended its direction.
-                    let _: Result<(), ()> = exited.send(());
+            () = unwanted.notified() => {
+                if status.is_none() && let Some(child) = &mut child {
+                    status = child.try_wait()?.map(local_end::status_byte);
                 }
+                excused = true;
+                looked.notify_one();
             }
+            ended = ended(&mut child), if status.is_none() => {
+                status = Some(if excused { 0 } else { ended? });
+            }
+        }
+        if has_child
+            && status.is_some()
+            && let Some(exited) = exited.take()
+        {
+            // The receiver is gone if the peer ended its direction.
+            let _: Result<(), ()> = exited.send(());
         }
     }
     match status {
         Some(status) => Ok(status),
-        // It works for nobody.
-        None if unwanted.load(Ordering::Acquire) => Ok(0),
-        None => Ok(waiting.await?),
+        None if excused => Ok(0),
+        None => Ok(ended(&mut child).await?),
+    }
+}
+
+/// The status of the command, once it ends. With no command, 0 at once.
+async fn ended(child: &mut Option<&mut Child>) -> io::Result<u8> {
+    match child {
+        Some(child) => child.wait().await.map(local_end::status_byte),
+        None => Ok(0),
     }
 }
 
