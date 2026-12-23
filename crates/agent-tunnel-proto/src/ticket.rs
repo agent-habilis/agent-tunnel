@@ -1,9 +1,9 @@
 use std::str;
 
-use data_encoding::BASE64URL_NOPAD;
 use habilis_network_iroh_webrtc_transport::iroh_base::{EndpointId, RelayUrl};
 
 use crate::ProtoError;
+use crate::checked::{decode_checked, encode_checked};
 
 /// What a browser needs to reach the provider: its endpoint id and 1 relay to
 /// meet it on.
@@ -28,32 +28,6 @@ pub struct Ticket {
 const TICKET_VERSION: u8 = 1;
 const ID_LEN: usize = 32;
 const RELAY_LEN_LEN: usize = 2;
-const CHECKSUM_LEN: usize = 4;
-
-/// `payload ‖ crc32(payload)(u32 LE)`, in base64url with no padding.
-///
-/// The checksum is there for a typo or a cut-off paste, not for security.
-fn encode_checked(mut payload: Vec<u8>) -> String {
-    let checksum = crc32fast::hash(&payload);
-    payload.extend_from_slice(&checksum.to_le_bytes());
-    BASE64URL_NOPAD.encode(&payload)
-}
-
-/// The payload of [`encode_checked`], with its checksum verified.
-fn decode_checked(encoded: &str) -> Result<Vec<u8>, ProtoError> {
-    let mut payload = BASE64URL_NOPAD
-        .decode(encoded.as_bytes())
-        .map_err(|_| ProtoError::Ticket("is not valid base64url"))?;
-    let checksum = payload
-        .len()
-        .checked_sub(CHECKSUM_LEN)
-        .map(|end| payload.split_off(end))
-        .ok_or(ProtoError::Ticket("is truncated"))?;
-    if checksum != crc32fast::hash(&payload).to_le_bytes() {
-        return Err(ProtoError::Ticket("has a typo or is cut off"));
-    }
-    Ok(payload)
-}
 
 impl Ticket {
     /// `version(1) ‖ id(32) ‖ relay_len(u16 LE) ‖ relay(utf8) ‖ crc32(u32 LE)`,
