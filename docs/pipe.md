@@ -186,7 +186,8 @@ to agent-gossip.
   no direct path is possible, the relay carries the bytes, encrypted.
 
 - A **Pipe** link in the bar, between Install and Features.
-- No new feature card: the 8 cards fill 2 rows of 4, and a 9th would sit alone.
+- 2 new feature cards, **Pipe between agents** and **Agent apps**, each 2 columns
+  wide: they fill a row under the 2 rows of 4.
 - The **Encrypted** card says that every tunnel runs inside a WebRTC data
   channel. That is not true of a pipe: "Every tunnel runs over QUIC with
   TLS 1.3, peer to peer."

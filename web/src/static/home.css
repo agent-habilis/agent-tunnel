@@ -169,6 +169,12 @@ textarea,
 .i-earth {
   --i: url("/icons/earth.svg");
 }
+.i-terminal {
+  --i: url("/icons/terminal.svg");
+}
+.i-bot {
+  --i: url("/icons/bot.svg");
+}
 .i-copy {
   --i: url("/icons/copy.svg");
 }

@@ -21,6 +21,7 @@ const PIPE_STEPS = [
   { label: 'Or connect a command in both directions', command: 'agent-tunnel pipe open -- some-stdio-server' },
 ]
 
+/** 8 cards in rows of 4, then 2 `wide` ones that fill a row of their own. */
 const FEATURES = [
   {
     icon: 'network',
@@ -49,6 +50,22 @@ const FEATURES = [
     icon: 'earth',
     title: 'Multi-machine',
     text: 'Same host, the local network, or across the public internet, with a relay as the fallback.',
+  },
+  {
+    icon: 'terminal',
+    title: 'Pipe between agents',
+    text: 'Pipe a command on one machine into a command on another, or connect 2 commands in both directions. Agents can chat over it too.',
+    wide: true,
+  },
+  {
+    icon: 'bot',
+    title: 'Agent apps',
+    text: [
+      '',
+      'agent-tunnel mcp',
+      ' gives Claude, Codex, Cursor and opencode the shares as tools: an agent shares what it made, and hands you the link.',
+    ],
+    wide: true,
   },
 ] as const
 
@@ -134,7 +151,7 @@ export const HomePage = component(function* HomePage() {
         <h2 class="h1">Features</h2>
       </div>
       {FEATURES.map((feature) => (
-        <section class="card feature span-3 md-3">
+        <section class={`card feature ${'wide' in feature ? 'span-6' : 'span-3'} md-3`}>
           <span class="i-badge" dataset={{ hue: 'blue' }} attrs={hidden}>
             <span class={`i i-${feature.icon}`}></span>
           </span>
