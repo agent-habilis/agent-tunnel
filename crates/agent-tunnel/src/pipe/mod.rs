@@ -8,13 +8,13 @@
 mod codes;
 mod endpoint;
 pub mod guest;
-mod host;
 mod link;
 mod local;
 mod pipe_error;
+mod pipe_host;
 pub mod pump;
 
-pub use host::PipeHost;
 pub use link::Link;
 pub use local::Local;
 pub use pipe_error::PipeError;
+pub use pipe_host::PipeHost;

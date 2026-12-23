@@ -2,7 +2,7 @@
 //! the link. `mcp` serves the same to agent apps over MCP.
 
 mod mcp;
-mod pipe_cli;
+mod pipe_command;
 
 use std::io;
 use std::path::PathBuf;
@@ -54,7 +54,7 @@ enum Command {
     },
     /// Pipe bytes between 2 machines: a command on one, a command on the other.
     #[command(subcommand)]
-    Pipe(pipe_cli::PipeCommand),
+    Pipe(pipe_command::PipeCommand),
     /// Serve MCP on stdio, for an agent app to share a folder or a port and
     /// get its link.
     Mcp {
