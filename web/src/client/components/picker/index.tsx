@@ -12,7 +12,7 @@ import { endProgress, showError, startProgress } from '../toast/index.tsx'
 import { filesSource, liveSource, pickedEntries, snapshotSource, type FileSource } from '../../utils/sources.ts'
 import { dashboard } from '../../routes.tsx'
 import { moveTo, screenLink } from '../../screen.ts'
-import { cancelStart, phase, session, share } from '../../state.ts'
+import { cancelStart, phase, ready, session, share } from '../../state.ts'
 
 type Kind = 'folder' | 'files'
 
@@ -39,7 +39,7 @@ export const Picker = component<{ landing?: boolean }>(function* Picker(props) {
   }
 
   const render = () => {
-    const busy = phase.value !== 'idle'
+    const busy = phase.value !== 'idle' || !ready.value
     const id = (name: string) => (props.landing ? name : undefined)
     const current = session.value
     // This tab shares already, on the landing page: lead back to the dashboard. The

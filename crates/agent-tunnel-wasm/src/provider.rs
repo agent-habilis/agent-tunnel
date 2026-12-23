@@ -9,8 +9,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use agent_tunnel_proto::{
-    Change, HTTP_ALPN, Headers, RequestHead, ResponseHead, SIGNAL_ALPN, Ticket, encode_head,
-    read_head, relay_ladder,
+    CUT_BODY, Change, HTTP_ALPN, Headers, RequestHead, ResponseHead, SIGNAL_ALPN, Ticket,
+    encode_head, read_head, relay_map,
 };
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
     Connection, Incoming, RecvStream, SendStream,
@@ -82,7 +82,7 @@ impl Provider {
         let hub = BrowserHubTransport::new(local);
         let handle = WebRtcHandle::new(Arc::clone(&hub));
 
-        let builder = online_builder(key, relay_ladder())
+        let builder = online_builder(key, relay_map(None))
             .alpns(vec![SIGNAL_ALPN.to_vec(), HTTP_ALPN.to_vec()]);
         let transport = handle.transport();
         let selector = handle.path_selector();
@@ -356,8 +356,18 @@ async fn serve_http(connection: &Connection, handler: &Function, tally: &Tally) 
         let handler = handler.clone();
         let tally = tally.clone();
         spawn_local(async move {
-            if let Err(error) = exchange(&handler, send, recv, &tally).await {
-                web_sys::console::debug_1(&error);
+            let mut send = send;
+            match exchange(&handler, &mut send, recv, &tally).await {
+                // Let the viewer read the tail before the stream drops.
+                Ok(()) if send.finish().is_ok() => {
+                    send.stopped().await.ok();
+                }
+                Ok(()) => {}
+                // A drop finishes the stream, and a cut body then looks complete.
+                Err(error) => {
+                    send.reset(CUT_BODY.into()).ok();
+                    web_sys::console::debug_1(&error);
+                }
             }
         });
     }
@@ -365,7 +375,7 @@ async fn serve_http(connection: &Connection, handler: &Function, tally: &Tally) 
 
 async fn exchange(
     handler: &Function,
-    mut send: SendStream,
+    send: &mut SendStream,
     mut recv: RecvStream,
     tally: &Tally,
 ) -> Result<(), JsValue> {
@@ -396,12 +406,8 @@ async fn exchange(
 
     let body = Reflect::get(&reply, &JsValue::from_str("body"))?;
     if !body.is_null() && !body.is_undefined() {
-        pump(&body, &mut send, tally).await?;
+        pump(&body, send, tally).await?;
     }
-    send.finish()
-        .map_err(|error| err("finish the response", &error))?;
-    // Let the viewer read the tail before the stream drops.
-    send.stopped().await.ok();
     Ok(())
 }
 

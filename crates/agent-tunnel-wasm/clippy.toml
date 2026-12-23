@@ -49,6 +49,8 @@ allowed-duplicate-crates = [
   "syn",
   "thiserror",
   "thiserror-impl",
+  # iroh 1.7: `n0-dns-resolver` uses lru 0.18, `iroh-relay` uses lru 0.19.
+  "lru",
   # 2 lines of `embedded-io` under the network stack.
   "embedded-io",
   # 2 generations of the platform bindings.

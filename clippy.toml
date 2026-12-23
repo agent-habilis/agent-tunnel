@@ -54,6 +54,8 @@ allowed-duplicate-crates = [
   "sha2",
   "signature",
   "spki",
+  # iroh 1.7: n0-dns-resolver is on lru 0.18, iroh-relay on lru 0.19.
+  "lru",
   # Proc-macro and error crates of 2 major versions.
   "syn",
   "synstructure",

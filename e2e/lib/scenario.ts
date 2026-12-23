@@ -5,8 +5,10 @@ import { join } from "node:path";
 import type { Server } from "bun";
 
 import { REPO_ROOT } from "./build";
+import { type Browser, browserKind } from "./browser";
 import { Chrome } from "./chrome";
 import { Provider } from "./provider";
+import { Safari } from "./safari";
 import { Forward, pushFile, pushFolder, REMOTE, REMOTE_ROOT } from "./remote";
 import { stamp } from "./wait";
 
@@ -15,6 +17,8 @@ export type Scenario = {
   /** One line: what it checks. */
   checks: string;
   timeoutMs?: number;
+  /** Why only Chrome can run this, such as a DevTools command. A Safari run skips it. */
+  chromeOnly?: string;
   run(ctx: Context): Promise<void>;
 };
 
@@ -34,7 +38,7 @@ export class Context {
   readonly runnerLog: string;
   private readonly started = Date.now();
   private readonly providers: Provider[] = [];
-  private readonly browsers: Chrome[] = [];
+  private readonly browsers: Browser[] = [];
   private readonly servers: Server<undefined>[] = [];
   private readonly forwards: Forward[] = [];
   /** In a remote run: each local folder that a provider shares → its copy on the host. */
@@ -104,6 +108,25 @@ export class Context {
     });
     this.browsers.push(chrome);
     return chrome;
+  }
+
+  /**
+   * A browser of the kind under test (`E2E_BROWSER`), for a viewer or a provider tab. A scenario
+   * that needs a Chrome whatever the kind asks `chrome`.
+   */
+  async browser(name: string): Promise<Browser> {
+    const kind = browserKind();
+    if (kind === "chrome") return this.chrome(name);
+    if (REMOTE) throw new Error(`E2E_BROWSER=${kind} does not run with E2E_REMOTE`);
+    mkdirSync(join(this.dir, name), { recursive: true });
+    const safari = await Safari.launch(kind, name, {
+      runId: this.opts.runId,
+      dir: join(this.dir, name),
+      verbose: this.opts.verbose,
+      record: (message) => this.record(message),
+    });
+    this.browsers.push(safari);
+    return safari;
   }
 
   /**

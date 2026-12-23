@@ -1,5 +1,5 @@
 import type { Scenario } from "../lib/scenario";
-import { frameFetch, h1Is, inFrame } from "../lib/viewer";
+import { frameFetch, h1Is, inFrame, onWebRtc } from "../lib/viewer";
 import { assert, holds } from "../lib/wait";
 
 export default {
@@ -9,9 +9,10 @@ export default {
     const dir = ctx.folder("site", { "index.html": "<h1>Before</h1>" });
     const provider = await ctx.provider("provider", ["folder", dir, "--no-watch"]);
     assert(!provider.proc.printed(/reloads the open pages/), "the provider does not offer hot reload");
-    const tab = await (await ctx.chrome("viewer")).page();
+    const tab = await (await ctx.browser("viewer")).page();
     await tab.goto(provider.link);
     await h1Is(tab, "Before");
+    await onWebRtc(tab);
     await inFrame(tab, "win.marked = true");
 
     ctx.write(dir, "index.html", "<h1>After</h1>");

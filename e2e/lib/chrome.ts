@@ -5,6 +5,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Browser, BrowserOptions, Page } from "./browser";
 import { Forward, REMOTE, REMOTE_CHROME, REMOTE_ROOT, remoteArgv, remoteKill } from "./remote";
 import { markedEnv } from "./sandbox";
 import { freePort, stamp, until } from "./wait";
@@ -17,15 +18,11 @@ const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/M
  */
 const SANDBOX_FLAGS = process.env.CI ? ["--no-sandbox"] : [];
 
-export type ChromeOptions = {
-  runId: string;
-  /** The profile goes in `<dir>/profile`, the console log in `<dir>/console.log`. */
-  dir: string;
-  verbose?: boolean;
-  record: (message: string) => void;
-};
+export type ChromeOptions = BrowserOptions;
 
-export class Chrome {
+export class Chrome implements Browser {
+  readonly kind = "chrome";
+
   private constructor(
     readonly name: string,
     /** Stops the browser, and resolves once it is gone. */
@@ -93,6 +90,9 @@ export class Chrome {
         "--remote-debugging-port=0",
         `--user-data-dir=${profile}`,
         "--no-first-run",
+        // A Safari tab cannot resolve the mDNS names that Chrome gives its host candidates in
+        // place of IPs, so the 2 browsers could not connect on a machine with no multicast.
+        "--disable-features=WebRtcHideLocalIpsWithMdns",
         ...SANDBOX_FLAGS,
         "about:blank",
       ],
@@ -111,19 +111,19 @@ export class Chrome {
   }
 
   /** The first tab. */
-  async page(): Promise<Page> {
+  async page(): Promise<ChromePage> {
     const targets: Target[] = await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json();
     const first = targets.find((target) => target.type === "page");
     if (!first) throw new Error(`${this.name} has no tab`);
-    return Page.connect(first.webSocketDebuggerUrl, this.consoleLine);
+    return ChromePage.connect(first.webSocketDebuggerUrl, this.consoleLine);
   }
 
   /** A new tab on `url`. */
-  async newPage(url = "about:blank"): Promise<Page> {
+  async newPage(url = "about:blank"): Promise<ChromePage> {
     const target: Target = await (
       await fetch(`http://127.0.0.1:${this.port}/json/new?${encodeURIComponent(url)}`, { method: "PUT" })
     ).json();
-    return Page.connect(target.webSocketDebuggerUrl, this.consoleLine);
+    return ChromePage.connect(target.webSocketDebuggerUrl, this.consoleLine);
   }
 
   /**
@@ -135,7 +135,7 @@ export class Chrome {
       const targets: Target[] = await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json();
       return targets.find((each) => each.type === "page" && each.url.endsWith(suffix));
     });
-    return Page.connect(target.webSocketDebuggerUrl, this.consoleLine);
+    return ChromePage.connect(target.webSocketDebuggerUrl, this.consoleLine);
   }
 
   private readonly consoleLine = (line: string) => {
@@ -169,20 +169,20 @@ type Message = {
 type Evaluated = { result: RemoteObject; exceptionDetails?: ExceptionDetails };
 
 /** 1 tab: `send` a command and wait for its result. Console output goes to the browser's log. */
-export class Page {
+export class ChromePage implements Page {
   private nextId = 1;
   private readonly pending = new Map<number, (message: Message) => void>();
   private onLoad: (() => void) | null = null;
 
   private constructor(private readonly socket: WebSocket) {}
 
-  static async connect(wsUrl: string, log: (line: string) => void): Promise<Page> {
+  static async connect(wsUrl: string, log: (line: string) => void): Promise<ChromePage> {
     const socket = new WebSocket(wsUrl);
     await new Promise((resolve, reject) => {
       socket.onopen = resolve;
       socket.onerror = reject;
     });
-    const page = new Page(socket);
+    const page = new ChromePage(socket);
     socket.onmessage = (event) => {
       const message: Message = JSON.parse(String(event.data));
       if (message.method === "Page.loadEventFired") page.onLoad?.();
@@ -244,6 +244,37 @@ export class Page {
   /** Chrome does not play media in a background tab. */
   front() {
     return this.send("Page.bringToFront");
+  }
+
+  async click(selector: string) {
+    await this.send("Runtime.evaluate", {
+      expression: `document.querySelector(${JSON.stringify(selector)}).click()`,
+      userGesture: true,
+    });
+  }
+
+  async viewport(width: number | null) {
+    if (width === null) await this.send("Emulation.clearDeviceMetricsOverride");
+    else await this.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: true });
+  }
+
+  async tap(selector: string) {
+    const point = await this.evaluate<{ x: number; y: number }>(`(() => {
+      const frame = document.querySelector('#site')
+      const target = frame.contentDocument.querySelector(${JSON.stringify(selector)})
+      target.scrollIntoView({ block: 'center' })
+      const outer = frame.getBoundingClientRect()
+      const inner = target.getBoundingClientRect()
+      return { x: outer.left + inner.left + inner.width / 2, y: outer.top + inner.top + inner.height / 2 }
+    })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await this.send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+    }
+  }
+
+  /** A crashed tab never answers the command, so do not wait for a reply. */
+  async crash() {
+    void this.send("Page.crash").catch(() => {});
   }
 
   /** Close the tab, not only this connection to it. */

@@ -30,6 +30,8 @@ export type Session = {
 export type Phase = 'idle' | 'starting' | 'sharing' | 'stopping'
 
 export const phase = signal<Phase>('idle')
+/** The page has taken over the server's HTML: its buttons answer a click. Off until then, as a click before it does nothing. */
+export const ready = signal(false)
 export const session = signal<Session | null>(null)
 export const viewers = signal(0)
 /** Bytes per second, sampled every second. */

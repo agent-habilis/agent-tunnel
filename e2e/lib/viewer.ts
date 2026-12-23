@@ -2,8 +2,8 @@
 // in the `#site` frame.
 
 import { formatRate } from "../../web/src/client/utils/format/index.ts";
-import type { Page } from "./chrome";
-import { until } from "./wait";
+import type { Page } from "./browser";
+import { assert, until } from "./wait";
 
 /** The bar's rate text when no bytes move. */
 export const IDLE_RATE = formatRate(0);
@@ -28,6 +28,15 @@ export function barSays(page: Page, state: string, timeoutMs?: number): Promise<
     },
     timeoutMs,
   );
+}
+
+/**
+ * Wait until the viewer is connected, and assert that it is on WebRTC. A tunnel that stays on the
+ * relay renders the same pages, so a render proves nothing about WebRTC.
+ */
+export async function onWebRtc(page: Page): Promise<void> {
+  const bar = await barSays(page, "connected");
+  assert(bar.detail === "WebRTC", `the viewer is on WebRTC (got ${bar.detail})`);
 }
 
 /** Evaluate `expression` with `doc` and `win` bound to the frame's document and window. */
@@ -56,24 +65,6 @@ export async function h1Is(page: Page, text: string): Promise<void> {
 }
 
 export const click = (page: Page, selector: string) => inFrame(page, `doc.querySelector(${JSON.stringify(selector)}).click()`);
-
-/**
- * A real mouse click on `selector` in the frame, at its place on the screen: a user gesture, which
- * a click from a script is not, so the page may open a tab with it.
- */
-export async function tap(page: Page, selector: string): Promise<void> {
-  const point = await page.evaluate<{ x: number; y: number }>(`(() => {
-    const frame = document.querySelector('#site')
-    const target = frame.contentDocument.querySelector(${JSON.stringify(selector)})
-    target.scrollIntoView({ block: 'center' })
-    const outer = frame.getBoundingClientRect()
-    const inner = target.getBoundingClientRect()
-    return { x: outer.left + inner.left + inner.width / 2, y: outer.top + inner.top + inner.height / 2 }
-  })()`);
-  for (const type of ["mousePressed", "mouseReleased"]) {
-    await page.send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
-  }
-}
 
 /** The shell's path: the deep link that the address bar shows. */
 export const shellPath = (page: Page) => page.evaluate<string>("location.pathname");

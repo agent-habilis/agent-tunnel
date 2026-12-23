@@ -1,6 +1,6 @@
-import type { Page } from "../lib/chrome";
+import type { Page } from "../lib/browser";
 import type { Scenario } from "../lib/scenario";
-import { click, frameFetch, framePath, h1Is, inFrame, shellPath } from "../lib/viewer";
+import { click, frameFetch, framePath, h1Is, inFrame, onWebRtc, shellPath } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
 import { appPage, localApp } from "../lib/port-app";
 
@@ -20,9 +20,10 @@ export default {
   async run(ctx) {
     const app = await localApp(ctx);
     const provider = await ctx.provider("provider", ["port", String(app.port)]);
-    const tab = await (await ctx.chrome("viewer")).page();
+    const tab = await (await ctx.browser("viewer")).page();
     await tab.goto(provider.link);
     await styled(tab, "Port home");
+    await onWebRtc(tab);
     assert(appPage("x").includes('href="/style.css"'), "the app links its CSS root-absolute");
 
     ctx.log("fetch a root-absolute API with a body");

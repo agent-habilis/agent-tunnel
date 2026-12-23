@@ -8,7 +8,7 @@ import { component, untrack } from 'visage-dom'
 import { Router, browserHistory, memoryHistory } from 'visage-router'
 
 import { ROUTES } from './routes.tsx'
-import { prepare } from './state.ts'
+import { prepare, ready } from './state.ts'
 
 export const App = component(function* App(props: { path: string }) {
   // The server has no address bar: it renders the path of the request.
@@ -16,5 +16,6 @@ export const App = component(function* App(props: { path: string }) {
   const render = () => <Router routes={ROUTES} history={history} />
   yield this.client(render)
   prepare()
+  ready.value = true
   yield render
 })

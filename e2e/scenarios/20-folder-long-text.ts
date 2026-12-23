@@ -1,5 +1,5 @@
 import type { Scenario } from "../lib/scenario";
-import { h1Is, inFrame, tap } from "../lib/viewer";
+import { h1Is, inFrame } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
 
 /** The most text a file shows in place (TEXT_PAGE_MAX_BYTES in web/src/client/utils/file-page). */
@@ -34,13 +34,13 @@ export default {
     await page.goto(provider.link);
     await h1Is(page, "Texts");
 
-    await tap(page, "#short");
+    await page.tap("#short");
     const short = await until("the short text shows in place", () => inFrame<Layer | null>(page, LAYER));
     assertEqual([short.length, short.cut, short.link], [9, false, null], "short text shows whole, with no link");
     await inFrame(page, "win.history.back()");
     await until("Back closes the text", () => inFrame<boolean>(page, `!doc.getElementById('agent-tunnel-file')`));
 
-    await tap(page, "#long");
+    await page.tap("#long");
     const long = await until("the long text shows in place, with its link", async () => {
       const layer = await inFrame<Layer | null>(page, LAYER);
       return layer?.link ? layer : null;
@@ -52,7 +52,7 @@ export default {
       "the cut text has a link to the whole file, in a tab",
     );
 
-    await tap(page, "#agent-tunnel-file a");
+    await page.tap("#agent-tunnel-file a");
     const tab = await chrome.openedPage("/long.txt");
     const whole = await until("the tab shows the whole file", async () => {
       const length = await tab.evaluate<number>("document.body?.innerText.length ?? 0");

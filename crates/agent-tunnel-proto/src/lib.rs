@@ -36,7 +36,7 @@ mod headers;
 #[cfg(kani)]
 mod proofs;
 mod proto_error;
-mod relays;
+mod relay_map;
 mod request_head;
 mod response_head;
 mod ticket;
@@ -45,7 +45,7 @@ pub use change::Change;
 pub use head::{HEAD_PREFIX_LEN, MAX_HEAD_LEN, decode_head, encode_head, head_len, read_head};
 pub use headers::Headers;
 pub use proto_error::ProtoError;
-pub use relays::relay_ladder;
+pub use relay_map::relay_map;
 pub use request_head::RequestHead;
 pub use response_head::ResponseHead;
 pub use ticket::Ticket;
@@ -55,6 +55,11 @@ pub const SIGNAL_ALPN: &[u8] = b"agent-tunnel/signal/1";
 
 /// The HTTP exchanges, one per bidirectional stream.
 pub const HTTP_ALPN: &[u8] = b"agent-tunnel/http/1";
+
+/// The QUIC error code that resets a response stream when its body stops early.
+/// The stream must not just drop: the drop finishes it, and the body then looks
+/// complete.
+pub const CUT_BODY: u32 = 1;
 
 /// A request header from a viewer: its browser and system, `Safari · iPad`.
 ///

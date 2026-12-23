@@ -9,14 +9,15 @@ use habilis_network_iroh_webrtc_transport::iroh::address_lookup::{
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{BindError, Builder, presets};
 use habilis_network_iroh_webrtc_transport::iroh::protocol::Router;
 use habilis_network_iroh_webrtc_transport::iroh::{
-    Endpoint, EndpointAddr, RelayMode, RelayUrl, SecretKey,
+    Endpoint, EndpointAddr, RelayMap, RelayMode, SecretKey,
 };
-use habilis_network_iroh_webrtc_transport::{IceConfig, WebRtcHandle, WebRtcTransport};
+use habilis_network_iroh_webrtc_transport::{
+    IceConfig, WebRtcHandle, WebRtcTransport, endpoint_builder,
+};
 use tokio::sync::broadcast;
 use tokio::task::JoinError;
 use tokio::time;
 
-use crate::client_identity::{process_identity, relay_map};
 use crate::http_acceptor::HttpAcceptor;
 use crate::origin::Origin;
 use crate::signal_acceptor::SignalAcceptor;
@@ -33,8 +34,8 @@ pub enum Reach {
     /// The internet: home on these relays, and publish to and resolve from
     /// pkarr and DNS.
     Internet {
-        /// The relays to home on, in order of preference.
-        relays: Vec<RelayUrl>,
+        /// The relays to home on: see [`agent_tunnel_proto::relay_map`].
+        relays: RelayMap,
     },
 }
 
@@ -91,17 +92,14 @@ impl Provider {
         // gets WebRTC. The selector ranks ip > webrtc > relay. Without it, a
         // fresh WebRTC path has no RTT sample, and iroh keeps the relay.
         let online = matches!(options.reach, Reach::Internet { .. });
-        let builder = Endpoint::builder(presets::Minimal).secret_key(key);
+        let builder = endpoint_builder(presets::Minimal).secret_key(key);
         let builder: Builder = match options.reach {
             Reach::Local => builder.relay_mode(RelayMode::Disabled),
-            Reach::Internet { relays } => {
-                let relays = relay_map(relays, process_identity().as_ref());
-                builder
-                    .relay_mode(RelayMode::Custom(relays))
-                    .address_lookup(PkarrPublisher::n0_dns())
-                    .address_lookup(PkarrResolver::n0_dns())
-                    .address_lookup(DnsAddressLookup::n0_dns())
-            }
+            Reach::Internet { relays } => builder
+                .relay_mode(RelayMode::Custom(relays))
+                .address_lookup(PkarrPublisher::n0_dns())
+                .address_lookup(PkarrResolver::n0_dns())
+                .address_lookup(DnsAddressLookup::n0_dns()),
         };
         let transport = handle.transport();
         let selector = handle.path_selector();

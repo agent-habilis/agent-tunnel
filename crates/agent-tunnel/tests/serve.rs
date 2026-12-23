@@ -22,7 +22,7 @@ use habilis_network_iroh_webrtc_transport::iroh::{
     Endpoint, EndpointAddr, RelayMode, SecretKey, TransportAddr,
 };
 use habilis_network_iroh_webrtc_transport::{
-    IceConfig, WebRtcHandle, WebRtcTransport, custom_addr,
+    IceConfig, WebRtcHandle, WebRtcTransport, custom_addr, endpoint_builder,
 };
 use tempfile::{TempDir, tempdir};
 
@@ -326,14 +326,14 @@ async fn a_client_finds_the_provider_by_id_alone() -> Result<()> {
         origin: Origin::Folder(Site::open(dir.path())?),
         changes: None,
         reach: Reach::Internet {
-            relays: agent_tunnel_proto::relay_ladder(),
+            relays: agent_tunnel_proto::relay_map(None),
         },
         ice: IceConfig::default(),
     })
     .await?;
 
-    let client = Endpoint::builder(presets::Minimal)
-        .relay_mode(RelayMode::custom(agent_tunnel_proto::relay_ladder()))
+    let client = endpoint_builder(presets::Minimal)
+        .relay_mode(RelayMode::Custom(agent_tunnel_proto::relay_map(None)))
         .address_lookup(PkarrResolver::n0_dns())
         .bind()
         .await?;

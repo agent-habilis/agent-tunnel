@@ -1,21 +1,22 @@
-import type { Page } from "../lib/chrome";
+import type { Page } from "../lib/browser";
 import type { Scenario } from "../lib/scenario";
 import { sampleFolder, shareFromHome } from "../lib/setup";
-import { barSays, sampleRenders } from "../lib/viewer";
+import { barSays, onWebRtc, sampleRenders } from "../lib/viewer";
 import { until } from "../lib/wait";
 
 export default {
   name: "browser-provider-gone",
-  checks: "a viewer sees Stop sharing within 5 s, and a crashed provider tab within 15 s",
+  checks:
+    "a viewer sees Stop sharing within 5 s, and a crashed provider tab within 20 s (Chrome: 10 s idle timeout of the data connection, seen in 11 to 13 s; Safari closes the window instead, so this part proves a closed tab only)",
   async run(ctx) {
-    const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
+    const [providerChrome, viewerChrome] = await Promise.all([ctx.browser("provider"), ctx.chrome("viewer")]);
 
     async function share(): Promise<{ provider: Page; viewer: Page }> {
       const provider = await providerChrome.newPage();
       const link = await shareFromHome(ctx, provider, "#share-folder", sampleFolder());
       const viewer = await viewerChrome.newPage(link);
       await sampleRenders(viewer);
-      await barSays(viewer, "connected");
+      await onWebRtc(viewer);
       return { provider, viewer };
     }
 
@@ -38,12 +39,11 @@ export default {
       stopped.provider.evaluate<boolean>(`location.pathname === '/' && !!document.querySelector('#share-folder')`),
     );
 
-    // A crash sends nothing: the viewer must notice the silence. A crashed tab never answers the
-    // command, so do not wait for a reply.
+    // A crash sends nothing: the viewer must notice the silence.
     const crashed = await share();
     started = Date.now();
-    void crashed.provider.send("Page.crash").catch(() => {});
-    await barSays(crashed.viewer, "disconnected", 15_000);
+    await crashed.provider.crash();
+    await barSays(crashed.viewer, "disconnected", 20_000);
     ctx.log(`a crashed provider tab: seen in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   },
 } satisfies Scenario;

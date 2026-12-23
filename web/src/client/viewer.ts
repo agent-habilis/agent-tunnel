@@ -5,12 +5,27 @@
  * keeps the address bar on the frame's page, and never gives up on the
  * provider: a lost tunnel is tried again, forever.
  */
-import { Tunnel, type TunnelEvents } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
+import { Tunnel, type TunnelEvents, type TunnelResponse } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 import { signal } from 'visage-dom'
 
 import { endProgress, showError, startProgress } from './components/toast/index.tsx'
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { goesWell, pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
+import {
+  ANSWER_TTL_MS,
+  AnswerStore,
+  formBody,
+  formHeaders,
+  GONE_STATUS,
+  GONE_TEXT,
+  type ClientHints,
+  interceptPlan,
+  Latest,
+  MAX_REDIRECTS,
+  nextStep,
+  splitAnswerId,
+  withAnswerId,
+} from './utils/forms/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
@@ -29,7 +44,7 @@ import { reloadPlan, swapStylesheets } from './utils/reload/index.ts'
 import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
-import { newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
+import { newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, siteLocation, sitePath, siteRequest } from './utils/route/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -124,7 +139,7 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
     if (isFetchRequest(event.data) && event.data.hash === hash && event.ports[0]) {
       const port = event.ports[0]
       const request = event.data
-      void currentTunnel().then((open) => answer(open, request, port))
+      void currentTunnel().then((open) => answer(open, request, port, frameId))
     }
   })
   setInterval(sample, SAMPLE_MS)
@@ -139,7 +154,10 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
     setStatus({ state: 'connected', trying: false, name: viewerName(open.localId) })
     sample()
     if (first) {
-      frame.addEventListener('load', () => followFrame(frame))
+      frame.addEventListener('load', () => {
+        watchForms(frame, hash, frameId)
+        followFrame(frame)
+      })
       frame.src = sitePath(hash, frameId, path + location.search + location.hash)
     } else {
       // The page may have missed changes, or requests, while the tunnel was down.
@@ -150,6 +168,7 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
     while (!open.closed) await new Promise((resolve) => setTimeout(resolve, CLOSED_POLL_MS))
     open.close()
     tunnel = null
+    formWatch.clear()
     setStatus({ state: 'disconnected', trying: true, detail: 'reconnecting…' })
   }
 }
@@ -461,18 +480,18 @@ function sample(): void {
   })
 }
 
-async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): Promise<void> {
+async function answer(open: Tunnel, request: FetchRequest, port: MessagePort, frameId: string): Promise<void> {
   const reply = (message: ShellReply, transfer: Transferable[] = []) => port.postMessage(message, transfer)
   let cancelled = false
   try {
     // What this viewer runs, for the sharer's dashboard: a worker cannot read user-agent.
     const headers = [...request.headers, [VIEWER_HEADER, agentLabel(navigator.userAgent, navigator.maxTouchPoints)]]
-    const response = await open.fetch(
-      request.method,
-      request.path,
-      JSON.stringify(headers),
-      request.body ? new Uint8Array(request.body) : null,
-    )
+    const { path, id } = splitAnswerId(request.path)
+    // The page that a form post answered: kept for the frame that sent the form, and for it only.
+    const response =
+      id === null
+        ? await open.fetch(request.method, path, JSON.stringify(headers), request.body ? new Uint8Array(request.body) : null)
+        : (answers.take(frameId, id) ?? textAnswer(GONE_STATUS, GONE_TEXT))
     port.onmessage = ({ data }: MessageEvent<WorkerSignal>) => {
       if (data.type === 'cancel') {
         cancelled = true
@@ -496,5 +515,121 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     if (!cancelled) reply({ type: 'end' })
   } catch (error) {
     reply({ type: 'error', message: String(error) })
+  }
+}
+
+/** What the shell shows for a request: a tunnel response, or a short text of its own. */
+type Answer = Pick<TunnelResponse, 'status' | 'headersJson' | 'wireBytes' | 'read' | 'free' | 'cancel'>
+
+/** The form handlers of the page that the frame shows now. A new page, or a lost tunnel, takes the old ones away. */
+const formWatch = new Latest()
+
+/** The answers of the forms that this shell sent, until their frame asks for them. */
+const answers = new AnswerStore<Answer>(ANSWER_TTL_MS)
+
+function textAnswer(status: number, text: string): Answer {
+  let bytes: Uint8Array | undefined = new TextEncoder().encode(text)
+  return {
+    status,
+    headersJson: JSON.stringify([['content-type', 'text/plain; charset=utf-8']]),
+    wireBytes: 0,
+    read: async () => {
+      const next = bytes
+      bytes = undefined
+      return next
+    },
+    free: () => {},
+    cancel: () => {},
+  }
+}
+
+/**
+ * A browser gives the service worker no body for a form that a page posts. So the shell catches
+ * the submit in the frame, sends the form over the tunnel with its own body, and shows the
+ * answer. A form that the rules in `utils/forms` do not take goes the browser's own way.
+ * `form.submit()` fires no `submit` event, so it is wrapped too.
+ */
+function watchForms(frame: HTMLIFrameElement, hash: string, frameId: string): void {
+  const view = frame.contentWindow as (Window & typeof globalThis) | null
+  const doc = frame.contentDocument
+  if (!view || !doc) return
+  // The answer id asked for this page once. The clean path is the page's address.
+  const { path, id } = splitAnswerId(view.location.pathname + view.location.search)
+  if (id !== null) view.history.replaceState(null, '', path + view.location.hash)
+
+  const base = new URL(sitePath(hash, frameId, '/'), location.href).href
+  const post = (form: HTMLFormElement, submitter: HTMLElement | null): boolean => {
+    const plan = interceptPlan(form, submitter as HTMLButtonElement | null, base)
+    if (!plan) return false
+    void sendForm(hash, frameId, view, plan, submitter ? new FormData(form, submitter) : new FormData(form))
+    return true
+  }
+  const listening = new AbortController()
+  doc.addEventListener(
+    'submit',
+    (event) => {
+      if (event.defaultPrevented) return
+      if (post(event.target as HTMLFormElement, (event as SubmitEvent).submitter)) event.preventDefault()
+    },
+    { signal: listening.signal },
+  )
+  const submit = view.HTMLFormElement.prototype.submit
+  view.HTMLFormElement.prototype.submit = function (this: HTMLFormElement) {
+    if (!post(this, null)) submit.call(this)
+  }
+  formWatch.set(() => {
+    listening.abort()
+    view.HTMLFormElement.prototype.submit = submit
+  })
+}
+
+async function sendForm(
+  hash: string,
+  frameId: string,
+  view: Window,
+  plan: { url: URL; enctype: string },
+  entries: FormData,
+): Promise<void> {
+  // The tunnel of the moment of the send, not of the load of the page: a form sent after a reconnect must not use the old one.
+  const tunnel = await currentTunnel()
+  const { contentType, bytes } = await formBody(entries, plan.enctype)
+  const data = (navigator as { userAgentData?: ClientHints }).userAgentData
+  const headers = JSON.stringify(
+    formHeaders(contentType, {
+      origin: location.origin,
+      referer: view.location.href,
+      userAgent: navigator.userAgent,
+      hints: data ? { brands: data.brands, mobile: data.mobile, platform: data.platform } : null,
+    }),
+  )
+  const method = 'POST'
+  let path = siteRequest(plan.url)?.path ?? '/'
+  try {
+    for (let hops = 0; hops <= MAX_REDIRECTS; hops++) {
+      const response = await tunnel.fetch(method, path, method === 'POST' ? headers : '[]', method === 'POST' ? bytes : null)
+      const location =
+        (JSON.parse(response.headersJson) as [string, string][]).find(([name]) => name.toLowerCase() === 'location')?.[1] ?? null
+      const step = nextStep(response.status, location)
+      if (step === 'show' || !location) {
+        const id = answers.put(frameId, response)
+        view.location.assign(sitePath(hash, frameId, withAnswerId(path, id)))
+        return
+      }
+      response.cancel()
+      response.free()
+      // A relative location resolves against the page that was asked, as in the service worker.
+      const asked = new URL(sitePath(hash, frameId, path), globalThis.location.href)
+      const target = new URL(siteLocation(location, { hash, frame: frameId }), asked)
+      const next = target.origin === asked.origin ? siteRequest(target) : null
+      if (step === 'get' || !next) {
+        view.location.assign(target.href)
+        return
+      }
+      path = next.path
+    }
+    throw new Error(`more than ${MAX_REDIRECTS} redirects`)
+  } catch (error) {
+    const id = answers.put(frameId, textAnswer(502, `agent-tunnel: the form could not be sent: ${String(error)}\n`))
+    view.location.assign(sitePath(hash, frameId, withAnswerId(path, id)))
   }
 }

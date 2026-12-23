@@ -27,6 +27,7 @@ mod proofs;
 pub mod provider;
 pub mod signal_acceptor;
 pub mod site;
+pub mod stops;
 pub mod target;
 pub mod upstream;
 pub mod watcher;

@@ -8,7 +8,7 @@ export default {
   checks:
     "a tab shares the sample site as a folder; a second Chrome renders it over WebRTC; the dashboard counts it and lists it",
   async run(ctx) {
-    const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
+    const [providerChrome, viewerChrome] = await Promise.all([ctx.browser("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
     const link = await shareFromHome(ctx, provider, "#share-folder", sampleFolder());
     // The "Starting…" toast sank out, and stays in the page: its Cancel takes no focus there.

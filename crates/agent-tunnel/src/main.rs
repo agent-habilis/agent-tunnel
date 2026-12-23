@@ -7,13 +7,15 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use agent_tunnel::client_identity;
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
 use agent_tunnel::site::Site;
+use agent_tunnel::stops::Stops;
 use agent_tunnel::target::Target;
 use agent_tunnel::upstream::Upstream;
 use agent_tunnel::watcher::Watcher;
-use agent_tunnel_proto::{Change, relay_ladder};
+use agent_tunnel_proto::{Change, relay_map};
 use anyhow::{Context as _, Result};
 use clap::{Args, Parser, Subcommand};
 use habilis_network_iroh_webrtc_transport::IceConfig;
@@ -87,6 +89,7 @@ async fn main() -> Result<()> {
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .with_writer(io::stderr)
         .init();
+    client_identity::install();
 
     match Cli::parse().command {
         Command::Folder {
@@ -120,7 +123,7 @@ async fn main() -> Result<()> {
             if tokio::net::TcpStream::connect(address).await.is_err() {
                 println!("! nothing answers on {target} yet");
             }
-            share_origin(Origin::Port(Upstream::new(target)), None, share).await
+            share_origin(Origin::Port(Box::new(Upstream::new(target))), None, share).await
         }
     }
 }
@@ -137,7 +140,7 @@ async fn share_origin(
         origin,
         changes,
         reach: Reach::Internet {
-            relays: share.relay.map_or_else(relay_ladder, |url| vec![url]),
+            relays: relay_map(share.relay),
         },
         ice: if share.host_ice {
             IceConfig::host_only()
@@ -147,6 +150,8 @@ async fn share_origin(
     })
     .await?;
 
+    // From here a viewer can be connected. Before it, the default action of a signal is right.
+    let mut stops = Stops::listen().context("listen for signals")?;
     let ticket = provider.ticket().encode();
     println!();
     println!("  hash  {ticket}");
@@ -163,7 +168,7 @@ async fn share_origin(
     let mut last = None;
     loop {
         tokio::select! {
-            _ = tokio::signal::ctrl_c() => break,
+            _ = stops.next() => break,
             Some(Ok(change)) = async { Some(edits.as_mut()?.recv().await) } => {
                 let paths = if change.paths.is_empty() { "the folder".to_owned() } else { change.paths.join(" ") };
                 println!("~ changed {paths}");
@@ -177,5 +182,5 @@ async fn share_origin(
             }
         }
     }
-    Ok(provider.shutdown().await?)
+    Ok(stops.leave(provider.shutdown()).await?)
 }

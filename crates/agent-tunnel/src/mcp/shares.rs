@@ -15,7 +15,7 @@ use agent_tunnel::site::Site;
 use agent_tunnel::target::Target;
 use agent_tunnel::upstream::Upstream;
 use agent_tunnel::watcher::Watcher;
-use agent_tunnel_proto::{Change, relay_ladder};
+use agent_tunnel_proto::{Change, relay_map};
 use anyhow::{Context as _, Result, bail};
 use habilis_network_iroh_webrtc_transport::IceConfig;
 use serde::Serialize;
@@ -181,7 +181,7 @@ impl Shares {
         if let Some((open, _)) = self.find(&key) {
             return Ok((open, answers));
         }
-        let provider = spawn(Origin::Port(Upstream::new(target)), None).await?;
+        let provider = spawn(Origin::Port(Box::new(Upstream::new(target))), None).await?;
         let entry = Entry {
             kind: "port",
             key,
@@ -286,7 +286,7 @@ impl Shares {
 
     /// Stop every share, when the server ends.
     pub(crate) async fn stop_all(&self) {
-        let shares: Vec<Share> = self.lock().shares.drain(..).collect();
+        let shares: Vec<Share> = std::mem::take(&mut self.lock().shares);
         for share in shares {
             stop_provider(share.provider).await;
         }
@@ -312,7 +312,7 @@ async fn spawn(origin: Origin, changes: Option<broadcast::Sender<Change>>) -> Re
         origin,
         changes,
         reach: Reach::Internet {
-            relays: relay_ladder(),
+            relays: relay_map(None),
         },
         ice: IceConfig::default(),
     };

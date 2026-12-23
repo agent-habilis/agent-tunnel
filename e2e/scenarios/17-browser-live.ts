@@ -1,6 +1,6 @@
 import type { Scenario } from "../lib/scenario";
 import { shareFromHome } from "../lib/setup";
-import { frameFetch, h1Is, inFrame } from "../lib/viewer";
+import { frameFetch, h1Is, inFrame, onWebRtc } from "../lib/viewer";
 import { assert, assertEqual } from "../lib/wait";
 
 const BIG_BYTES = 5_000_000;
@@ -29,6 +29,7 @@ const SETUP = `(async () => {
 export default {
   name: "browser-live",
   checks: "a live folder from a tab: each request reads the file as it is now; 5 MB arrive; 404; live listing",
+  chromeOnly: "it stubs showDirectoryPicker, which only Chrome has",
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
@@ -39,6 +40,7 @@ export default {
     const viewer = await viewerChrome.page();
     await viewer.goto(link);
     await h1Is(viewer, "version 1");
+    await onWebRtc(viewer);
 
     // Nothing is pushed: the next request reads the file as it is on disk now.
     await provider.evaluate(`window.writeLive('index.html', '<h1>version 2</h1>')`);
