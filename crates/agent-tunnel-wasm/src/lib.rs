@@ -36,6 +36,7 @@
 
 mod negotiate;
 mod provider;
+mod relay_identity;
 mod tunnel;
 mod tunnel_events;
 mod tunnel_response;

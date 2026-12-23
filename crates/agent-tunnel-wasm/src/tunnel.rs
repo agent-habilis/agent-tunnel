@@ -20,7 +20,7 @@ use habilis_network_iroh_webrtc_transport::{
 use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use crate::{TunnelEvents, TunnelResponse, negotiate};
+use crate::{TunnelEvents, TunnelResponse, negotiate, relay_identity};
 
 /// An endpoint builder with every lookup that a browser has: pkarr publish
 /// and resolve over HTTPS. UDP, mDNS, DHT and DNS do not exist in a browser.
@@ -31,7 +31,7 @@ use crate::{TunnelEvents, TunnelResponse, negotiate};
 pub(crate) fn online_builder(key: SecretKey, relays: Vec<RelayUrl>) -> Builder {
     Endpoint::builder(presets::Minimal)
         .secret_key(key)
-        .relay_mode(RelayMode::custom(relays))
+        .relay_mode(relay_identity::relay_mode(relays))
         .address_lookup(PkarrPublisher::n0_dns())
         .address_lookup(PkarrResolver::n0_dns())
 }

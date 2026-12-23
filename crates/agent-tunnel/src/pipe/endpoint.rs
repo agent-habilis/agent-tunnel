@@ -9,7 +9,7 @@ use habilis_network_iroh_webrtc_transport::iroh::{Endpoint, RelayMode, RelayUrl}
 use tokio::time;
 
 use super::PipeError;
-use crate::client_identity::{process_identity, relay_map};
+use crate::client_identity;
 use crate::provider::Reach;
 
 /// A silent pipe stays open: a chat can be quiet for hours.
@@ -33,7 +33,7 @@ pub(super) async fn bind(reach: Reach, alpns: Vec<Vec<u8>>) -> Result<Endpoint, 
         Reach::Local => RelayMode::Disabled,
         Reach::Internet { relays } => {
             let relays: Vec<RelayUrl> = relays;
-            RelayMode::Custom(relay_map(relays, process_identity().as_ref()))
+            RelayMode::Custom(client_identity::relay_map(relays))
         }
     };
     let endpoint: Endpoint = Endpoint::builder(presets::Minimal)

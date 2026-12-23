@@ -46,6 +46,10 @@ mod request_head;
 mod response_head;
 mod ticket;
 
+/// The version of agent-tunnel. The browser client is a workspace of its own,
+/// whose package version does not follow the releases, so it takes this one.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub use change::Change;
 pub use head::{HEAD_PREFIX_LEN, MAX_HEAD_LEN, decode_head, encode_head, head_len, read_head};
 pub use headers::Headers;
