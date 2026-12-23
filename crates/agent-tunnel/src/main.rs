@@ -1,6 +1,7 @@
 //! The `agent-tunnel` command: share a folder or a local port, and print
 //! the link. `mcp` serves the same to agent apps over MCP.
 
+mod man;
 mod mcp;
 mod pipe_command;
 
@@ -55,6 +56,9 @@ enum Command {
     /// Pipe bytes between 2 machines: a command on one, a command on the other.
     #[command(subcommand)]
     Pipe(pipe_command::PipeCommand),
+    /// Print the manual: every command, the exit statuses, and recipes for
+    /// agents.
+    Man,
     /// Serve MCP on stdio, for an agent app to share a folder or a port and
     /// get its link.
     Mcp {
@@ -111,6 +115,7 @@ async fn main() -> Result<()> {
             let changes = watcher.as_ref().map(Watcher::changes);
             share_origin(Origin::Folder(site), changes, share).await
         }
+        Command::Man => Ok(man::print()?),
         // Exit now: a blocked read of stdin would hold the runtime.
         Command::Pipe(pipe) => std::process::exit(pipe.run().await.into()),
         Command::Mcp { web_url, any_host } => {

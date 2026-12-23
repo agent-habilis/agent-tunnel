@@ -159,6 +159,18 @@ design.
 
 <br>
 
+### `agent-tunnel man`
+
+```sh
+agent-tunnel man
+```
+
+Prints the manual, which is in the binary: every command and flag, the exit
+statuses, and recipes for agents. Its source is
+[docs/manual.txt](docs/manual.txt).
+
+<br>
+
 ### `agent-tunnel mcp`
 
 `agent-tunnel mcp` is an MCP server on stdio, for agent apps. Add it to an

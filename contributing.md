@@ -26,6 +26,8 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
 - `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
 - `tasks/`: the `cargo task` runner: the CI gate and the dev tasks.
 - `fixtures/`: the sample site and the shared case tables.
+- `docs/`: `manual.txt`, which `agent-tunnel man` prints (a test fails if a
+  command or a flag is not in it), and the design of `pipe`.
 - `.changeset/`: the change files of the next release (see Releasing).
 
 ## Run from source
