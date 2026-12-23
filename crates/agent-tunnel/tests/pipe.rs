@@ -376,6 +376,30 @@ async fn a_failure_counts_though_the_peer_reads_no_more() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_failure_before_the_pump_looks_counts_too() -> Result<()> {
+    // Which of the 2 the pump sees first is up to chance.
+    for _ in 0..8 {
+        let (ours, theirs) = links(PipeMode::TwoWay).await?;
+        let local = command("sleep 5 & exit 7", PipeMode::TwoWay);
+        let peer = command("exit 0", PipeMode::TwoWay);
+        let joined = tokio::spawn(pump::run(theirs, peer, forever()));
+        // The command failed, and the peer reads no more.
+        sleep(Duration::from_millis(300)).await;
+        let host = timeout(SOON, pump::run(ours, local, forever())).await?;
+        assert!(
+            matches!(host, Err(PipeError::CommandFailed(7))),
+            "the command failed first, got {host:?}"
+        );
+        let joined = timeout(SOON, joined).await??;
+        assert!(
+            matches!(joined, Err(PipeError::PeerCommandFailed(7))),
+            "and the peer learns it, got {joined:?}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_peer_that_leaves_ends_the_wait_for_a_command() -> Result<()> {
     let (ours, theirs) = links(PipeMode::TwoWay).await?;
     // Both directions end at once, and the command goes on.
@@ -474,24 +498,30 @@ async fn a_signal_ends_the_wait_for_a_ticket_on_stdin() -> Result<()> {
 
     use tokio::process::Command;
 
-    let mut recv = Command::new(env!("CARGO_BIN_EXE_agent-tunnel"))
-        .args(["pipe", "recv", "-"])
-        .stdin(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()?;
-    // Held open: a terminal does not end by itself.
-    let _stdin = recv.stdin.take();
-    let pid = recv.id().context("it runs")?.to_string();
-    // The time to start, and to reach the read.
-    sleep(Duration::from_secs(2)).await;
-    Command::new("kill").args(["-TERM", &pid]).status().await?;
-    let status = timeout(SOON, recv.wait())
-        .await
-        .context("SIGTERM ends it")??;
-    // On a slow machine the signal can come before the program handles it.
-    assert!(
-        status.code() == Some(143) || status.signal() == Some(15),
-        "a shell sees the status of the signal, got {status:?}"
-    );
-    Ok(())
+    // Too early, the signal just kills a program that does not listen yet: a
+    // slow machine gets more time.
+    for wait in [1, 2, 4, 8] {
+        let mut recv = Command::new(env!("CARGO_BIN_EXE_agent-tunnel"))
+            .args(["pipe", "recv", "-"])
+            .stdin(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        // Held open: a terminal does not end by itself.
+        let _stdin = recv.stdin.take();
+        let pid = recv.id().context("it runs")?.to_string();
+        sleep(Duration::from_secs(wait)).await;
+        Command::new("kill").args(["-TERM", &pid]).status().await?;
+        let status = timeout(SOON, recv.wait())
+            .await
+            .context("SIGTERM ends it")??;
+        if status.signal() != Some(15) {
+            assert_eq!(
+                status.code(),
+                Some(143),
+                "a shell reports SIGTERM as 128 + 15"
+            );
+            return Ok(());
+        }
+    }
+    anyhow::bail!("it never listened for the signal")
 }
