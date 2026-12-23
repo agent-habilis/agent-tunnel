@@ -9,7 +9,7 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.93"
+rust-version = "1.100"
 version = "0.1.2"
 publish = false
 license = "MIT"
@@ -18,7 +18,7 @@ license = "MIT"
 # Every iroh type arrives through this crate (`::iroh`, `::iroh_base`). Naming
 # `iroh` directly would resolve a second copy, and the transport's trait impls
 # would not match it.
-habilis-network-iroh-webrtc-transport = { git = "https://github.com/agent-habilis/habilis-network", rev = "a9fca8947ad4be32bdf5dc8b701395218c01539e" }
+habilis-network-iroh-webrtc-transport = { git = "https://github.com/agent-habilis/habilis-network", rev = "3c367d2a42d288db82a11bfe1683b24f2db94dc5" }
 agent-tunnel-proto = { path = "crates/agent-tunnel-proto" }
 
 anyhow = "1"

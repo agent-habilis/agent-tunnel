@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "agent-tunnel-proto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "crc32fast",
  "data-encoding",
@@ -557,7 +557,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -719,7 +719,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1001,16 +1001,16 @@ dependencies = [
 
 [[package]]
 name = "habilis-network-iroh-transport-util"
-version = "0.8.4"
-source = "git+https://github.com/agent-habilis/habilis-network?rev=a9fca8947ad4be32bdf5dc8b701395218c01539e#a9fca8947ad4be32bdf5dc8b701395218c01539e"
+version = "0.9.5"
+source = "git+https://github.com/agent-habilis/habilis-network?rev=3c367d2a42d288db82a11bfe1683b24f2db94dc5#3c367d2a42d288db82a11bfe1683b24f2db94dc5"
 dependencies = [
  "iroh",
 ]
 
 [[package]]
 name = "habilis-network-iroh-webrtc-transport"
-version = "0.8.4"
-source = "git+https://github.com/agent-habilis/habilis-network?rev=a9fca8947ad4be32bdf5dc8b701395218c01539e#a9fca8947ad4be32bdf5dc8b701395218c01539e"
+version = "0.9.5"
+source = "git+https://github.com/agent-habilis/habilis-network?rev=3c367d2a42d288db82a11bfe1683b24f2db94dc5#3c367d2a42d288db82a11bfe1683b24f2db94dc5"
 dependencies = [
  "anyhow",
  "futures",
@@ -1021,6 +1021,7 @@ dependencies = [
  "n0-future",
  "n0-watcher",
  "noq-udp",
+ "num-traits",
  "serde",
  "tokio",
  "tracing",
@@ -1413,7 +1414,7 @@ dependencies = [
 [[package]]
 name = "iroh"
 version = "1.0.3"
-source = "git+https://github.com/agent-habilis/iroh?rev=4a15f17f8381a628cb7beb0edd64c7838808aede#4a15f17f8381a628cb7beb0edd64c7838808aede"
+source = "git+https://github.com/agent-habilis/iroh?rev=5d1260f7de2a68c5aeb6ffde47e8c38ecadf3ae7#5d1260f7de2a68c5aeb6ffde47e8c38ecadf3ae7"
 dependencies = [
  "backon",
  "blake3",
@@ -1462,7 +1463,7 @@ dependencies = [
 [[package]]
 name = "iroh-base"
 version = "1.0.3"
-source = "git+https://github.com/agent-habilis/iroh?rev=4a15f17f8381a628cb7beb0edd64c7838808aede#4a15f17f8381a628cb7beb0edd64c7838808aede"
+source = "git+https://github.com/agent-habilis/iroh?rev=5d1260f7de2a68c5aeb6ffde47e8c38ecadf3ae7#5d1260f7de2a68c5aeb6ffde47e8c38ecadf3ae7"
 dependencies = [
  "curve25519-dalek",
  "data-encoding",
@@ -1480,7 +1481,7 @@ dependencies = [
 [[package]]
 name = "iroh-dns"
 version = "1.0.3"
-source = "git+https://github.com/agent-habilis/iroh?rev=4a15f17f8381a628cb7beb0edd64c7838808aede#4a15f17f8381a628cb7beb0edd64c7838808aede"
+source = "git+https://github.com/agent-habilis/iroh?rev=5d1260f7de2a68c5aeb6ffde47e8c38ecadf3ae7#5d1260f7de2a68c5aeb6ffde47e8c38ecadf3ae7"
 dependencies = [
  "arc-swap",
  "cfg_aliases",
@@ -1530,7 +1531,7 @@ dependencies = [
 [[package]]
 name = "iroh-relay"
 version = "1.0.3"
-source = "git+https://github.com/agent-habilis/iroh?rev=4a15f17f8381a628cb7beb0edd64c7838808aede#4a15f17f8381a628cb7beb0edd64c7838808aede"
+source = "git+https://github.com/agent-habilis/iroh?rev=5d1260f7de2a68c5aeb6ffde47e8c38ecadf3ae7#5d1260f7de2a68c5aeb6ffde47e8c38ecadf3ae7"
 dependencies = [
  "blake3",
  "bytes",
@@ -2003,9 +2004,9 @@ dependencies = [
 
 [[package]]
 name = "noq-udp"
-version = "1.1.0"
+version = "1.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bde7a5d5102f1cff03d482240f0ed20551661f63663620f4b26112ed751165e9"
+checksum = "1ef64126fa6c095c0f5afb2d06d24c94e468208bff4008225980840c7add6fe3"
 dependencies = [
  "cfg_aliases",
  "libc",
@@ -2591,7 +2592,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3589,7 +3590,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

@@ -286,7 +286,7 @@ impl Shares {
 
     /// Stop every share, when the server ends.
     pub(crate) async fn stop_all(&self) {
-        let shares: Vec<Share> = self.lock().shares.drain(..).collect();
+        let shares: Vec<Share> = std::mem::take(&mut self.lock().shares);
         for share in shares {
             stop_provider(share.provider).await;
         }
