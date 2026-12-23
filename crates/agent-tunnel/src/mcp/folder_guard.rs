@@ -1,11 +1,15 @@
-//! Which folders `share_folder` may share. The model is told to share the
-//! folder that holds the artifact; this stops the slips that would publish
-//! far more: the disk, the home folder or any folder above it, a hidden
-//! folder (`~/.ssh`, `~/.aws`), `~/Library`, and the system's own trees.
+//! Which folders and files `share_folder` may share. The model is told to
+//! share the folder that holds the artifact; this stops the slips that would
+//! publish far more: the disk, the home folder or any folder above it, a
+//! hidden folder (`~/.ssh`, `~/.aws`), `~/Library`, and the system's own
+//! trees. A file is shared alone, so it may sit in any folder but those
+//! that hold settings and keys.
 
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
+
+use super::shareable::Shareable;
 
 /// macOS shows the data volume at `/` and again here: the same folder, by
 /// a longer path, which `canonicalize` keeps.
@@ -61,10 +65,10 @@ const PERSONAL_FOLDERS: [&str; 7] = [
     "Public",
 ];
 
-/// The folder `path` names, made absolute and canonical, or why it may not
-/// be shared. `~` is the home folder. A relative path is refused: it would
-/// resolve against the app's working directory, often `/`.
-pub(crate) fn shareable_folder(path: &str, home: &Path) -> Result<PathBuf> {
+/// The folder or file `path` names, made absolute and canonical, or why it
+/// may not be shared. `~` is the home folder. A relative path is refused:
+/// it would resolve against the app's working directory, often `/`.
+pub(crate) fn shareable(path: &str, home: &Path) -> Result<Shareable> {
     let expanded: PathBuf = match path.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with('/') => {
             home.join(rest.trim_start_matches('/'))
@@ -76,16 +80,17 @@ pub(crate) fn shareable_folder(path: &str, home: &Path) -> Result<PathBuf> {
             "pass an absolute path, not {path}: a relative one resolves against the app's working directory"
         );
     }
-    let folder = std::fs::canonicalize(&expanded)
-        .with_context(|| format!("no folder at {}", expanded.display()))?;
-    if !folder.is_dir() {
-        bail!(
-            "{} is a file: share_folder shares a folder, so put the file in a new folder of its own and share that",
-            folder.display()
-        );
+    let real = std::fs::canonicalize(&expanded)
+        .with_context(|| format!("nothing at {}", expanded.display()))?;
+    if real.is_dir() {
+        refuse_broad(&real, home)?;
+        return Ok(Shareable::Folder(real));
     }
-    refuse_broad(&folder, home)?;
-    Ok(folder)
+    if !real.is_file() {
+        bail!("{} is neither a folder nor a file", real.display());
+    }
+    refuse_private(&real, home)?;
+    Ok(Shareable::File(real))
 }
 
 /// The home folder, from `HOME`.
@@ -105,18 +110,9 @@ fn refuse_broad(folder: &Path, home: &Path) -> Result<()> {
             "it is the home folder, or holds it; share the folder that holds the artifact",
         );
     }
+    refuse_private(folder, home)?;
     let plain = without_data_volume(folder);
     let home = without_data_volume(home);
-    if plain.components().any(
-        |part| matches!(part, Component::Normal(name) if name.to_string_lossy().starts_with('.')),
-    ) {
-        return refuse(
-            "a hidden folder holds settings and keys; copy the artifact's folder to a path with no hidden part, and share that",
-        );
-    }
-    if plain.starts_with(home.join("Library")) {
-        return refuse("~/Library holds the settings and data of every app");
-    }
     if PERSONAL_FOLDERS.iter().any(|name| plain == home.join(name)) {
         return refuse(
             "it holds all the user's files of a kind; put the artifact in a folder of its own inside it, and share that",
@@ -131,10 +127,30 @@ fn refuse_broad(folder: &Path, home: &Path) -> Result<()> {
     if is_volume_root(folder) {
         return refuse("it is the root of a disk; share the folder that holds the artifact");
     }
-    let in_tree = SYSTEM_TREES.iter().any(|tree| plain.starts_with(tree));
-    let is_root = SYSTEM_ROOTS.iter().any(|root| plain == Path::new(root));
-    if in_tree || is_root {
+    if SYSTEM_ROOTS.iter().any(|root| plain == Path::new(root)) {
         return refuse("it is a system folder");
+    }
+    Ok(())
+}
+
+/// Refuses a folder or file that holds settings, keys or the system's own
+/// files: a hidden part (`~/.ssh`, `.env`), `~/Library`, a system tree.
+fn refuse_private(path: &Path, home: &Path) -> Result<()> {
+    let refuse = |why: &str| -> Result<()> { bail!("refusing to share {}: {why}", path.display()) };
+    let plain = without_data_volume(path);
+    let home = without_data_volume(home);
+    if plain.components().any(
+        |part| matches!(part, Component::Normal(name) if name.to_string_lossy().starts_with('.')),
+    ) {
+        return refuse(
+            "a hidden name holds settings and keys; copy the artifact to a path with no hidden part, and share that",
+        );
+    }
+    if plain.starts_with(home.join("Library")) {
+        return refuse("~/Library holds the settings and data of every app");
+    }
+    if SYSTEM_TREES.iter().any(|tree| plain.starts_with(tree)) {
+        return refuse("it is in a system folder");
     }
     Ok(())
 }
@@ -171,8 +187,10 @@ fn same_folder(left: &Path, right: &Path) -> bool {
 mod tests {
     use std::path::Path;
 
+    use super::super::shareable::Shareable;
+
     fn refused(path: &str, home: &Path) -> bool {
-        super::shareable_folder(path, home).is_err()
+        super::shareable(path, home).is_err()
     }
 
     #[test]
@@ -194,7 +212,7 @@ mod tests {
             );
         }
         assert!(
-            super::shareable_folder("~/site", &home).is_ok(),
+            matches!(super::shareable("~/site", &home), Ok(Shareable::Folder(_))),
             "a project folder in home is what share_folder is for"
         );
         Ok(())
@@ -234,10 +252,45 @@ mod tests {
             refused("site", &home),
             "a relative path resolves against an unknown working directory"
         );
-        assert!(
-            refused("~/site/report.html", &home),
-            "a file is shared in a folder of its own"
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_is_shared_alone_unless_it_is_private() -> anyhow::Result<()> {
+        let base = tempfile::Builder::new().prefix("guard").tempdir()?;
+        let home = std::fs::canonicalize(base.path())?;
+        for dir in ["site", "Downloads", ".ssh", "Library/Prefs", "work"] {
+            std::fs::create_dir_all(home.join(dir))?;
+        }
+        for file in [
+            "site/report.html",
+            "Downloads/photo.jpg",
+            ".ssh/id_ed25519",
+            "Library/Prefs/app.plist",
+            "work/.env",
+        ] {
+            std::fs::write(home.join(file), "x")?;
+        }
+        assert_eq!(
+            super::shareable("~/site/report.html", &home)?,
+            Shareable::File(home.join("site/report.html")),
+            "a file is shared as itself"
         );
+        assert!(
+            matches!(
+                super::shareable("~/Downloads/photo.jpg", &home),
+                Ok(Shareable::File(_))
+            ),
+            "a file in a personal folder is fine: its folder is not served"
+        );
+        for path in [
+            "~/.ssh/id_ed25519",
+            "~/Library/Prefs/app.plist",
+            "~/work/.env",
+        ] {
+            assert!(refused(path, &home), "{path} holds settings or keys");
+        }
+        assert!(refused("/etc/hosts", &home), "a system file is no artifact");
         Ok(())
     }
 

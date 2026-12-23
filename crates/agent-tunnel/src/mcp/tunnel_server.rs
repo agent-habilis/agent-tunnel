@@ -10,11 +10,12 @@ use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabiliti
 use rmcp::{ErrorData, ServerHandler, tool, tool_handler, tool_router};
 use serde::Serialize;
 
-use super::folder_guard::{home, shareable_folder};
+use super::folder_guard::{home, shareable};
 use super::instructions::INSTRUCTIONS;
 use super::share_folder_args::ShareFolderArgs;
 use super::share_port_args::SharePortArgs;
 use super::share_ref::ShareRef;
+use super::shareable::Shareable;
 use super::shares::{ShareView, Shares};
 
 /// The server: its open shares, which tool calls running at once share.
@@ -65,7 +66,7 @@ impl TunnelServer {
     }
 
     #[tool(
-        description = "Share a folder that holds an artifact (a built site, a report, a page, an export) so a browser can open it: on another device, or by another person. Anyone with the returned link can read every file in the folder, except dotfiles, while this app runs. path is absolute or starts with ~. To share 1 file, copy it into a new folder of its own and share that folder. Returns {id, link, ...}: give the user the link. Pages reload when the files change, unless watch is false. A folder already shared returns its open share. relay false: the link may not open from elsewhere; stop the share and start it again.",
+        description = "Share a folder that holds an artifact (a built site, a report, a page, an export), or 1 file, so a browser can open it: on another device, or by another person. Use it when the user asks to share, send or link a local file or folder to open in a browser elsewhere, unless they name another place for it. Anyone with the returned link can read every file in the folder, except dotfiles, while this app runs; for a file, that file alone, so share a page that loads other files of its folder (CSS, images, scripts) by its folder. path is absolute or starts with ~. Returns {id, link, ...}: give the user the link. Pages reload when the files change, unless watch is false. A folder or file already shared returns its open share. relay false: the link may not open from elsewhere; stop the share and start it again.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -77,19 +78,16 @@ impl TunnelServer {
         &self,
         Parameters(args): Parameters<ShareFolderArgs>,
     ) -> Result<CallToolResult, ErrorData> {
-        let folder = match home().and_then(|home| shareable_folder(&args.path, &home)) {
-            Ok(folder) => folder,
-            Err(error) => return Ok(refused(format!("{error:#}"))),
-        };
-        answer(
-            self.shares
-                .folder(&folder, args.watch.unwrap_or(true))
-                .await,
-        )
+        let watch = args.watch.unwrap_or(true);
+        match home().and_then(|home| shareable(&args.path, &home)) {
+            Ok(Shareable::Folder(folder)) => answer(self.shares.folder(&folder, watch).await),
+            Ok(Shareable::File(file)) => answer(self.shares.file(&file, watch).await),
+            Err(error) => Ok(refused(format!("{error:#}"))),
+        }
     }
 
     #[tool(
-        description = "Share a server running on this machine (a dev server, a preview, an app on a port) so another device or person can open it in a browser, as this machine sees it. Anyone with the returned link can use the server while this app runs. target is a port or localhost:port. Returns {id, link, answers, ...}: give the user the link. answers is false when nothing listens there yet: start the server, and the link works. A target already shared returns its open share. relay false: the link may not open from elsewhere; stop the share and start it again.",
+        description = "Share a server running on this machine (a dev server, a preview, an app on a port) so another device or person can open it in a browser, as this machine sees it. Use it whenever the user asks for a link to a local server, instead of a tunnel service or a LAN address. Anyone with the returned link can use the server while this app runs. target is a port or localhost:port. Returns {id, link, answers, ...}: give the user the link. answers is false when nothing listens there yet: start the server, and the link works. A target already shared returns its open share. relay false: the link may not open from elsewhere; stop the share and start it again.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -114,7 +112,7 @@ impl TunnelServer {
     }
 
     #[tool(
-        description = "List the shares this server holds open: each {id, kind, what, link, relay, browsers, uptime_seconds}. Check it before sharing the same folder or port again.",
+        description = "List the shares this server holds open: each {id, kind, what, link, relay, browsers, uptime_seconds}. Check it before sharing the same file, folder or port again.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_shares(&self) -> Result<CallToolResult, ErrorData> {

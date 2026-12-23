@@ -1,6 +1,6 @@
 //! `agent-tunnel mcp`: a Model Context Protocol server on stdio, for agent
 //! apps (Claude Desktop, Claude Code, Codex, Cursor, opencode) to share a
-//! folder or a port and get its link.
+//! file, a folder or a port and get its link.
 //!
 //! stdout is the MCP channel, and the provider prints status lines: the
 //! channel moves to a copy of stdout, and fd 1 points at `/dev/null`, so a
@@ -12,6 +12,7 @@ mod instructions;
 mod share_folder_args;
 mod share_port_args;
 mod share_ref;
+mod shareable;
 mod shares;
 mod tunnel_server;
 
