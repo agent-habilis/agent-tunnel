@@ -45,10 +45,14 @@ pub enum Answer {
     },
 }
 
-/// A folder of static files, served by the rules of a static web server.
+/// A folder of static files, served by the rules of a static web server;
+/// or 1 file of a folder, alone.
 #[derive(Debug, Clone)]
 pub struct Site {
     root: PathBuf,
+    /// The name of the 1 file served, for a file's site: every other path
+    /// is 404, and the root lists this file alone.
+    only: Option<String>,
 }
 
 impl Site {
@@ -64,7 +68,39 @@ impl Site {
                 format!("{} is not a directory", root.display()),
             ));
         }
-        Ok(Self { root })
+        Ok(Self { root, only: None })
+    }
+
+    /// The site of the file at `file` alone: its folder is the root, and
+    /// nothing else in it is served or listed.
+    ///
+    /// # Errors
+    /// The file does not exist, is not a file, or its name is not UTF-8.
+    pub fn open_file(file: &Path) -> io::Result<Self> {
+        let file = file.canonicalize()?;
+        if !file.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} is not a file", file.display()),
+            ));
+        }
+        let name = file.file_name().and_then(|name| name.to_str());
+        let (Some(root), Some(name)) = (file.parent(), name) else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} has no name a URL can hold", file.display()),
+            ));
+        };
+        Ok(Self {
+            root: root.to_path_buf(),
+            only: Some(name.to_owned()),
+        })
+    }
+
+    /// The name of the 1 file served, for a file's site.
+    #[must_use]
+    pub fn only(&self) -> Option<&str> {
+        self.only.as_deref()
     }
 
     /// The folder, canonical.
@@ -94,6 +130,16 @@ impl Site {
         // the listing hides them, and a direct URL finds nothing either.
         if is_hidden(&relative) {
             return fixed(404, vec![], "not found");
+        }
+        // A file's site: the root lists the file, and only its own path
+        // finds anything.
+        if let Some(only) = &self.only {
+            if relative.as_os_str().is_empty() {
+                return self.listing(&self.root, &relative, body).await;
+            }
+            if relative != Path::new(only) {
+                return fixed(404, vec![], "not found");
+            }
         }
 
         let mut path = self.root.join(&relative);
@@ -326,6 +372,9 @@ impl Site {
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
+            if self.only.as_ref().is_some_and(|only| *only != name) {
+                continue;
+            }
             let Ok(target) = tokio::fs::canonicalize(entry.path()).await else {
                 continue;
             };
@@ -653,6 +702,44 @@ mod tests {
         assert_eq!(
             head.status, 405,
             "a folder of files answers GET and HEAD only"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_file_site_serves_that_file_alone() -> Result<()> {
+        let dir = tempdir()?;
+        fs::write(dir.path().join("index.html"), "home")?;
+        fs::write(dir.path().join("report.html"), "report")?;
+        fs::write(dir.path().join("secret.txt"), "x")?;
+        let site = Site::open_file(&dir.path().join("report.html"))?;
+        let Answer::File { path, .. } = site.answer(&get("/report.html")).await else {
+            panic!("expected the file");
+        };
+        assert!(path.ends_with("report.html"), "the file is served");
+        for other in ["/secret.txt", "/index.html", "/report.html/x"] {
+            assert_eq!(
+                fixed_status(&site, other).await,
+                404,
+                "{other} is another file of the folder"
+            );
+        }
+        let (head, html) = listing_of(site.answer(&get("/")).await)?;
+        assert_eq!(head.status, 200, "the root lists the file, not index.html");
+        assert!(html.contains("report.html"), "the file is listed: {html}");
+        assert!(
+            !html.contains("secret.txt") && !html.contains("href=\"index.html\""),
+            "no other name of the folder shows: {html}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_folder_is_no_file_site() -> Result<()> {
+        let dir = tempdir()?;
+        assert!(
+            Site::open_file(dir.path()).is_err(),
+            "a folder is opened with open"
         );
         Ok(())
     }
