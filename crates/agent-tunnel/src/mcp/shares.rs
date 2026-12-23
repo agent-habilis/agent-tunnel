@@ -24,12 +24,13 @@ use tokio::sync::broadcast;
 /// How long `share_port` waits to tell whether a server answers.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// What makes 2 shares the same: the folder's canonical path, compared as
-/// a path (its display string loses bytes that are not UTF-8), or the
-/// server's URL.
+/// What makes 2 shares the same: the folder's or file's canonical path,
+/// compared as a path (its display string loses bytes that are not UTF-8),
+/// or the server's URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Key {
     Folder(PathBuf),
+    File(PathBuf),
     Port(String),
 }
 
@@ -40,7 +41,7 @@ struct Share {
     /// Whether open pages reload on a change: a folder's setting, false for
     /// a port.
     watch: bool,
-    /// `folder` or `port`.
+    /// `folder`, `file` or `port`.
     kind: &'static str,
     /// The folder's path, or the server's URL.
     what: String,
@@ -136,8 +137,27 @@ impl Shares {
 
     /// Share `folder`, which the caller checked, or return its open share.
     pub(crate) async fn folder(&self, folder: &Path, watch: bool) -> Result<ShareView> {
-        let what = folder.display().to_string();
-        let key = Key::Folder(folder.to_path_buf());
+        self.site("folder", Key::Folder(folder.to_path_buf()), folder, watch)
+            .await
+    }
+
+    /// Share the file at `file` alone, which the caller checked, or return
+    /// its open share.
+    pub(crate) async fn file(&self, file: &Path, watch: bool) -> Result<ShareView> {
+        self.site("file", Key::File(file.to_path_buf()), file, watch)
+            .await
+    }
+
+    /// Share the folder or file at `path`, as `key` says, or return its
+    /// open share.
+    async fn site(
+        &self,
+        kind: &'static str,
+        key: Key,
+        path: &Path,
+        watch: bool,
+    ) -> Result<ShareView> {
+        let what = path.display().to_string();
         if let Some((open, open_watch)) = self.find(&key) {
             if open_watch != watch {
                 bail!(
@@ -147,16 +167,21 @@ impl Shares {
             }
             return Ok(open);
         }
-        let site = Site::open(folder).with_context(|| format!("open {what}"))?;
-        let watcher = if watch {
-            Some(Watcher::start(site.root())?)
+        let site = if matches!(key, Key::File(_)) {
+            Site::open_file(path)
         } else {
-            None
+            Site::open(path)
+        }
+        .with_context(|| format!("open {what}"))?;
+        let watcher = match (watch, site.only()) {
+            (false, _) => None,
+            (true, None) => Some(Watcher::start(site.root())?),
+            (true, Some(name)) => Some(Watcher::start_file(site.root(), name)?),
         };
         let changes = watcher.as_ref().map(Watcher::changes);
         let provider = spawn(Origin::Folder(site), changes).await?;
         let entry = Entry {
-            kind: "folder",
+            kind,
             key,
             what,
             watch,
