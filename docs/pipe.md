@@ -182,14 +182,14 @@ to agent-gossip.
   3. Or connect a command in both directions:
      `agent-tunnel pipe open -- some-stdio-server`
 
-  The text does not say that the bytes go direct: when no direct path is
-  possible, the relay carries them, encrypted.
+  The text says "peer to peer", and not that no server is ever in the path: when
+  no direct path is possible, the relay carries the bytes, encrypted.
 
 - A **Pipe** link in the bar, between Install and Features.
 - No new feature card: the 8 cards fill 2 rows of 4, and a 9th would sit alone.
 - The **Encrypted** card says that every tunnel runs inside a WebRTC data
   channel. That is not true of a pipe: "Every tunnel runs over QUIC with
-  TLS 1.3, from one end to the other."
+  TLS 1.3, peer to peer."
 - The hero stays as it is: its picker shares files from the tab, and a tab
   cannot open a pipe.
 

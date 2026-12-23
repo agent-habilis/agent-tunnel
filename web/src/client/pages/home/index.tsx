@@ -27,7 +27,7 @@ const FEATURES = [
     title: 'Peer to peer',
     text: 'The bytes go from the provider to the viewer. The web server sends only the app.',
   },
-  { icon: 'lock', title: 'Encrypted', text: 'Every tunnel runs over QUIC with TLS 1.3, from one end to the other.' },
+  { icon: 'lock', title: 'Encrypted', text: 'Every tunnel runs over QUIC with TLS 1.3, peer to peer.' },
   {
     icon: 'globe',
     title: 'No install to view',
@@ -124,7 +124,7 @@ export const HomePage = component(function* HomePage() {
       </div>
       <section class="card card--spread install span-12" attrs={{ 'aria-labelledby': 'h-pipe' }}>
         <div>
-          Pipe a command on one machine into a command on another. The bytes go encrypted from end to end, and nothing is stored.
+          Pipe a command on one machine into a command on another. The bytes go peer to peer, encrypted, and nothing is stored.
         </div>
         {steps(PIPE_STEPS)}
         <div class="quiet">The first command prints the ticket. A ticket works once.</div>
