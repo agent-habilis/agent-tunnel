@@ -142,7 +142,7 @@ mod tests {
             "https://agent-habilis.com.evil.net/",
             "http://nyc-relay1.agent-habilis.com/",
             "http://agent-habilis.com:3340/",
-            "https://nyc-relay2.habilis.network/",
+            "https://nyc-relay2.example.net/",
             "https://use1-1.relay.n0.iroh.link/",
             "http://127.0.0.1:3340/",
         ] {
