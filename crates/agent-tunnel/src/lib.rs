@@ -22,6 +22,7 @@ pub mod listing;
 pub mod mime;
 pub mod origin;
 pub mod path;
+pub mod pipe;
 #[cfg(kani)]
 mod proofs;
 pub mod provider;

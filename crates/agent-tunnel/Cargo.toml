@@ -23,7 +23,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 percent-encoding = "2"
 clap = { version = "4", features = ["derive"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "signal", "net"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "signal", "net", "process"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 async-compression = { version = "0.4", features = ["tokio", "brotli", "gzip"] }
@@ -35,6 +35,8 @@ hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 notify-debouncer-mini = "0.8"
 tokio-util = { version = "0.7", features = ["io"] }
 rmcp = { version = "3.12", features = ["server", "transport-io", "macros", "schemars"] }
+getrandom = { version = "0.4", features = ["std"] }
+subtle = "2"
 rustix = { version = "1", features = ["stdio"] }
 serde.workspace = true
 

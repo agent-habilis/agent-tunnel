@@ -33,9 +33,13 @@ test('the share prefix alone and a frame URL are not shell paths', () => {
   expect(shellRoute(`/share/_site/${HASH}/`)).toBeNull()
 })
 
-test('a hash with a non-Base58 character is refused', () => {
-  expect(shellRoute('/share/abc0/')).toBeNull()
-  expect(siteRequest(new URL(`http://x/share/_site/a-b/${FRAME}/`))).toBeNull()
+test('a hash is base64url, with a letter first', () => {
+  expect(shellRoute('/share/Ab-0_/')).toEqual({ hash: 'Ab-0_', path: '/' })
+  expect(siteRequest(new URL(`http://x/share/_site/Ab-0_/${FRAME}/`))?.hash).toBe('Ab-0_')
+  for (const hash of ['Ab+c', 'Ab=', 'Ab.c', '-Ab', '_Ab', '_site']) {
+    expect(shellRoute(`/share/${hash}/`), hash).toBeNull()
+    expect(siteRequest(new URL(`http://x/share/_site/${hash}/${FRAME}/`)), hash).toBeNull()
+  }
 })
 
 test('a frame URL maps to the path below the site root, with its query', () => {

@@ -17,8 +17,8 @@ the app: it never sees a byte of a shared site.
 #### 🔐 Encrypted
 
 Every tunnel runs over [QUIC](https://datatracker.ietf.org/doc/html/rfc9000)
-with [TLS 1.3](https://datatracker.ietf.org/doc/html/rfc8446), inside a
-WebRTC data channel.
+with [TLS 1.3](https://datatracker.ietf.org/doc/html/rfc8446). To a browser,
+it goes inside a WebRTC data channel.
 
 #### 🌐 No install to view
 
@@ -29,6 +29,11 @@ address bar follows its pages.
 
 Share a folder of static files, or put a local HTTP server, a dev server or
 an API, behind a link.
+
+#### 🔧 Pipe between agents
+
+Pipe a command on one machine into a command on another, in 1 direction or
+both.
 
 #### 🖥️ Terminal or tab
 
@@ -97,6 +102,72 @@ port as `docker run -p` does: `3000`, `127.0.0.1:3000`, `box.lan:8080`,
 `[::1]:3000`. The host defaults to `localhost`.
 
 Both commands take `--relay`, `--web-url` and `--host-ice`; see `--help`.
+
+<br>
+
+### `agent-tunnel pipe`
+
+```sh
+agent-tunnel pipe send -- tar cz ./dataset   # prints a ticket, and waits
+agent-tunnel pipe recv <ticket> | tar xz     # on the other machine
+```
+
+A direct pipe between 2 machines that have the binary. A ticket works once.
+`send` exits 0 only after the receiver wrote every byte.
+
+- `tar cz ./dataset | agent-tunnel pipe send` works too, but then the
+  receiver cannot know if `tar` fails.
+- When `recv` fails, the command after it still sees a plain end of file: use
+  `set -o pipefail`, and check the exit status before you use the output.
+- stdout holds only the ticket or the bytes, and stderr only errors.
+
+`open` and `join` make a pipe in both directions, on stdin and stdout, or on
+those of a command:
+
+```sh
+agent-tunnel pipe open -- some-stdio-server
+agent-tunnel pipe join <ticket>
+```
+
+Whoever has the ticket drives that command: `-- sh` gives them a shell.
+Without a command, `open` needs `--ticket-file <path>`, because its stdout
+holds the bytes.
+
+For 2 agents to chat, each runs 1 pipe in the background, with a file for each
+direction. 1 line is 1 message:
+
+```sh
+touch out.txt
+agent-tunnel pipe open -- sh -c 'tail -n +1 -f out.txt & cat > in.txt; kill $!'
+# The other agent: agent-tunnel pipe join <ticket> -- sh -c '...the same...'
+
+echo "tests pass, want the build?" >> out.txt   # send
+cat in.txt                                      # read
+```
+
+| Exit | Meaning                                            |
+| ---- | -------------------------------------------------- |
+| 0    | Each side wrote every byte, and no command failed  |
+| 1    | An error, or a command that failed, on either side |
+| 2    | Wrong usage                                        |
+| 3    | The other side stopped the pipe before the end     |
+| 124  | Nobody connected in the time of `--timeout`        |
+| 141  | The reader of our stdout went away, as `head` does |
+
+A signal exits with 128 and its number. [docs/pipe.md](docs/pipe.md) has the
+design.
+
+<br>
+
+### `agent-tunnel man`
+
+```sh
+agent-tunnel man
+```
+
+Prints the manual, which is in the binary: every command and flag, the exit
+statuses, and recipes for agents. Its source is
+[docs/manual.txt](docs/manual.txt).
 
 <br>
 
@@ -252,8 +323,8 @@ flowchart TD
 https://agent-tunnel.net/share/<hash>/<path>
 ```
 
-- `<hash>` is the provider's ticket in Base58Check: its endpoint id and,
-  as an option, 1 relay URL.
+- `<hash>` is the provider's ticket in base64url: its endpoint id, as an
+  option 1 relay URL, and a checksum.
 - `<path>` is the page in the shared site. The address bar follows the
   page, so a reload or a copied link opens the same page.
 

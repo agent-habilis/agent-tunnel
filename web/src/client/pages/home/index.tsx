@@ -15,13 +15,20 @@ const STEPS = [
   { label: 'Or share a local HTTP server', command: 'agent-tunnel port 3000' },
 ]
 
+const PIPE_STEPS = [
+  { label: 'Send the output of a command', command: 'agent-tunnel pipe send -- tar cz ./dataset' },
+  { label: 'Receive it on another machine', command: 'agent-tunnel pipe recv <ticket> | tar xz' },
+  { label: 'Or connect a command in both directions', command: 'agent-tunnel pipe open -- some-stdio-server' },
+]
+
+/** 8 cards in rows of 4, then 2 `wide` ones that fill a row of their own. */
 const FEATURES = [
   {
     icon: 'network',
     title: 'Peer to peer',
     text: 'The bytes go from the provider to the viewer. The web server sends only the app.',
   },
-  { icon: 'lock', title: 'Encrypted', text: 'Every tunnel runs over QUIC with TLS 1.3, inside a WebRTC data channel.' },
+  { icon: 'lock', title: 'Encrypted', text: 'Every tunnel runs over QUIC with TLS 1.3, peer to peer.' },
   {
     icon: 'globe',
     title: 'No install to view',
@@ -44,7 +51,38 @@ const FEATURES = [
     title: 'Multi-machine',
     text: 'Same host, the local network, or across the public internet, with a relay as the fallback.',
   },
+  {
+    icon: 'terminal',
+    title: 'Pipe between agents',
+    text: 'Pipe a command on one machine into a command on another, or connect 2 commands in both directions. Agents can chat over it too.',
+    wide: true,
+  },
+  {
+    icon: 'bot',
+    title: 'Agent apps',
+    text: [
+      '',
+      'agent-tunnel mcp',
+      ' gives Claude, Codex, Cursor and opencode the shares as tools: an agent shares what it made, and hands you the link.',
+    ],
+    wide: true,
+  },
 ] as const
+
+/** Numbered commands, each with its copy button. */
+const steps = (items: readonly { label: string; command: string }[]) => (
+  <ol class="steps numbered">
+    {items.map((step) => (
+      <li>
+        <span>{step.label}</span>
+        <span class="field field--block">
+          <span class="mono">{step.command}</span>
+          <CopyButton text={step.command} label="Copy the command" />
+        </span>
+      </li>
+    ))}
+  </ol>
+)
 
 const hidden = { 'aria-hidden': 'true' }
 
@@ -92,25 +130,31 @@ export const HomePage = component(function* HomePage() {
       </div>
       <section class="card card--spread install span-12" attrs={{ 'aria-labelledby': 'h-install' }}>
         <div>To share from a terminal, a folder or a local HTTP server:</div>
-        <ol class="steps numbered">
-          {STEPS.map((step) => (
-            <li>
-              <span>{step.label}</span>
-              <span class="field field--block">
-                <span class="mono">{step.command}</span>
-                <CopyButton text={step.command} label="Copy the command" />
-              </span>
-            </li>
-          ))}
-        </ol>
+        {steps(STEPS)}
         <div class="quiet">Each command prints the link, and runs until ctrl-c.</div>
+      </section>
+
+      <div class="span-12 section-head" id="pipe">
+        <h2 class="h1" id="h-pipe">
+          Pipe between agents
+        </h2>
+      </div>
+      <section class="card card--spread install span-12" attrs={{ 'aria-labelledby': 'h-pipe' }}>
+        <div>
+          Pipe a command on one machine into a command on another. The bytes go peer to peer, encrypted, and nothing is stored.
+        </div>
+        {steps(PIPE_STEPS)}
+        <div class="quiet">
+          The first command prints the ticket. A ticket works once. A transfer that fails can leave a part of the files: use{' '}
+          <code>set -o pipefail</code>, and check the exit status first.
+        </div>
       </section>
 
       <div class="span-12 section-head" id="features">
         <h2 class="h1">Features</h2>
       </div>
       {FEATURES.map((feature) => (
-        <section class="card feature span-3 md-3">
+        <section class={`card feature ${'wide' in feature ? 'span-6' : 'span-3'} md-3`}>
           <span class="i-badge" dataset={{ hue: 'blue' }} attrs={hidden}>
             <span class={`i i-${feature.icon}`}></span>
           </span>
