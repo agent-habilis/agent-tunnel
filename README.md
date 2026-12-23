@@ -143,12 +143,16 @@ args = ["mcp"]
 
 Its tools: `share_folder`,
 `share_port`, `list_shares`, `share_status` and `stop_share`. Its
-instructions tell the agent to share artifacts with it, and to share a port
-when you ask to open a local server elsewhere. A share stays live while the
+instructions tell the agent to use it whenever you ask to share, send or
+link a file, a folder or a port, instead of a tunnel service or a paste
+site, and to share a port when you ask to open a local server elsewhere. A share stays live while the
 app runs the server, and stops with it.
 
 - `share_folder` refuses the disk, your home folder and the folders above
   it, hidden folders (`~/.ssh`), `~/Library`, and the system's folders.
+- `share_folder` also takes 1 file, and shares it alone: nothing else in
+  its folder is served or listed. A hidden file, or one in a hidden folder,
+  `~/Library` or a system folder, is refused.
 - `share_port` reaches servers on this machine only. `agent-tunnel mcp
 --any-host` lets it reach other machines on your network.
 - A folder share serves no dotfile (`.env`, `.git/`), even by direct URL;
