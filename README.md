@@ -252,8 +252,8 @@ flowchart TD
 https://agent-tunnel.net/share/<hash>/<path>
 ```
 
-- `<hash>` is the provider's ticket in Base58Check: its endpoint id and,
-  as an option, 1 relay URL.
+- `<hash>` is the provider's ticket in base64url: its endpoint id, as an
+  option 1 relay URL, and a checksum.
 - `<path>` is the page in the shared site. The address bar follows the
   page, so a reload or a copied link opens the same page.
 

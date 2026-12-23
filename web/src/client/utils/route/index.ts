@@ -19,7 +19,7 @@
  *                                goes over that shell's tunnel even when 2 tabs
  *                                show the same hash.
  *
- * `_` is not Base58, so the frame prefix can never be a hash, and a shared
+ * A hash never starts with `_`, so the frame prefix can never be a hash, and a shared
  * folder of any name is an ordinary deep link.
  *
  * The first layout had all of these under `/app/`: {@link legacyPath} maps
@@ -38,8 +38,8 @@ const FRAME_PREFIX = '/share/_site/'
 const SHELL_URL = new RegExp(`^${SHARE_PREFIX}([^/]+)(/.*)?$`)
 const FRAME_URL = new RegExp(`^${FRAME_PREFIX}([^/]+)/([0-9a-f]+)(/.*)?$`)
 
-/** A hash is Base58: letters and digits, no `0`, `O`, `I`, `l`. */
-const HASH = /^[1-9A-HJ-NP-Za-km-z]+$/
+/** A hash is base64url. The version byte of the ticket makes its first character a letter, never `-` or `_`. */
+const HASH = /^[A-Za-z][\w-]*$/
 
 export type ShellRoute = {
   hash: string
