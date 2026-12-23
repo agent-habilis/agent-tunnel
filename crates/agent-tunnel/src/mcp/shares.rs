@@ -38,12 +38,12 @@ enum Key {
 struct Share {
     id: String,
     key: Key,
-    /// Whether open pages reload on a change: a folder's setting, false for
-    /// a port.
+    /// Whether open pages reload on a change: a folder's or file's setting,
+    /// false for a port.
     watch: bool,
     /// `folder`, `file` or `port`.
     kind: &'static str,
-    /// The folder's path, or the server's URL.
+    /// The folder's or file's path, or the server's URL.
     what: String,
     link: String,
     /// Whether the link names a relay: without one, a browser elsewhere

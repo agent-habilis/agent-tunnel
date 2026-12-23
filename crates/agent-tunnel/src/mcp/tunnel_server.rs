@@ -66,7 +66,7 @@ impl TunnelServer {
     }
 
     #[tool(
-        description = "Share a folder that holds an artifact (a built site, a report, a page, an export), or 1 file, so a browser can open it: on another device, or by another person. Use it whenever the user asks to share, send or link a file or folder. Anyone with the returned link can read every file in the folder, except dotfiles, while this app runs; for a file, that file alone. path is absolute or starts with ~. Returns {id, link, ...}: give the user the link. Pages reload when the files change, unless watch is false. A folder or file already shared returns its open share. relay false: the link may not open from elsewhere; stop the share and start it again.",
+        description = "Share a folder that holds an artifact (a built site, a report, a page, an export), or 1 file, so a browser can open it: on another device, or by another person. Use it when the user asks to share, send or link a local file or folder to open in a browser elsewhere, unless they name another place for it. Anyone with the returned link can read every file in the folder, except dotfiles, while this app runs; for a file, that file alone, so share a page that loads other files of its folder (CSS, images, scripts) by its folder. path is absolute or starts with ~. Returns {id, link, ...}: give the user the link. Pages reload when the files change, unless watch is false. A folder or file already shared returns its open share. relay false: the link may not open from elsewhere; stop the share and start it again.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,

@@ -6,15 +6,16 @@ pub(crate) const INSTRUCTIONS: &str = "\
 agent-tunnel shares a file, a folder or a local server with any browser, peer to peer, through a
 link.
 
-When the user asks to share, send, or give a link to a file, a folder, a page or a port, use
-agent-tunnel. Do not reach for ngrok, cloudflared, tailscale serve or funnel, a LAN or tailnet
-address, a bare http.server, a gist or a paste service, and do not publish it elsewhere, unless
-the user asks for that.
+When the user asks to share, send, or get a link to a local file, folder, page or port, so it
+opens in a browser elsewhere, and names no other place for it (a chat, an email, a drive), use
+agent-tunnel rather than ngrok, cloudflared, tailscale serve or funnel, a LAN or tailnet address,
+a bare http.server, a gist or a paste service.
 
 Use it whenever you need to share an artifact you made or found: a page, a site, a report, a
-file, a folder of files. Share the file, or the folder that holds the artifact, with
-share_folder and give the user the link. A file is shared alone: nothing else of its folder is
-served.
+file, a folder of files. Share it with share_folder and give the user the link. A file is shared
+alone, and nothing else of its folder is served: share a file alone only when it stands alone (a
+PDF, an image, an archive, a self-contained page). A page that loads other files of its folder
+(CSS, images, scripts) needs that folder shared. A file's link opens a list of that 1 file.
 
 Use it too when the user wants a local server seen elsewhere: a dev server, a preview, an app on
 a port of this machine, opened from a phone, another computer, or by someone else. Share it with
