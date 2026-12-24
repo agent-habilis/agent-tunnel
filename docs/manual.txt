@@ -128,7 +128,7 @@ COMMANDS
 
 SHARE OPTIONS
        --relay URL
-              The relay to meet browsers on. Default: the relay ladder.
+              The relay to meet browsers on. Default: the relay list.
 
        --web-url URL
               The web app that opens the link. For a local web server:
@@ -140,7 +140,7 @@ SHARE OPTIONS
 
 PIPE OPTIONS
        --relay URL
-              The relay to meet the peer on. Default: the relay ladder.
+              The relay to meet the peer on. Default: the relay list.
 
        --ticket-file PATH
               Write the ticket to this new file, not to stdout. Only this user

@@ -15,7 +15,7 @@ use agent_tunnel::site::Site;
 use agent_tunnel::target::Target;
 use agent_tunnel::upstream::Upstream;
 use agent_tunnel::watcher::Watcher;
-use agent_tunnel_proto::{Change, relay_ladder};
+use agent_tunnel_proto::{Change, relay_list};
 use anyhow::{Context as _, Result};
 use clap::{Args, Parser, Subcommand};
 use habilis_network_iroh_webrtc_transport::IceConfig;
@@ -75,7 +75,7 @@ enum Command {
 
 #[derive(Debug, Args)]
 struct ShareArgs {
-    /// The relay to meet browsers on. Default: the relay ladder.
+    /// The relay to meet browsers on. Default: the relay list.
     #[arg(long)]
     relay: Option<RelayUrl>,
     /// The web app that opens the link. For a local web server:
@@ -152,7 +152,7 @@ async fn share_origin(
         origin,
         changes,
         reach: Reach::Internet {
-            relays: share.relay.map_or_else(relay_ladder, |url| vec![url]),
+            relays: share.relay.map_or_else(relay_list, |url| vec![url]),
         },
         ice: if share.host_ice {
             IceConfig::host_only()

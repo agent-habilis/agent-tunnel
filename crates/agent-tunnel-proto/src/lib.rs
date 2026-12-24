@@ -58,7 +58,7 @@ pub use pipe_mode::PipeMode;
 pub use pipe_reply::PipeReply;
 pub use pipe_ticket::{PIPE_TOKEN_LEN, PipeTicket};
 pub use proto_error::ProtoError;
-pub use relays::relay_ladder;
+pub use relays::relay_list;
 pub use request_head::RequestHead;
 pub use response_head::ResponseHead;
 pub use ticket::Ticket;
