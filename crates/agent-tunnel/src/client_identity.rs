@@ -3,8 +3,8 @@
 //! The relay counts its clients by application: `agent-tunnel`, `agent-gossip`,
 //! and so on. The transport crate owns the rule: the identity goes as the auth
 //! token of a relay connection, with the version of habilis-network, and only
-//! to a relay under `agent-habilis.com`. The n0 relays and a custom `--relay`
-//! get nothing. `DO_NOT_TRACK` opts out.
+//! to a relay under `agent-habilis.com`. A custom `--relay` of another host gets
+//! nothing. `DO_NOT_TRACK` opts out.
 
 use std::sync::Once;
 
@@ -109,8 +109,8 @@ mod tests {
             .expect("a release version with no DO_NOT_TRACK has an identity");
         transport::set_client_identity(identity);
         let ours = url("https://nyc-relay1.agent-habilis.com/");
-        let n0 = url("https://use1-1.relay.n0.iroh.link/");
-        let map = relay_map(vec![ours.clone(), n0.clone()]);
+        let other = url("https://relay.example/");
+        let map = relay_map(vec![ours.clone(), other.clone()]);
         let sent = |relay: &RelayUrl| {
             let config = map.get(relay).expect("the map has each relay it was given");
             config.auth_token.clone()
@@ -120,6 +120,6 @@ mod tests {
             token.starts_with("agent-tunnel/0.2.0 habilis-network/"),
             "our relays count clients by app and engine, from this token: {token}"
         );
-        assert_eq!(sent(&n0), None, "an n0 relay gets nothing");
+        assert_eq!(sent(&other), None, "a relay that is not ours gets nothing");
     }
 }
