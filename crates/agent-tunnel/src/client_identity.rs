@@ -6,6 +6,7 @@
 //! to a relay under `agent-habilis.com`. A custom `--relay` of another host gets
 //! nothing. `DO_NOT_TRACK` opts out.
 
+use std::ffi::OsString;
 use std::sync::Once;
 
 use habilis_network_iroh_webrtc_transport as transport;
@@ -25,12 +26,18 @@ pub fn client_identity(version: &str, do_not_track: Option<&str>) -> Option<Clie
     ClientIdentity::new("agent-tunnel", version).ok()
 }
 
+/// The text of the `DO_NOT_TRACK` variable. A value that is not valid Unicode
+/// is still set, so it keeps a lossy text, which opts out.
+fn do_not_track_text(value: Option<OsString>) -> Option<String> {
+    value.map(|value| value.to_string_lossy().into_owned())
+}
+
 /// Set the identity of this process, from its package version and
 /// `DO_NOT_TRACK`. Only the first call does it.
 fn register_client_identity() {
     static REGISTERED: Once = Once::new();
     REGISTERED.call_once(|| {
-        let do_not_track = std::env::var("DO_NOT_TRACK").ok();
+        let do_not_track = do_not_track_text(std::env::var_os("DO_NOT_TRACK"));
         let identity = client_identity(env!("CARGO_PKG_VERSION"), do_not_track.as_deref());
         if let Some(identity) = identity {
             transport::set_client_identity(identity);
@@ -99,6 +106,20 @@ mod tests {
                 "DO_NOT_TRACK={value:?} must not stop the identity"
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_do_not_track_that_is_not_unicode_sends_nothing() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt as _;
+
+        let value = OsStr::from_bytes(b"\xff").to_os_string();
+        let do_not_track = super::do_not_track_text(Some(value));
+        assert!(
+            client_identity("0.2.0", do_not_track.as_deref()).is_none(),
+            "a DO_NOT_TRACK that is not valid Unicode is set, so it must stop the identity"
+        );
     }
 
     #[test]
