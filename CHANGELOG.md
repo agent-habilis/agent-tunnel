@@ -1,3 +1,15 @@
+## 0.1.3 (2026-12-25)
+
+### Fixes
+
+#### Use only our relays in New York, Amsterdam and San Francisco
+
+The default relays are now nyc-relay1, ams-relay1 and sfo-relay1 under agent-habilis.com. agent-tunnel uses no other relay by default. `--relay` still takes any relay.
+
+#### Send the client version to our relays as the relay auth token
+
+agent-tunnel sends `agent-tunnel/<version> habilis-network/<version>` to our relays under agent-habilis.com as the auth token of the connection, in place of the `User-Agent` header, and to no other relay. The browser client sends it too. `DO_NOT_TRACK=1`, or the "Do Not Track" setting of a browser, stops it.
+
 ## 0.1.2 (2026-12-23)
 
 ### Features
