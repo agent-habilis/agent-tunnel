@@ -2,7 +2,7 @@ name: e2e
 
 # Real providers, the real web app, and headless Chrome on 1 runner (see e2e/README.md).
 # A wasm build, Chrome and public relays make it heavier than unit tests, so it runs as its
-# own workflow. It needs outbound network: a browser meets a provider on a public iroh relay.
+# own workflow. It needs outbound network: a browser meets a provider on one of our public relays.
 
 on:
   push:

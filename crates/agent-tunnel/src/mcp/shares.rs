@@ -15,7 +15,7 @@ use agent_tunnel::site::Site;
 use agent_tunnel::target::Target;
 use agent_tunnel::upstream::Upstream;
 use agent_tunnel::watcher::Watcher;
-use agent_tunnel_proto::{Change, relay_ladder};
+use agent_tunnel_proto::{Change, relay_list};
 use anyhow::{Context as _, Result, bail};
 use habilis_network_iroh_webrtc_transport::IceConfig;
 use serde::Serialize;
@@ -286,7 +286,7 @@ impl Shares {
 
     /// Stop every share, when the server ends.
     pub(crate) async fn stop_all(&self) {
-        let shares: Vec<Share> = self.lock().shares.drain(..).collect();
+        let shares: Vec<Share> = std::mem::take(&mut self.lock().shares);
         for share in shares {
             stop_provider(share.provider).await;
         }
@@ -306,13 +306,13 @@ async fn stop_provider(provider: Provider) {
     }
 }
 
-/// A provider on the relay ladder, as the CLI starts one.
+/// A provider on the relay list, as the CLI starts one.
 async fn spawn(origin: Origin, changes: Option<broadcast::Sender<Change>>) -> Result<Provider> {
     let options = ProviderOpts {
         origin,
         changes,
         reach: Reach::Internet {
-            relays: relay_ladder(),
+            relays: relay_list(),
         },
         ice: IceConfig::default(),
     };

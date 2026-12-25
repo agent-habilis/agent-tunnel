@@ -262,15 +262,17 @@ over the tunnel. So:
 
 ## Relay identity
 
-The native provider tells our relays which app connects. It sends
-`User-Agent: agent-tunnel/<version>` on the connection to a relay under
-`*.agent-habilis.com`, so the operator can count clients by app and version.
-Nothing else goes with it. The n0 relays and a relay of your own (`--relay`)
-get no header, and the browser client sends none.
+agent-tunnel tells our relays which app connects. It sends
+`agent-tunnel/<version> habilis-network/<version>` as the auth token of the
+connection to a relay under `*.agent-habilis.com`, so the operator can count
+clients by app and version. The token is not a secret and gives no access.
+Nothing else goes with it. A relay of your own (`--relay`), on another domain,
+gets no token. The native program and the browser client both send it.
 
 To opt out, set `DO_NOT_TRACK` to any value except empty, `0` or `false`, as in
-agent-gossip (`DO_NOT_TRACK=1` is the usual one). A build with a prerelease
-version sends nothing either. Only an `https` relay gets the header.
+agent-gossip (`DO_NOT_TRACK=1` is the usual one). In a browser, turn on its "Do
+Not Track" setting. A build with a prerelease version sends nothing either. Only
+an `https` relay gets the token.
 
 <br>
 

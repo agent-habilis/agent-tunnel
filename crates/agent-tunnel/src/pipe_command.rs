@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use agent_tunnel::pipe::{Local, PipeError, PipeHost, guest, pump};
 use agent_tunnel::provider::Reach;
-use agent_tunnel_proto::{PipeMode, PipeTicket, relay_ladder};
+use agent_tunnel_proto::{PipeMode, PipeTicket, relay_list};
 use anyhow::{Context as _, Result};
 use clap::{Args, Subcommand};
 use habilis_network_iroh_webrtc_transport::iroh::EndpointAddr;
@@ -72,7 +72,7 @@ pub(crate) enum PipeCommand {
 /// The options of the side that makes the ticket.
 #[derive(Debug, Args)]
 pub(crate) struct HostArgs {
-    /// The relay to meet the peer on. Default: the relay ladder.
+    /// The relay to meet the peer on. Default: the relay list.
     #[arg(long)]
     relay: Option<RelayUrl>,
     /// Write the ticket to this new file, not to stdout. It is removed at the
@@ -134,7 +134,7 @@ async fn open(
     signal: watch::Receiver<Option<u8>>,
 ) -> Result<()> {
     let reach = Reach::Internet {
-        relays: args.relay.map_or_else(relay_ladder, |url| vec![url]),
+        relays: args.relay.map_or_else(relay_list, |url| vec![url]),
     };
     let host = tokio::select! {
         host = PipeHost::bind(reach, mode) => host?,

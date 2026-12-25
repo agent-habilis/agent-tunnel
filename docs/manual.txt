@@ -128,7 +128,7 @@ COMMANDS
 
 SHARE OPTIONS
        --relay URL
-              The relay to meet browsers on. Default: the relay ladder.
+              The relay to meet browsers on. Default: the relay list.
 
        --web-url URL
               The web app that opens the link. For a local web server:
@@ -140,7 +140,7 @@ SHARE OPTIONS
 
 PIPE OPTIONS
        --relay URL
-              The relay to meet the peer on. Default: the relay ladder.
+              The relay to meet the peer on. Default: the relay list.
 
        --ticket-file PATH
               Write the ticket to this new file, not to stdout. Only this user
@@ -237,9 +237,10 @@ EXIT STATUS
 
 ENVIRONMENT
        DO_NOT_TRACK
-              Any value except empty, 0 or false stops the User-Agent
-              agent-tunnel/VERSION, which goes only to the relays under
-              agent-habilis.com.
+              Any value except empty, 0 or false stops the identity of this
+              program: agent-tunnel/VERSION habilis-network/VERSION, sent as
+              the auth token of a relay connection, and only to the relays
+              under agent-habilis.com.
 
        RUST_LOG
               The filter of the logs on stderr, such as info or debug.
