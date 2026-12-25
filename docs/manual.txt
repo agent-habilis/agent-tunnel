@@ -237,9 +237,10 @@ EXIT STATUS
 
 ENVIRONMENT
        DO_NOT_TRACK
-              Any value except empty, 0 or false stops the User-Agent
-              agent-tunnel/VERSION, which goes only to the relays under
-              agent-habilis.com.
+              Any value except empty, 0 or false stops the identity of this
+              program: agent-tunnel/VERSION habilis-network/VERSION, sent as
+              the auth token of a relay connection, and only to the relays
+              under agent-habilis.com.
 
        RUST_LOG
               The filter of the logs on stderr, such as info or debug.
