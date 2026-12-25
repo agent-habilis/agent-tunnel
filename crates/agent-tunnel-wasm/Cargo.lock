@@ -557,7 +557,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -719,7 +719,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1001,16 +1001,16 @@ dependencies = [
 
 [[package]]
 name = "habilis-network-iroh-transport-util"
-version = "0.9.5"
-source = "git+https://github.com/agent-habilis/habilis-network?rev=3c367d2a42d288db82a11bfe1683b24f2db94dc5#3c367d2a42d288db82a11bfe1683b24f2db94dc5"
+version = "0.10.0"
+source = "git+https://github.com/agent-habilis/habilis-network?rev=5f097fd08a3545640c9434cf933f627fd851f315#5f097fd08a3545640c9434cf933f627fd851f315"
 dependencies = [
  "iroh",
 ]
 
 [[package]]
 name = "habilis-network-iroh-webrtc-transport"
-version = "0.9.5"
-source = "git+https://github.com/agent-habilis/habilis-network?rev=3c367d2a42d288db82a11bfe1683b24f2db94dc5#3c367d2a42d288db82a11bfe1683b24f2db94dc5"
+version = "0.10.0"
+source = "git+https://github.com/agent-habilis/habilis-network?rev=5f097fd08a3545640c9434cf933f627fd851f315#5f097fd08a3545640c9434cf933f627fd851f315"
 dependencies = [
  "anyhow",
  "futures",
@@ -2592,7 +2592,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3590,7 +3590,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

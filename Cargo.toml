@@ -18,7 +18,7 @@ license = "MIT"
 # Every iroh type arrives through this crate (`::iroh`, `::iroh_base`). Naming
 # `iroh` directly would resolve a second copy, and the transport's trait impls
 # would not match it.
-habilis-network-iroh-webrtc-transport = { git = "https://github.com/agent-habilis/habilis-network", rev = "3c367d2a42d288db82a11bfe1683b24f2db94dc5" }
+habilis-network-iroh-webrtc-transport = { git = "https://github.com/agent-habilis/habilis-network", rev = "5f097fd08a3545640c9434cf933f627fd851f315" }
 agent-tunnel-proto = { path = "crates/agent-tunnel-proto" }
 
 anyhow = "1"
