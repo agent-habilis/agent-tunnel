@@ -109,6 +109,20 @@ export default {
     await inFrame(page, "void win.location.reload()");
     await until("a reload keeps the open section", () => inView<boolean>("md.querySelector('details').open"));
 
+    ctx.log("at a phone's width, wide tables and code scroll by themselves");
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+    for (const [file, title] of [
+      ["tables.md", "Tables and text"],
+      ["code.md", "Code"],
+    ] as const) {
+      await own(file, title);
+      const widths = await inView<{ page: number; screen: number; scrolls: boolean }>(
+        "({ page: doc.documentElement.scrollWidth, screen: win.innerWidth, scrolls: [...md.querySelectorAll('table, pre')].some((e) => e.scrollWidth > e.clientWidth) })",
+      );
+      assertEqual([widths.page, widths.scrolls], [widths.screen, true], `${file} fits the screen`);
+    }
+    await page.send("Emulation.clearDeviceMetricsOverride");
+
     await own("unsafe.md", "Unsafe content");
     await Bun.sleep(500);
     const unsafe = await inFrame<{ ran: string; left: number; ids: string[] }>(
