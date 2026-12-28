@@ -5,7 +5,7 @@
  * keeps the address bar on the frame's page, and never gives up on the
  * provider: a lost tunnel is tried again, forever.
  */
-import { Tunnel, type TunnelEvents } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
+import { Tunnel, type TunnelEvents, type TunnelResponse } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 import { signal } from 'visage-dom'
 
 import { endProgress, showError, startProgress } from './components/toast/index.tsx'
@@ -186,19 +186,19 @@ async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement, hash: stri
   } catch {
     return
   }
-  for (let stamp = 1; ; stamp++) {
+  for (;;) {
     const change = await events.next()
     if (!change) return
     const { paths } = JSON.parse(change) as { paths: string[] }
-    await showChange(frame, hash, paths, stamp)
+    await showChange(frame, hash, paths)
   }
 }
 
 /** Files changed: swap the styles in place, or load the page again. */
-async function showChange(frame: HTMLIFrameElement, hash: string, paths: string[], stamp: number): Promise<void> {
+async function showChange(frame: HTMLIFrameElement, hash: string, paths: string[]): Promise<void> {
   await forgetKept(hash)
   const doc = frame.contentDocument
-  if (reloadPlan(paths) === 'styles' && doc) swapStylesheets(doc, stamp)
+  if (reloadPlan(paths) === 'styles' && doc) swapStylesheets(doc, Date.now())
   else frame.contentWindow?.location.reload()
 }
 
@@ -220,7 +220,7 @@ async function catchUp(open: Tunnel, frame: HTMLIFrameElement, hash: string): Pr
   // Another page by now: it came over the new tunnel.
   if (changed.length === 0 || frame.contentDocument !== doc) return
   const paths = changed.map((path) => path.split('?', 1)[0]!)
-  await showChange(frame, hash, paths, Date.now())
+  await showChange(frame, hash, paths)
 }
 
 /** The page of `view` and each file it loaded, or `null` if it is no page of the share. */
@@ -242,17 +242,13 @@ function usedFiles(view: Window): Used[] | null {
   ]
 }
 
-async function fingerprintNow(open: Tunnel, path: string, headers: [string, string][]): Promise<string | null> {
-  const response = await open.fetch('GET', path, JSON.stringify(headers), null)
+async function fingerprintNow(open: Tunnel, path: string, headers: [string, string][]): Promise<string> {
+  const response = await ask(open, { method: 'GET', path, headers, body: null })
   const print = new Fingerprint(response.status)
-  for (;;) {
-    const bytes = await response.read()
-    if (!bytes) break
+  for await (const bytes of bodyOf(response)) {
     print.add(bytes)
-    if (print.tooBig) {
-      response.cancel()
-      return null
-    }
+    // The body ends here. Its print is of no answer the page has: those are never too big.
+    if (print.tooBig) response.cancel()
   }
   response.free()
   return String(print)
@@ -527,21 +523,34 @@ function sample(): void {
   })
 }
 
+/** Send 1 request of this viewer over the tunnel. */
+function ask(open: Tunnel, { method, path, headers, body }: Omit<FetchRequest, 'type' | 'hash'>): Promise<TunnelResponse> {
+  // What this viewer runs, for the sharer's dashboard: a worker cannot read user-agent.
+  const all = [...headers, [VIEWER_HEADER, agentLabel(navigator.userAgent, navigator.maxTouchPoints)]]
+  return open.fetch(method, path, JSON.stringify(all), body ? new Uint8Array(body) : null)
+}
+
+/** The pieces of a body, with its wire bytes counted for the status. */
+async function* bodyOf(response: TunnelResponse): AsyncGenerator<Uint8Array> {
+  let counted = 0
+  for (;;) {
+    const bytes = await response.read()
+    bytesSinceSample += response.wireBytes - counted
+    counted = response.wireBytes
+    if (!bytes) return
+    yield bytes
+  }
+}
+
 async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): Promise<void> {
   const reply = (message: ShellReply, transfer: Transferable[] = []) => port.postMessage(message, transfer)
   let cancelled = false
   // A part of a file, as a player asks for, is no answer to compare.
   const compared = request.method === 'GET' && !request.headers.some(([name]) => name.toLowerCase() === 'range')
   let file = false
+  const remember = (print: string | null) => shownAnswers.set(request.path, { headers: request.headers, print, file })
   try {
-    // What this viewer runs, for the sharer's dashboard: a worker cannot read user-agent.
-    const headers = [...request.headers, [VIEWER_HEADER, agentLabel(navigator.userAgent, navigator.maxTouchPoints)]]
-    const response = await open.fetch(
-      request.method,
-      request.path,
-      JSON.stringify(headers),
-      request.body ? new Uint8Array(request.body) : null,
-    )
+    const response = await ask(open, request)
     port.onmessage = ({ data }: MessageEvent<WorkerSignal>) => {
       if (data.type === 'cancel') {
         cancelled = true
@@ -555,23 +564,19 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     if (mode === 'live' || mode === 'snapshot') setStatus({ live: mode === 'live' })
     file = mode !== undefined
     const print = new Fingerprint(response.status)
-    let counted = 0
-    for (;;) {
-      const bytes = await response.read()
-      bytesSinceSample += response.wireBytes - counted
-      counted = response.wireBytes
-      if (!bytes || cancelled) break
+    for await (const bytes of bodyOf(response)) {
+      if (cancelled) break
       if (compared) print.add(bytes)
       reply({ type: 'chunk', bytes }, [bytes.buffer])
     }
     response.free()
     if (compared) {
       if (cancelled || print.tooBig) shownAnswers.delete(request.path)
-      else shownAnswers.set(request.path, { headers: request.headers, print: String(print), file })
+      else remember(String(print))
     }
     if (!cancelled) reply({ type: 'end' })
   } catch (error) {
-    if (compared && !cancelled) shownAnswers.set(request.path, { headers: request.headers, print: null, file })
+    if (compared && !cancelled) remember(null)
     reply({ type: 'error', message: String(error) })
   }
 }

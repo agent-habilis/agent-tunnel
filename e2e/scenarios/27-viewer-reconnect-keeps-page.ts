@@ -1,13 +1,13 @@
 import type { Page } from "../lib/chrome";
 import type { Scenario } from "../lib/scenario";
 import { barSays, h1Is, inFrame } from "../lib/viewer";
-import { assert, until } from "../lib/wait";
+import { holds } from "../lib/wait";
 
 const page = (title: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="site.css"></head><body><h1>${title}</h1><div style="height:6000px">long</div></body></html>`;
 
 type Seen = { marked: boolean; y: number };
-const seen = (tab: Page) => inFrame<Seen>(tab, "({ marked: win.marked === true, y: win.scrollY })");
+const seen = (tab: Page) => inFrame<Seen | null>(tab, "({ marked: win.marked === true, y: win.scrollY })");
 
 /**
  * A viewer in the background loses its tunnel: the browser slows its timers. When it is back, the
@@ -36,16 +36,12 @@ export default {
     };
 
     await drop();
-    // Long enough for a reload to show.
-    await Bun.sleep(3_000);
-    const same = await seen(tab);
-    ctx.log(`after the new connection: ${JSON.stringify(same)}`);
-    assert(same.marked, "the unchanged page is not loaded again");
-    assert(same.y === 2000, `the page keeps its place (got ${same.y})`);
+    await holds(async () => {
+      const now = await seen(tab);
+      return now?.marked === true && now.y === 2000;
+    }, "the unchanged page is not loaded again, and keeps its place");
 
     await drop(() => ctx.write(dir, "index.html", page("After")));
-    await until("the page that changed meanwhile shows", () =>
-      inFrame<boolean>(tab, "doc.querySelector('h1')?.textContent === 'After'"),
-    );
+    await h1Is(tab, "After");
   },
 } satisfies Scenario;

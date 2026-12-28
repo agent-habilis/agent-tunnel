@@ -21,10 +21,15 @@ export class Fingerprint {
   add(bytes: Uint8Array): void {
     this.size += bytes.length
     if (this.size > COMPARED_MAX_BYTES) return
-    for (const byte of bytes) {
-      this.a = Math.imul(this.a ^ byte, 2654435761)
-      this.b = Math.imul(this.b ^ byte, 1597334677)
+    // Each byte the page gets goes through here: an index and locals are several times faster than `for…of` and fields.
+    let { a, b } = this
+    for (let i = 0; i < bytes.length; i++) {
+      const byte = bytes[i]!
+      a = Math.imul(a ^ byte, 2654435761)
+      b = Math.imul(b ^ byte, 1597334677)
     }
+    this.a = a
+    this.b = b
   }
 
   /** The bytes are too many to compare. */
@@ -75,20 +80,19 @@ export class ShownAnswers {
   }
 }
 
-/** A file that a page used, by its path in the site. `byScript`: a `fetch` or an XHR. */
+/** A file that a page used, by its path in the site. `byScript`: a script asked for it, or it is not known what did. */
 export type Used = { path: string; byScript: boolean }
 
 /**
  * The paths whose answer is not what the page shows. `ask` gives the
- * fingerprint of a path now, or `null` for an answer too big to compare.
+ * fingerprint of a path now.
  */
 export async function changedPaths(
   shown: ReadonlyMap<string, Shown>,
-  ask: (path: string, headers: [string, string][]) => Promise<string | null>,
+  ask: (path: string, headers: [string, string][]) => Promise<string>,
 ): Promise<string[]> {
-  const checks = [...shown].map(async ([path, { headers, print }]) => {
-    if (print === null) return path
-    return (await ask(path, headers)) === print ? null : path
-  })
+  const checks = [...shown].map(async ([path, { headers, print }]) =>
+    print !== null && (await ask(path, headers)) === print ? null : path,
+  )
   return (await Promise.all(checks)).filter((path) => path !== null)
 }
