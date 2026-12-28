@@ -11,6 +11,12 @@
     "binary": "bun src/server/build.ts dist && bun compile src/server/main.ts --asset dist --trim --outfile agent-tunnel-web"
   },
   "dependencies": {
+    "dompurify": "3.5.1",
+    "micromark": "4.0.3",
+    "micromark-extension-gfm": "3.0.0",
     "visage": "git+ssh://git@github.com/agent-habilis/visage.git#fe5b11e28dc8566fdce09527d3d9259bec96ebc4"
+  },
+  "devDependencies": {
+    "happy-dom": "21.0.4"
   }
 }
