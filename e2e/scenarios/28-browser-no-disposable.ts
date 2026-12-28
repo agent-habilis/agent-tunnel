@@ -46,8 +46,10 @@ export default {
     await withoutDisposables(provider);
     await provider.navigate(ctx.homeUrl);
     assert(await provider.evaluate<boolean>("window.__removed"), "the features are gone before the page's scripts");
-    await until("the home page's scripts run", () => provider.evaluate<boolean>("document.readyState === 'complete'"));
-    await Bun.sleep(1000);
+    // The page's script installs it, and mounts the router in the same turn.
+    await until("the home page's script installs DisposableStack", () =>
+      provider.evaluate<boolean>("typeof DisposableStack === 'function'"),
+    );
     await noErrors(provider, "the home page");
 
     const link = await shareFromHome(ctx, provider, "#share-folder", sampleFolder());

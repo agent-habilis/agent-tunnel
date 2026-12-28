@@ -2,11 +2,14 @@
  * `DisposableStack` and `Symbol.dispose` for a browser without them: Safari
  * before 27.3. visage-router builds a `DisposableStack` when it mounts, so
  * without this the home page stops at its first render. Import it for its
- * effect, first in a page's script.
+ * effect, from the module that uses the router.
  *
- * The symbols are `Symbol.for('Symbol.dispose')` and its async twin: what
- * Bun's own lowering of `using` falls back to, so the order in which the
- * bundle's chunks run does not matter.
+ * In the built bundle it does not run first: the router's chunk is a static
+ * import of the home page's entry, so that chunk is evaluated before this. It
+ * works because the symbols are `Symbol.for('Symbol.dispose')` and its async
+ * twin, the same keys that Bun's lowering of `using` falls back to, and the
+ * only `new DisposableStack` runs when the Router mounts. That holds only while
+ * no module builds a stack, or reads `Symbol.dispose` unguarded, at import time.
  */
 
 /** `DisposableStack` of the standard, for the synchronous side only. */
@@ -19,6 +22,7 @@ class Stack {
   }
 
   use<T>(value: T): T {
+    this.#open()
     if (value === null || value === undefined) return value
     const dispose: unknown = (value as Partial<Disposable>)[Symbol.dispose]
     if (typeof dispose !== 'function') throw new TypeError('the value is not disposable')
@@ -27,12 +31,14 @@ class Stack {
   }
 
   adopt<T>(value: T, onDispose: (value: T) => void): T {
+    this.#open()
     if (typeof onDispose !== 'function') throw new TypeError('onDispose is not a function')
     this.#add(() => onDispose(value))
     return value
   }
 
   defer(onDispose: () => void): void {
+    this.#open()
     if (typeof onDispose !== 'function') throw new TypeError('onDispose is not a function')
     this.#add(() => onDispose())
   }
@@ -66,7 +72,6 @@ class Stack {
   }
 
   #add(dispose: () => void): void {
-    this.#open()
     this.#stack.push(dispose)
   }
 }

@@ -52,7 +52,17 @@ test('move hands the work to a new stack', () => {
   expect(runs).toBe(1)
 })
 
-test('an error does not stop the rest, and a second one chains the first', () => {
+test('a disposed stack refuses every addition, before it looks at the arguments', () => {
+  const Stack = shim()
+  const stack = new Stack()
+  stack.dispose()
+  expect(() => stack.use(null)).toThrow(ReferenceError)
+  expect(() => stack.defer(1 as unknown as () => void)).toThrow(ReferenceError)
+  expect(() => stack.adopt(1, 1 as unknown as () => void)).toThrow(ReferenceError)
+})
+
+/** Dispose a stack whose work throws twice. */
+function disposeFailing(): { thrown: unknown; ran: boolean } {
   const Stack = shim()
   const stack = new Stack()
   let ran = false
@@ -63,8 +73,34 @@ test('an error does not stop the rest, and a second one chains the first', () =>
   stack.defer(() => {
     throw new Error('first')
   })
-  expect(() => stack.dispose()).toThrow(expect.objectContaining({ name: 'SuppressedError' }))
+  try {
+    stack.dispose()
+  } catch (thrown) {
+    return { thrown, ran }
+  }
+  return { thrown: undefined, ran }
+}
+
+const chained = {
+  name: 'SuppressedError',
+  error: expect.objectContaining({ message: 'second' }),
+  suppressed: expect.objectContaining({ message: 'first' }),
+}
+
+test('an error does not stop the rest, and a second one chains the first', () => {
+  const { thrown, ran } = disposeFailing()
+  expect(thrown).toMatchObject(chained)
   expect(ran).toBe(true)
+})
+
+test('the chain is the same where there is no SuppressedError', () => {
+  const native = globalThis.SuppressedError
+  Reflect.deleteProperty(globalThis, 'SuppressedError')
+  try {
+    expect(disposeFailing().thrown).toMatchObject(chained)
+  } finally {
+    globalThis.SuppressedError = native
+  }
 })
 
 test('a value with no dispose method is refused', () => {
