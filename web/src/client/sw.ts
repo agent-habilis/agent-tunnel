@@ -76,15 +76,36 @@ self.addEventListener('fetch', (event) => {
 /**
  * A frame URL opened as a page of its own, as a listing opens each file
  * (and iOS draws a PDF in a frame as an image of its first page). The tab
- * gets the file itself, so the browser shows it as it shows any file. While
- * the shell that holds the frame is open, its tunnel answers. Else there is
- * no shell around it: the server sends it to the shell link of the same path.
+ * gets the file itself, so the browser shows it as it shows any file, but for
+ * Markdown, which it gets rendered, as the frame does. While the shell that
+ * holds the frame is open, its tunnel answers. Else there is no shell around
+ * it: the server sends it to the shell link of the same path.
  */
 async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
   // Straight from the tunnel, not from the kept pages: a kept copy checked
   // after would tell the shell, and this tab would keep the old file.
-  if (await ownerOf(site.hash, site.frame)) return viaShell(event.request, site)
-  return fetch(event.request)
+  if (!(await ownerOf(site.hash, site.frame))) return fetch(event.request)
+  const { request } = event
+  const response = await viaShell(request, site)
+  // A form post, or a request for a part of the file, gets what the server says.
+  if (request.method !== 'GET' || request.headers.has('range')) return response
+  return (await markdownAnswer(fileName(site), response)) ?? response
+}
+
+function fileName({ path }: SiteRequest): string {
+  return safeDecode(path.split('?', 1)[0]!.split('/').at(-1) ?? '')
+}
+
+/** The page that shows `response` rendered, or `null` where the file itself is the answer. */
+async function markdownAnswer(name: string, response: Response): Promise<Response | null> {
+  if (!response.ok || !isMarkdown(name, response.headers.get('content-type'))) return null
+  // A download stays one.
+  if (/^\s*attachment/i.test(response.headers.get('content-disposition') ?? '')) return null
+  // Counted as it is read: an answer that came compressed says no length.
+  const bytes = await readCapped(response.clone(), TEXT_PAGE_MAX_BYTES)
+  if (!bytes) return null
+  void response.body?.cancel()
+  return htmlPage(markdownPage(name, new TextDecoder().decode(bytes)), markdownPolicy())
 }
 
 // ---------------------------------------------------------------- the answer
@@ -104,16 +125,11 @@ async function answer(event: FetchEvent, site: SiteRequest): Promise<Response> {
   // An image needs nothing from the tunnel to show: its <img> asks for the file.
   if (opened && file !== '' && pageKind(contentType(name)) === 'image') return htmlPage(imagePage(name, file))
   const response = await kept(event, site, opened)
+  if (!opened) return response
+  const page = await markdownAnswer(name, response)
+  if (page) return page
   const type = response.headers.get('content-type')
-  const markdown = isMarkdown(name, type)
-  if (!opened || !response.ok || (!markdown && pageKind(type) !== 'text')) return response
-  if (markdown) {
-    // Counted as it is read: an answer that came compressed says no length.
-    const bytes = await readCapped(response.clone(), TEXT_PAGE_MAX_BYTES)
-    if (!bytes) return response
-    void response.body?.cancel()
-    return htmlPage(markdownPage(name, new TextDecoder().decode(bytes)), markdownPolicy())
-  }
+  if (!response.ok || pageKind(type) !== 'text') return response
   const length = Number(response.headers.get('content-length') ?? Infinity)
   if (length > TEXT_PAGE_MAX_BYTES) return response
   return htmlPage(textPage(name, type, await response.text()))
