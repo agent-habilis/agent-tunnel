@@ -30,6 +30,26 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
   command or a flag is not in it), and the design of `pipe`.
 - `.changeset/`: the change files of the next release (see Releasing).
 
+## Markdown files
+
+The web app shows a `.md` or `.markdown` file rendered. The code:
+
+- `client/markdown/`: the renderer and its stylesheet. The viewer imports it
+  to draw over a page, and a file's own page runs it. It is a bundle of its
+  own, served under `/_agent-tunnel/`: the entry under a stable name, the
+  rest under hashed ones. The service worker leaves exactly those files alone.
+- `client/utils/markdown/`: 1 module per step: the parser, the sanitizer, then
+  the passes over the sanitized nodes.
+
+Rules for a change there:
+
+- The sanitizer's allow list is the only door for the file's HTML. No pass
+  sets `innerHTML`, and a pass that writes an address checks its scheme.
+- happy-dom tests the passes. The sanitizer counts only in a real browser:
+  the `folder-markdown` scenarios.
+- A new feature goes in `utils/markdown/features`, with an example in
+  `fixtures/site/markdown/`: a test fails without one.
+
 ## Run from source
 
 Prerequisites:
