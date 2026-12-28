@@ -80,6 +80,35 @@ export default {
       ),
     );
 
+    const inView = <T>(expression: string) =>
+      inFrame<T>(page, `((md) => md && (${expression}))(doc.querySelector('agent-tunnel-md')?.shadowRoot?.querySelector('.md'))`);
+    await own("alerts.md", "Alerts");
+    assertEqual(await inView<number>("md.querySelectorAll('.md-alert').length"), 5, "the 5 alerts");
+    await own("code.md", "Code");
+    assert((await inView<number>("md.querySelectorAll('code .hljs-keyword').length")) > 3, "code has colours");
+    assertEqual(await inView<string>("[...md.querySelectorAll('.md-note')].length + ''"), "0", "every part loaded");
+    await own("emoji.md", "Emoji");
+    assert(
+      await inView<boolean>("/\\p{Extended_Pictographic}/u.test(md.textContent) && md.textContent.includes(':not-an-emoji:')"),
+      "emoji",
+    );
+    await own("front-matter.md", "Front matter");
+    assertEqual(await inView<string>("md.querySelector('table th').textContent"), "title", "the front matter is a table");
+    await own("footnotes.md", "Footnotes");
+    await inView("(md.querySelector('sup a[href^=\\'#fn-\\']').click(), true)");
+    await until("the address names the note", () => page.evaluate<boolean>("location.hash === '#fn-open'"));
+    // A link of the file to its own heading.
+    await own("long.md", "A long file");
+    await inView("(md.querySelector('a[href=\\'#stop-20\\']').click(), true)");
+    await until("a heading link scrolls to its heading", () =>
+      inView<boolean>("Math.abs(md.querySelector('#user-content-stop-20').getBoundingClientRect().top) < 100"),
+    );
+    await own("details.md", "Collapsed sections");
+    await inView("(md.querySelector('details').open = true)");
+    await Bun.sleep(100);
+    await inFrame(page, "void win.location.reload()");
+    await until("a reload keeps the open section", () => inView<boolean>("md.querySelector('details').open"));
+
     await own("unsafe.md", "Unsafe content");
     await Bun.sleep(500);
     const unsafe = await inFrame<{ ran: string; left: number; ids: string[] }>(
