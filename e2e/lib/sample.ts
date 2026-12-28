@@ -161,16 +161,21 @@ export async function checkListing(page: Page, opened: (suffix: string) => Promi
   const targets = await inFrame<string[]>(page, `[...doc.querySelectorAll('.files a')].map((link) => link.target)`);
   assertEqual(targets, ["", "", "_blank", "_blank"], "the file rows open a tab, the folder rows do not");
   // A real click: the row itself has to open the tab.
-  await tap(page, 'a[href="guide.md"]');
-  const tab = await opened("/files/docs/guide.md");
-  const guide = await until("the file shows in its tab", () =>
-    tab.evaluate<string | null>(`document.body?.innerText.includes('# Guide') ? document.body.innerText : null`),
-  );
-  assert(guide.startsWith("# Guide"), "a file opens from the listing");
+  await tap(page, 'a[href="notes.txt"]');
+  const tab = await opened("/files/docs/notes.txt");
+  await until("the file shows in its tab", () => tab.evaluate<boolean>("(document.body?.innerText.length ?? 0) > 0"));
   assertEqual(
     await tab.evaluate<string>("document.contentType"),
     "text/plain",
     "the tab gets the file itself, not a page about it",
+  );
+  // A Markdown file gets its rendered page.
+  await tap(page, 'a[href="guide.md"]');
+  const guide = await opened("/files/docs/guide.md");
+  await until("the Markdown file shows rendered in its tab", () =>
+    guide.evaluate<boolean>(
+      `document.querySelector('agent-tunnel-md')?.shadowRoot?.querySelector('.md h1')?.textContent === 'Guide'`,
+    ),
   );
   assertEqual(await shellPath(page), `${root}files/docs/`, "the listing stays where it was");
 }
