@@ -7,9 +7,9 @@
 
 A paragraph with **bold** text and a [link](tables.md).
 
-| Item | Count |
-| --- | --: |
-| Lamps | 12 |
+| Item  | Count |
+| ----- | ----: |
+| Lamps |    12 |
 
 ```js
 console.log('inside a closed section')

@@ -4,17 +4,17 @@
 
 ## Alignment
 
-| Station | Platform | Fare | Note |
-| :-- | :-: | --: | --- |
-| Harbour | 1 | 2.40 | step free |
-| Old Mill | 2 | 3.10 | `bike racks` |
-| Orchard Road | 3 | 12.00 | **change here** |
+| Station      | Platform |  Fare | Note            |
+| :----------- | :------: | ----: | --------------- |
+| Harbour      |    1     |  2.40 | step free       |
+| Old Mill     |    2     |  3.10 | `bike racks`    |
+| Orchard Road |    3     | 12.00 | **change here** |
 
 A wide table scrolls by itself on a phone:
 
-| Mon | Tue | Wed | Thu | Fri | Sat | Sun | Holiday | Night service | Replacement bus |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 06:10 | 06:10 | 06:10 | 06:10 | 06:10 | 07:40 | 08:15 | 08:15 | 00:30 every 45 minutes | from the east entrance |
+| Mon   | Tue   | Wed   | Thu   | Fri   | Sat   | Sun   | Holiday | Night service          | Replacement bus        |
+| ----- | ----- | ----- | ----- | ----- | ----- | ----- | ------- | ---------------------- | ---------------------- |
+| 06:10 | 06:10 | 06:10 | 06:10 | 06:10 | 07:40 | 08:15 | 08:15   | 00:30 every 45 minutes | from the east entrance |
 
 ## Tasks and strikethrough
 

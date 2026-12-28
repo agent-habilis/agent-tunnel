@@ -5,7 +5,10 @@
 Inline `code` sits in the text.
 
 ```ts
-interface Stop { name: string; platform?: number }
+interface Stop {
+  name: string
+  platform?: number
+}
 export const next = (stops: Stop[]): Stop | undefined => stops.at(0)
 ```
 
@@ -44,7 +47,10 @@ stops:
 ```
 
 ```css
-.stop { margin: 0; color: rebeccapurple; }
+.stop {
+  margin: 0;
+  color: rebeccapurple;
+}
 ```
 
 ```sql
@@ -61,5 +67,11 @@ No language, no colours. This one line is long enough that it has to scroll side
 ```
 
 ```geojson
-{ "type": "Point", "coordinates": [0, 0] }
+{
+  "type": "Point",
+  "coordinates": [
+    0,
+    0
+  ]
+}
 ```

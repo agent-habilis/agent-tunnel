@@ -8,7 +8,7 @@ const SAMPLE = path.resolve(import.meta.dir, '../../../../../../fixtures/site/ma
 
 /** Each feature: the file that shows it, and what its source has there. */
 const EXAMPLES: Record<Feature, readonly [string, RegExp]> = {
-  'table-alignment': ['tables.md', /\| :-- \| :-: \| --: \|/],
+  'table-alignment': ['tables.md', /\| :-+ +\| +:-+: +\| +-+: +\|/],
   'task-list': ['tables.md', /- \[x\] /],
   strikethrough: ['tables.md', /~~[^~]+~~/],
   autolink: ['tables.md', /\shttps:\/\/example\.org\//],
