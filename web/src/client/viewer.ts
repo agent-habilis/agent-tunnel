@@ -26,6 +26,7 @@ import {
 } from './utils/messages.ts'
 import { CLOSED_POLL_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect/index.ts'
 import { reloadPlan, swapStylesheets } from './utils/reload/index.ts'
+import { changedPaths, Fingerprint, ShownAnswers, type Used } from './utils/shown/index.ts'
 import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
@@ -142,8 +143,12 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
       frame.addEventListener('load', () => followFrame(frame))
       frame.src = sitePath(hash, frameId, path + location.search + location.hash)
     } else {
-      // The page may have missed changes, or requests, while the tunnel was down.
-      frame.contentWindow?.location.reload()
+      void catchUp(open, frame, hash).catch((error: unknown) => {
+        // Lost again: the next tunnel compares.
+        if (open.closed) return
+        console.warn('agent-tunnel: the page could not be compared, loading it again', error)
+        frame.contentWindow?.location.reload()
+      })
     }
     void reloadOnChange(open, frame, hash)
 
@@ -185,11 +190,72 @@ async function reloadOnChange(open: Tunnel, frame: HTMLIFrameElement, hash: stri
     const change = await events.next()
     if (!change) return
     const { paths } = JSON.parse(change) as { paths: string[] }
-    await forgetKept(hash)
-    const doc = frame.contentDocument
-    if (reloadPlan(paths) === 'styles' && doc) swapStylesheets(doc, stamp)
-    else frame.contentWindow?.location.reload()
+    await showChange(frame, hash, paths, stamp)
   }
+}
+
+/** Files changed: swap the styles in place, or load the page again. */
+async function showChange(frame: HTMLIFrameElement, hash: string, paths: string[], stamp: number): Promise<void> {
+  await forgetKept(hash)
+  const doc = frame.contentDocument
+  if (reloadPlan(paths) === 'styles' && doc) swapStylesheets(doc, stamp)
+  else frame.contentWindow?.location.reload()
+}
+
+/** What the frame's pages were made from, to compare after a lost tunnel. */
+const shownAnswers = new ShownAnswers()
+
+/**
+ * A new tunnel after a lost one: the page may have missed a change. Ask for
+ * its files again, and show it anew only if one of them is not the same. A
+ * tab in the background loses its tunnel often (the browser slows its timers),
+ * and to load the page each time made it blink and lose its place.
+ */
+async function catchUp(open: Tunnel, frame: HTMLIFrameElement, hash: string): Promise<void> {
+  const doc = frame.contentDocument
+  const used = doc?.defaultView && usedFiles(doc.defaultView)
+  // No page of the share: the browser's own error page, for one.
+  if (!used) return frame.contentWindow?.location.reload()
+  const changed = await changedPaths(shownAnswers.toCompare(used), (path, headers) => fingerprintNow(open, path, headers))
+  // Another page by now: it came over the new tunnel.
+  if (changed.length === 0 || frame.contentDocument !== doc) return
+  const paths = changed.map((path) => path.split('?', 1)[0]!)
+  await showChange(frame, hash, paths, Date.now())
+}
+
+/** The page of `view` and each file it loaded, or `null` if it is no page of the share. */
+function usedFiles(view: Window): Used[] | null {
+  // The address the page was loaded from: `pushState` may have changed the one it shows.
+  const page = view.performance.getEntriesByType('navigation')[0]?.name ?? view.location.href
+  const site = siteRequest(new URL(page, view.location.href))
+  if (!site) return null
+  const files = view.performance.getEntriesByType('resource') as PerformanceResourceTiming[]
+  return [
+    { path: site.path, byScript: false },
+    ...files.flatMap(({ name, initiatorType }) => {
+      const url = new URL(name)
+      if (url.origin !== location.origin) return []
+      // A root-absolute URL of the site left the frame prefix: it is its own path.
+      const path = siteRequest(url)?.path ?? url.pathname + url.search
+      return [{ path, byScript: !['link', 'script', 'img', 'css', 'image', 'iframe'].includes(initiatorType) }]
+    }),
+  ]
+}
+
+async function fingerprintNow(open: Tunnel, path: string, headers: [string, string][]): Promise<string | null> {
+  const response = await open.fetch('GET', path, JSON.stringify(headers), null)
+  const print = new Fingerprint(response.status)
+  for (;;) {
+    const bytes = await response.read()
+    if (!bytes) break
+    print.add(bytes)
+    if (print.tooBig) {
+      response.cancel()
+      return null
+    }
+  }
+  response.free()
+  return String(print)
 }
 
 /** How long a reload waits for the worker to drop the kept pages: a stopped worker starts slow. */
@@ -464,6 +530,9 @@ function sample(): void {
 async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): Promise<void> {
   const reply = (message: ShellReply, transfer: Transferable[] = []) => port.postMessage(message, transfer)
   let cancelled = false
+  // A part of a file, as a player asks for, is no answer to compare.
+  const compared = request.method === 'GET' && !request.headers.some(([name]) => name.toLowerCase() === 'range')
+  let file = false
   try {
     // What this viewer runs, for the sharer's dashboard: a worker cannot read user-agent.
     const headers = [...request.headers, [VIEWER_HEADER, agentLabel(navigator.userAgent, navigator.maxTouchPoints)]]
@@ -484,17 +553,25 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     // How the share reads its files, for the status: a file or listing reply says it.
     const mode = head.find(([name]) => name.toLowerCase() === MODE_HEADER)?.[1]
     if (mode === 'live' || mode === 'snapshot') setStatus({ live: mode === 'live' })
+    file = mode !== undefined
+    const print = new Fingerprint(response.status)
     let counted = 0
     for (;;) {
       const bytes = await response.read()
       bytesSinceSample += response.wireBytes - counted
       counted = response.wireBytes
       if (!bytes || cancelled) break
+      if (compared) print.add(bytes)
       reply({ type: 'chunk', bytes }, [bytes.buffer])
     }
     response.free()
+    if (compared) {
+      if (cancelled || print.tooBig) shownAnswers.delete(request.path)
+      else shownAnswers.set(request.path, { headers: request.headers, print: String(print), file })
+    }
     if (!cancelled) reply({ type: 'end' })
   } catch (error) {
+    if (compared && !cancelled) shownAnswers.set(request.path, { headers: request.headers, print: null, file })
     reply({ type: 'error', message: String(error) })
   }
 }
