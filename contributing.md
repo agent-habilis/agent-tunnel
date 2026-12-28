@@ -73,7 +73,10 @@ not there. After a change of the sha, run `bun install` yourself.
 
 Do not use `using` or the visage resources (`interval`, `listen`, ...) in
 `web/`: they need `DisposableStack`, which Safari has from 27.3 only.
-Cleanup goes through `this.aborted` and `try`/`finally`.
+Cleanup goes through `this.aborted` and `try`/`finally`. visage-router uses
+`DisposableStack` itself, so the home page's script installs one where the
+browser has none (`web/src/client/utils/disposable-stack/`). The viewer's
+script has no router and does not.
 
 The visage repo is private, so each install needs a key that can read it:
 
