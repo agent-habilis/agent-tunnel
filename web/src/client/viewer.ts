@@ -562,7 +562,7 @@ async function fillMarkdown(view: Window, url: URL, layer: HTMLElement, sync: ()
   // Too big to hold twice: the file itself, as a load of this address shows it.
   if (source.length > TEXT_PAGE_MAX_BYTES) return view.location.reload()
   if (!renderer) return say(source)
-  renderer.mount({
+  await renderer.mount({
     host: layer,
     source,
     url,

@@ -291,3 +291,183 @@ details[open] > summary {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.md-anchor {
+  float: left;
+  width: 16px;
+  margin-left: -16px;
+  color: var(--label3);
+  opacity: 0;
+}
+
+.md-anchor::before {
+  content: '#';
+}
+
+:is(h1, h2, h3, h4, h5, h6):hover > .md-anchor,
+.md-anchor:focus-visible {
+  opacity: 1;
+  text-decoration: none;
+}
+
+.md-alert {
+  margin: 0 0 16px;
+  padding: 8px 16px;
+  border-left: 0.25em solid var(--alert);
+}
+
+.md-alert > :last-child {
+  margin-bottom: 0;
+}
+
+.md-alert-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: 8px;
+  color: var(--alert);
+  font-weight: 500;
+}
+
+.md-alert-title::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.md-alert-note {
+  --alert: var(--blue);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6.5'/%3E%3Cpath d='M8 7v4M8 5v.1'/%3E%3C/svg%3E");
+}
+
+.md-alert-tip {
+  --alert: var(--green);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 10.5C4 9.5 3.5 8 3.5 6.5a4.5 4.5 0 0 1 9 0c0 1.5-.5 3-2 4v1h-5zM6 14h4'/%3E%3C/svg%3E");
+}
+
+.md-alert-important {
+  --alert: var(--purple);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2.5h12v9H8l-3 2.5v-2.5H2zM8 5v3M8 9.5v.1'/%3E%3C/svg%3E");
+}
+
+.md-alert-warning {
+  --alert: var(--orange);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2l6.5 11.5h-13zM8 6.5v3M8 11.5v.1'/%3E%3C/svg%3E");
+}
+
+.md-alert-caution {
+  --alert: var(--red);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.2 1.5h5.6l3.7 3.7v5.6l-3.7 3.7H5.2l-3.7-3.7V5.2zM8 5v3.5M8 11v.1'/%3E%3C/svg%3E");
+}
+
+.md-code {
+  position: relative;
+  margin: 0 0 16px;
+}
+
+.md-code > pre {
+  margin: 0;
+}
+
+.md-copy {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-xs);
+  background: var(--bg3);
+  color: var(--label2);
+  font: 500 12px/1.5 var(--font-sans);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.md-code:hover > .md-copy,
+.md-copy:focus-visible {
+  opacity: 1;
+}
+
+/* A finger has no hover. */
+@media (hover: none) {
+  .md-copy {
+    opacity: 1;
+  }
+}
+
+.md-note {
+  margin-bottom: var(--space-1);
+  color: var(--orange);
+  font-size: 0.85em;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--gray);
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-meta .hljs-keyword,
+.hljs-doctag {
+  color: var(--pink);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-meta .hljs-string {
+  color: var(--orange);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--yellow);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--cyan);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: var(--mint);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-property,
+.hljs-name {
+  color: var(--blue);
+}
+
+.hljs-meta {
+  color: var(--purple);
+}
+
+.hljs-addition {
+  color: var(--green);
+}
+
+.hljs-deletion {
+  color: var(--red);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
+}
