@@ -3,7 +3,7 @@
  * Answers every fetch under `/share/_site/<hash>/` over the tunnel that the shell
  * page holds. See `messages.ts` for the protocol.
  */
-import { imagePage, pageKind, TEXT_PAGE_MAX_BYTES, textPage } from './utils/file-page/index.ts'
+import { imagePage, markdownPage, pageKind, TEXT_PAGE_MAX_BYTES, textPage } from './utils/file-page/index.ts'
 import {
   forget,
   forgetCount,
@@ -15,6 +15,8 @@ import {
   sameBytes,
   type Keeping,
 } from './utils/kept/index.ts'
+import { OWN_DIRECTORY } from './utils/markdown/assets/index.ts'
+import { isMarkdown } from './utils/markdown/kind/index.ts'
 import {
   isForgetRequest,
   type FetchRequest,
@@ -27,6 +29,8 @@ import { contentType } from './utils/mime.ts'
 import { frameUrlFor, isShellOf, siteLocation, siteRequest, type SiteRequest } from './utils/route/index.ts'
 
 declare const self: ServiceWorkerGlobalScope
+/** The files of this build's Markdown renderer, from the build. */
+declare const MARKDOWN_FILES: readonly string[]
 
 /** How long to wait for the head before the fetch fails. */
 const HEAD_TIMEOUT_MS = 30_000
@@ -50,6 +54,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin) return
+  // Ours, though a frame's page asks: the renderer of its Markdown.
+  if (url.pathname.startsWith(OWN_DIRECTORY) && MARKDOWN_FILES.includes(url.pathname)) return
   const site = siteRequest(url)
   if (site) {
     if (event.request.destination === 'document') {
@@ -98,10 +104,40 @@ async function answer(event: FetchEvent, site: SiteRequest): Promise<Response> {
   // An image needs nothing from the tunnel to show: its <img> asks for the file.
   if (opened && file !== '' && pageKind(contentType(name)) === 'image') return htmlPage(imagePage(name, file))
   const response = await kept(event, site, opened)
-  if (!opened || pageKind(response.headers.get('content-type')) !== 'text' || !response.ok) return response
+  const type = response.headers.get('content-type')
+  const markdown = isMarkdown(name, type)
+  if (!opened || !response.ok || (!markdown && pageKind(type) !== 'text')) return response
+  if (markdown) {
+    // Counted as it is read: an answer that came compressed says no length.
+    const bytes = await readCapped(response.clone(), TEXT_PAGE_MAX_BYTES)
+    if (!bytes) return response
+    void response.body?.cancel()
+    return htmlPage(markdownPage(name, new TextDecoder().decode(bytes)), markdownPolicy())
+  }
   const length = Number(response.headers.get('content-length') ?? Infinity)
   if (length > TEXT_PAGE_MAX_BYTES) return response
-  return htmlPage(textPage(name, response.headers.get('content-type'), await response.text()))
+  return htmlPage(textPage(name, type, await response.text()))
+}
+
+/**
+ * What a rendered file may do: run our renderer, and show images and media
+ * from anywhere. Nothing else, whatever got past the sanitizer.
+ */
+function markdownPolicy(): Record<string, string> {
+  const own = `${self.location.origin}${OWN_DIRECTORY}`
+  return {
+    'content-security-policy': [
+      "default-src 'none'",
+      `script-src ${own}`,
+      `font-src ${own}`,
+      "style-src 'unsafe-inline'",
+      "img-src 'self' data: blob: https: http:",
+      "media-src 'self' data: blob: https: http:",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "object-src 'none'",
+    ].join('; '),
+  }
 }
 
 function safeDecode(text: string): string {
@@ -112,8 +148,16 @@ function safeDecode(text: string): string {
   }
 }
 
-function htmlPage(html: string): Response {
-  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } })
+function htmlPage(html: string, more: Record<string, string> = {}): Response {
+  return new Response(html, {
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-cache',
+      // The page's address holds the share's hash: no other host gets it.
+      'referrer-policy': 'no-referrer',
+      ...more,
+    },
+  })
 }
 
 // ---------------------------------------------------------------- the kept pages

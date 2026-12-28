@@ -8,6 +8,8 @@
  * gets: an `<img>`, a `fetch`, a download.
  */
 
+import { MARKDOWN_ENTRY, SOURCE_ID } from '../markdown/assets/index.ts'
+
 /** Text bigger than this opens as the browser shows it: a page would hold all of it in memory twice. */
 export const TEXT_PAGE_MAX_BYTES = 2 * 1024 * 1024
 
@@ -63,6 +65,19 @@ function page(title: string, bodyClass: string, body: string): string {
     '</html>',
     '',
   ].join('\n')
+}
+
+/**
+ * The page of a Markdown file: its source as text, and the renderer. If the
+ * renderer does not load, the text is what shows.
+ */
+export function markdownPage(name: string, text: string): string {
+  // The parser drops 1 line break right after `<pre>`.
+  return page(
+    name,
+    'text',
+    `<pre id="${SOURCE_ID}">\n${escape(text)}</pre><script type="module" src="${MARKDOWN_ENTRY}"></script>`,
+  )
 }
 
 /** The page of an image: `src` is the file's URL, relative to the page, which is at that URL. */

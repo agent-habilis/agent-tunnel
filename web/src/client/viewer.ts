@@ -13,6 +13,8 @@ import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { goesWell, pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
+import { FILES_META, HOST_TAG, MARKDOWN_ENTRY } from './utils/markdown/assets/index.ts'
+import { isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
 import {
@@ -223,6 +225,11 @@ async function catchUp(open: Tunnel, frame: HTMLIFrameElement, hash: string): Pr
   await showChange(frame, hash, paths)
 }
 
+/** The files of this build's Markdown renderer, which no share holds. */
+function ownFiles(): string[] {
+  return document.querySelector<HTMLMetaElement>(`meta[name="${FILES_META}"]`)?.content.split(' ') ?? []
+}
+
 /** The page of `view` and each file it loaded, or `null` if it is no page of the share. */
 function usedFiles(view: Window): Used[] | null {
   // The address the page was loaded from: `pushState` may have changed the one it shows.
@@ -234,7 +241,7 @@ function usedFiles(view: Window): Used[] | null {
     { path: site.path, byScript: false },
     ...files.flatMap(({ name, initiatorType }) => {
       const url = new URL(name)
-      if (url.origin !== location.origin) return []
+      if (url.origin !== location.origin || ownFiles().includes(url.pathname)) return []
       // A root-absolute URL of the site left the frame prefix: it is its own path.
       const path = siteRequest(url)?.path ?? url.pathname + url.search
       return [{ path, byScript: !['link', 'script', 'img', 'css', 'image', 'iframe'].includes(initiatorType) }]
@@ -273,6 +280,12 @@ function forgetKept(hash: string): Promise<void> {
   })
 }
 
+/** The link a click is on, also inside a shadow root, where `event.target` is its host. */
+function clickedLink(event: Event): HTMLAnchorElement | null {
+  const target = event.composedPath()[0] as Element | undefined
+  return target?.closest?.('a[href]') ?? null
+}
+
 /**
  * A link to a file that {@link opensInOwnTab} opens in a tab of its own, on every
  * platform alike. This tab stays the tunnel: the worker answers the new tab
@@ -286,7 +299,7 @@ function openFilesInTab(view: Window): void {
       void downloadFolder(view)
       return
     }
-    const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    const link = clickedLink(event)
     if (!link || link.hasAttribute('download')) return
     const url = new URL(link.href, view.location.href)
     if (url.origin !== location.origin || !opensInOwnTab(url.pathname)) return
@@ -403,10 +416,11 @@ function isInPlaceState(state: unknown): state is InPlaceState {
 }
 
 /** What a link to `url` shows in place: an image, text, or nothing (it opens as a link does). */
-function inPlaceKind(url: URL): 'image' | 'text' | null {
+function inPlaceKind(url: URL): 'image' | 'text' | 'markdown' | null {
   if (!siteRequest(url)) return null
   const name = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
-  return name === '' ? null : pageKind(contentType(name))
+  if (name === '') return null
+  return isMarkdownName(name) ? 'markdown' : pageKind(contentType(name))
 }
 
 /**
@@ -426,6 +440,16 @@ function openFilesInPlace(view: Window, sync: () => void): void {
     hide()
     const url = new URL(src)
     const kind = inPlaceKind(url)
+    if (kind === 'markdown') {
+      const layer = doc.createElement(HOST_TAG)
+      layer.id = FILE_LAYER
+      layer.setAttribute('data-layer', '')
+      // Black until the file is in, so the page under does not show through.
+      layer.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;background:#000')
+      doc.body.append(layer)
+      void fillMarkdown(view, url, layer, sync)
+      return
+    }
     const layer = doc.createElement('div')
     layer.id = FILE_LAYER
     layer.setAttribute(
@@ -456,7 +480,7 @@ function openFilesInPlace(view: Window, sync: () => void): void {
   }
   doc.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    const link = clickedLink(event)
     if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return
     const url = new URL(link.href, view.location.href)
     if (url.origin !== location.origin || inPlaceKind(url) === null) return
@@ -500,6 +524,55 @@ async function fillText(view: Window, src: string, into: HTMLElement): Promise<v
   } catch (error) {
     into.textContent = `The file did not open: ${(error as Error).message}`
   }
+}
+
+/** The Markdown file at `url`, rendered into `layer`. A renderer that does not load leaves the text. */
+async function fillMarkdown(view: Window, url: URL, layer: HTMLElement, sync: () => void): Promise<void> {
+  // The page's own fetch first, so catch-up sees the file; a strict policy of that page may refuse it.
+  const [response, renderer] = await Promise.all([
+    view
+      .fetch(url.href)
+      .catch(() => fetch(url.href))
+      .catch((error: unknown) => error as Error),
+    // By a full address at run time: the file is not part of this bundle.
+    (import(new URL(MARKDOWN_ENTRY, location.origin).href) as Promise<typeof import('./markdown/index.ts')>).catch(
+      (error: unknown) => {
+        console.error(error)
+        return null
+      },
+    ),
+  ])
+  if (!layer.isConnected) return
+  const say = (message: string) => {
+    const text = layer.ownerDocument.createElement('pre')
+    text.setAttribute(
+      'style',
+      'margin:0;padding:20px;color:#fff;font:14px/1.5 monospace;white-space:pre-wrap;height:100%;overflow:auto',
+    )
+    text.textContent = message
+    layer.append(text)
+  }
+  if (response instanceof Error) return say(`The file did not open: ${response.message}`)
+  if (!response.ok) return say(`${response.status}: the file did not open.`)
+  const type = response.headers.get('content-type')
+  // A server that renders its Markdown itself: its own page, as a load of this address shows it.
+  if (!isMarkdown(decodeURIComponent(url.pathname.split('/').at(-1) ?? ''), type)) return view.location.reload()
+  const source = await response.text()
+  if (!layer.isConnected) return
+  // Too big to hold twice: the file itself, as a load of this address shows it.
+  if (source.length > TEXT_PAGE_MAX_BYTES) return view.location.reload()
+  if (!renderer) return say(source)
+  renderer.mount({
+    host: layer,
+    source,
+    url,
+    setHash(hash) {
+      url.hash = hash
+      const state: InPlaceState = { agentTunnelFile: url.href }
+      view.history.replaceState(state, '', url.href)
+      sync()
+    },
+  })
 }
 
 async function registerWorker(): Promise<void> {
