@@ -61,14 +61,23 @@ export default {
 
     // The file's own page: a load of its address in the frame.
     const own = async (file: string, title: string) => {
-      await inFrame(page, `void win.location.assign(new URL('/share/_site/' + location.pathname.split('/')[2] + '/' + win.location.pathname.split('/')[4] + '/markdown/${file}', location.origin))`);
+      await inFrame(
+        page,
+        `void win.location.assign(new URL('/share/_site/' + location.pathname.split('/')[2] + '/' + win.location.pathname.split('/')[4] + '/markdown/${file}', location.origin))`,
+      );
       await until(`${file} shows rendered on its own page`, () =>
-        inFrame<boolean>(page, `doc.querySelector('agent-tunnel-md')?.shadowRoot?.querySelector('.md h1')?.textContent === '${title}'`),
+        inFrame<boolean>(
+          page,
+          `doc.querySelector('agent-tunnel-md')?.shadowRoot?.querySelector('.md h1')?.textContent === '${title}'`,
+        ),
       );
     };
     await own("links.md", "Links and images");
     await until("its relative image loads", () =>
-      inFrame<boolean>(page, `[...doc.querySelector('agent-tunnel-md').shadowRoot.querySelectorAll('img')].every((i) => i.complete && i.naturalWidth > 0)`),
+      inFrame<boolean>(
+        page,
+        `[...doc.querySelector('agent-tunnel-md').shadowRoot.querySelectorAll('img')].every((i) => i.complete && i.naturalWidth > 0)`,
+      ),
     );
 
     await own("unsafe.md", "Unsafe content");
