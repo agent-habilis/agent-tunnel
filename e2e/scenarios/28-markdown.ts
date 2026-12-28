@@ -48,6 +48,20 @@ export default {
     await until("the address says raw", () => page.evaluate<boolean>("location.hash === '#~raw'"));
     const raw = await inFrame<Layer>(page, LAYER);
     assert(raw.raw && !raw.rendered, "the raw view shows the source");
+    const look = await inFrame<{ background: string; padding: string; font: string; left: number }>(
+      page,
+      `(() => {
+        const pre = doc.getElementById('agent-tunnel-file').shadowRoot.querySelector('.md-raw')
+        const style = win.getComputedStyle(pre)
+        return { background: style.backgroundColor, padding: style.padding, font: style.fontSize + '/' + style.lineHeight, left: pre.getBoundingClientRect().left }
+      })()`,
+    );
+    assert(look.left >= 20, `the source has the text view's margin (got ${look.left})`);
+    assertEqual(
+      [look.background, look.padding, look.font],
+      ["rgba(0, 0, 0, 0)", "0px", "14px/21px"],
+      "plain text on the page, as the text view shows it",
+    );
     await inFrame(page, press(".md-switch button:nth-child(1)"));
     await until("the address drops it", () => page.evaluate<boolean>("location.hash === ''"));
 
@@ -108,6 +122,28 @@ export default {
     await Bun.sleep(100);
     await inFrame(page, "void win.location.reload()");
     await until("a reload keeps the open section", () => inView<boolean>("md.querySelector('details').open"));
+
+    ctx.log("a wide screen keeps the text in a centred column");
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await own("tables.md", "Tables and text");
+    const column = await inView<{ width: number; off: number }>(
+      "((r) => ({ width: r.width, off: Math.abs(r.left - (win.innerWidth - r.right)) }))(md.getBoundingClientRect())",
+    );
+    assert(column.width === 1012 && column.off < 20, `the column is 1012 px, centred (got ${column.width}, off ${column.off})`);
+
+    ctx.log("on a touch screen, what hover shows is there");
+    await page.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "hover", value: "none" }] });
+    await own("code.md", "Code");
+    assertEqual(
+      await inView<string[]>(
+        "[md.querySelector('.md-copy'), md.querySelector('.md-anchor')].map((e) => win.getComputedStyle(e).opacity)",
+      ),
+      ["1", "1"],
+      "the copy button and the heading link show",
+    );
+    await page.send("Emulation.setEmulatedMedia", { features: [] });
+    await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
     ctx.log("at a phone's width, wide tables and code scroll by themselves");
     await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
