@@ -36,9 +36,9 @@
 }
 
 .md-page {
-  max-width: 1012px;
+  max-width: 1052px;
   margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 96px max(16px, env(safe-area-inset-left));
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 96px max(20px, env(safe-area-inset-left));
   -webkit-user-select: text;
   user-select: text;
 }
@@ -68,13 +68,6 @@
 .md-switch button[aria-pressed='true'] {
   background: var(--bg3);
   color: var(--label);
-}
-
-.md-raw {
-  margin: 0;
-  font: 14px/1.5 var(--font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 [hidden] {
@@ -232,6 +225,18 @@ pre {
   font-size: 85%;
   line-height: 1.45;
   overflow-wrap: normal;
+}
+
+/* The source, as the text view shows a file: on the page, with no panel. */
+pre.md-raw {
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  font: 14px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 pre code {
@@ -397,7 +402,8 @@ details[open] > summary {
 
 /* A finger has no hover. */
 @media (hover: none) {
-  .md-copy {
+  .md-copy,
+  .md-anchor {
     opacity: 1;
   }
 }
