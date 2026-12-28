@@ -27,6 +27,10 @@
   -webkit-text-size-adjust: 100% !important;
 }
 
+:host([data-layer][data-hidden]) {
+  visibility: hidden !important;
+}
+
 * {
   box-sizing: border-box;
 }
