@@ -12,12 +12,13 @@ First line<br>second line.
 
 <div align="right">Text at the right.</div>
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../gallery/bars.jpg">
   <img src="../gallery/gradient.jpg" alt="Colour bars in dark mode, a gradient in light mode" width="240">
 </picture>
-
 <img src="../gallery/pattern.jpg" alt="A pattern, 120 by 80" width="120" height="80">
+</p>
 
 <img src="../gallery/gradient.jpg" alt="A gradient at the right" width="140" align="right">
 
