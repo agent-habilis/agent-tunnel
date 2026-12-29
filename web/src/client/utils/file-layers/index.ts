@@ -7,6 +7,8 @@
 export const FILE_LAYER = 'agent-tunnel-file'
 /** The event of a layer's element when its file is left: covered, or dropped. */
 export const FILE_LAYER_LEFT = 'agent-tunnel-file-left'
+/** The event of a layer's element when it is removed, never to show again. */
+export const FILE_LAYER_DROPPED = 'agent-tunnel-file-dropped'
 
 /** A layer to draw: its element, to put in the page at once, and when it has something to show. */
 export type Layer = { element: HTMLElement; ready: Promise<void> }
@@ -54,8 +56,14 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     return true
   }
 
-  const leave = (element: HTMLElement | undefined) => {
-    element?.dispatchEvent(new doc.defaultView!.Event(FILE_LAYER_LEFT))
+  const tell = (element: HTMLElement | undefined, event: string) => {
+    element?.dispatchEvent(new doc.defaultView!.Event(event))
+  }
+  const leave = (element: HTMLElement | undefined) => tell(element, FILE_LAYER_LEFT)
+  const remove = (element: HTMLElement | undefined) => {
+    leave(element)
+    tell(element, FILE_LAYER_DROPPED)
+    element?.remove()
   }
 
   const cover = (element: HTMLElement, covered: boolean) => {
@@ -70,8 +78,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   }
 
   const drop = (id: string) => {
-    leave(kept.get(id))
-    kept.get(id)?.remove()
+    remove(kept.get(id))
     kept.delete(id)
   }
 
@@ -84,8 +91,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   }
 
   const cancel = () => {
-    leave(pending?.layer.element)
-    pending?.layer.element.remove()
+    remove(pending?.layer.element)
     settle()
   }
 

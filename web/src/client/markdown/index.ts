@@ -7,7 +7,7 @@
 import { isRaw, targetId } from '../utils/markdown/address/index.ts'
 import { drawAlerts } from '../utils/markdown/alerts/index.ts'
 import { HOST_TAG, SOURCE_ID } from '../utils/markdown/assets/index.ts'
-import { FILE_LAYER_LEFT } from '../utils/file-layers/index.ts'
+import { FILE_LAYER_DROPPED, FILE_LAYER_LEFT } from '../utils/file-layers/index.ts'
 import { useDarkImages } from '../utils/markdown/color-mode/index.ts'
 import { hasShortcodes, replaceEmoji } from '../utils/markdown/emoji/index.ts'
 import { fixFootnotes } from '../utils/markdown/footnotes/index.ts'
@@ -19,7 +19,6 @@ import { rewriteLinks } from '../utils/markdown/links/index.ts'
 import { parseApart, type Parser } from '../utils/markdown/parse-apart/index.ts'
 import type { Parsed } from '../utils/markdown/parse/index.ts'
 import { sanitize } from '../utils/markdown/sanitize/index.ts'
-import { tooHeavy } from '../utils/markdown/too-heavy/index.ts'
 import { siteRequest } from '../utils/route/index.ts'
 import css from './markdown.css' with { type: 'text' }
 
@@ -151,7 +150,7 @@ type Kept = { open: boolean[]; top: number }
  * reload is another one. A reload draws the file's own page, so that alone
  * restores: returns the scroll to go back to. A layer only notes its place.
  */
-function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL): number | null {
+function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL, signal: AbortSignal): number | null {
   const view = host.ownerDocument.defaultView!
   const site = siteRequest(url)
   const key = `agent-tunnel-md:${site ? `${site.hash}${site.path.split('?', 1)[0]}` : url.pathname}`
@@ -180,8 +179,8 @@ function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL): number | null
       })
     }
     for (const section of sections) section.addEventListener('toggle', save)
-    ;(layer ? host : view).addEventListener('scroll', soon, { passive: true })
-    view.addEventListener('pagehide', save)
+    ;(layer ? host : view).addEventListener('scroll', soon, { passive: true, signal })
+    view.addEventListener('pagehide', save, { signal })
     return kept?.top ?? null
   } catch (error) {
     // No storage: the file shows as written.
@@ -240,15 +239,17 @@ export async function mount(options: Options): Promise<() => void> {
   let stop = new AbortController()
   const leave = () => stop.abort()
   host.addEventListener(FILE_LAYER_LEFT, leave)
-  view.addEventListener('pagehide', leave)
+  // What the window holds of this file, gone with its layer: it would keep the layer.
+  const mine = new view.AbortController()
+  host.addEventListener(FILE_LAYER_DROPPED, () => mine.abort())
+  view.addEventListener('pagehide', leave, { signal: mine.signal })
 
   const read = async () => {
     stop = new AbortController()
     try {
       const parsed = await parseApart(source, spawn, stop.signal)
       if (parsed === 'cancelled') return
-      if (typeof parsed === 'string') return giveUp(parsed === 'slow' ? TOO_SLOW : NOT_RENDERED)
-      if (tooHeavy(parsed.html)) return giveUp(TOO_SLOW)
+      if (typeof parsed === 'string') return giveUp(parsed === 'failed' ? NOT_RENDERED : TOO_SLOW)
       ready = { parsed, loaded: await extras(parsed, source) }
     } catch (error) {
       console.error(error)
@@ -266,7 +267,7 @@ export async function mount(options: Options): Promise<() => void> {
       try {
         rendered = article(options, ready!.parsed, ready!.loaded)
         page.append(rendered)
-        keptTop = keepPlace(root, host, url)
+        keptTop = keepPlace(root, host, url, mine.signal)
       } catch (error) {
         console.error(error)
         asRaw = true

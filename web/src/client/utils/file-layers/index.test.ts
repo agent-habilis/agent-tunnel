@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 
-import { FILE_LAYER, fileLayers, FILE_LAYER_LEFT } from './index.ts'
+import { FILE_LAYER, fileLayers, FILE_LAYER_DROPPED, FILE_LAYER_LEFT } from './index.ts'
 
 function setup(max = 10) {
   const doc = new Window().document as unknown as Document
@@ -127,4 +127,13 @@ test('a file that is left says so, drawn or not', async () => {
   left.length = 0
   layers.hide()
   expect(left).toContain('b')
+})
+
+test('a layer that is removed says so', () => {
+  const { layers, doc } = setup()
+  let dropped = 0
+  layers.open('a', 'a')
+  doc.querySelector('[data-of="a"]')!.addEventListener(FILE_LAYER_DROPPED, () => dropped++)
+  layers.hide()
+  expect(dropped).toBe(1)
 })
