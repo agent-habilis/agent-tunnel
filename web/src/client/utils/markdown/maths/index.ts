@@ -46,10 +46,15 @@ function parameterUses(tex: string, commands: RegExpExecArray[]): number {
   return declares ? hashes - 1 : hashes
 }
 
+/** Whether `tex` has, or changes, a command of its own. */
+export function defines(tex: string): boolean {
+  return [...tex.matchAll(COMMAND)].some(([, name]) => DEFINES.has(name!))
+}
+
 /** `KATEX_OPTIONS` for `tex`; throws for a formula that defines and may not be drawn. */
 export function katexOptions(tex: string) {
+  if (!defines(tex)) return KATEX_OPTIONS
   const commands = [...tex.matchAll(COMMAND)]
-  if (!commands.some(([, name]) => DEFINES.has(name!))) return KATEX_OPTIONS
   const expand = Math.floor(DEFINING_BUDGET / (tex.length * Math.max(1, parameterUses(tex, commands))))
   if (tex.length > DEFINING_MAX || expand === 0) {
     throw new Error(`A formula with a command of its own may be ${DEFINING_MAX} characters.`)
@@ -87,18 +92,28 @@ export function splitFonts(css: string): { rules: string; faces: Face[] } {
 
 /** How much HTML KaTeX may write: for 1 formula, and for all of a file's. */
 export const FORMULA_OUTPUT_MAX = 256 * 1024
-export const OUTPUT_MAX = 2 * 1024 * 1024
+export const OUTPUT_MAX = 4 * 1024 * 1024
+/** Less for those with commands of their own, which write what their author likes. */
+export const DEFINING_OUTPUT_MAX = 512 * 1024
+export const DEFINING_FORMULA_OUTPUT_MAX = 128 * 1024
 
 /**
  * The limits of the source do not bound what macros write. Told the length of
  * each formula's HTML in turn: draw it, leave it, or draw no more. One that is
- * left counts too, so a file of such formulas ends soon.
+ * left counts too, so a file of such formulas ends soon: `full` says that no
+ * other formula that defines will be drawn, and none is to be rendered.
  */
-export function outputBudget(): (length: number) => 'draw' | 'leave' | 'stop' {
+export function outputBudget() {
   let spent = 0
-  return (length) => {
-    spent += length
-    if (spent > OUTPUT_MAX) return 'stop'
-    return length > FORMULA_OUTPUT_MAX ? 'leave' : 'draw'
+  let own = 0
+  return {
+    full: (definer: boolean) => definer && own > DEFINING_OUTPUT_MAX,
+    take(length: number, definer: boolean): 'draw' | 'leave' | 'stop' {
+      spent += length
+      if (definer) own += length
+      if (spent > OUTPUT_MAX) return 'stop'
+      if (definer && own > DEFINING_OUTPUT_MAX) return 'leave'
+      return length > (definer ? DEFINING_FORMULA_OUTPUT_MAX : FORMULA_OUTPUT_MAX) ? 'leave' : 'draw'
+    },
   }
 }

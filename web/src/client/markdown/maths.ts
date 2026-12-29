@@ -2,7 +2,7 @@
  * The formulas of a rendered file, drawn where their source is. KaTeX is
  * quick, so it runs on the page's thread, a few at a time.
  */
-import { FORMULA_MAX, outputBudget, withinLimits } from '../utils/markdown/maths/index.ts'
+import { defines, FORMULA_MAX, outputBudget, withinLimits } from '../utils/markdown/maths/index.ts'
 
 const FORMULA = 'code[class="language-math"], code[class="language-math-inline"], code[class="language-math-display"]'
 /** How long to draw before the thread is let go. */
@@ -79,11 +79,16 @@ export async function drawMaths(rendered: HTMLElement, { load, signal, note, gre
       continue
     }
     const display = block || formula.className === 'language-math-display'
+    const definer = defines(formula.textContent!)
+    if (written.full(definer)) {
+      tell(whole)
+      continue
+    }
     try {
       const drawn = doc.createElement(block ? 'div' : 'span')
       drawn.className = display ? 'md-math md-math-display' : 'md-math'
       const html = part.render(formula.textContent!, display)
-      const verdict = written(html.length)
+      const verdict = written.take(html.length, definer)
       if (verdict !== 'draw') {
         tell(whole)
         if (verdict === 'stop') break

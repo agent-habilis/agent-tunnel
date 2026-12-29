@@ -44,6 +44,20 @@ const HOSTILE: Record<string, string> = {
   many: formulas(String.raw`\sum_{i=1}^{n} \frac{\sqrt{x_i}}{y}`, 3000),
 };
 
+/** Lecture notes: many ordinary formulas, about 2.6 KB of HTML each. All draw. */
+const HONEST = [
+  String.raw`e^{i\pi} + 1 = 0`,
+  String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`,
+  String.raw`\sum_{i=1}^{n} i = \frac{n(n+1)}{2}`,
+  String.raw`\int_0^1 x^2 \, dx = \frac{1}{3}`,
+  String.raw`\lim_{x \to 0} \frac{\sin x}{x} = 1`,
+  String.raw`a^2 + b^2 = c^2`,
+  String.raw`\nabla \cdot \vec{E} = \frac{\rho}{\varepsilon_0}`,
+  String.raw`P(A \mid B) = \frac{P(B \mid A)P(A)}{P(B)}`,
+];
+const NOTES = Array.from({ length: 900 }, (_, i) => `$${HONEST[i % HONEST.length]}$\n\n`).join("");
+const CASES: Record<string, string> = { ...HOSTILE, notes: NOTES };
+
 type Seen = {
   math: number;
   display: number;
@@ -62,10 +76,10 @@ export default {
   checks: "formulas show typeset with our fonts, both ways, prices stay text, and hostile ones are bounded",
   async run(ctx) {
     const dir = ctx.folder("site", {
-      "index.html": `<!doctype html><h1>Home</h1>${["math", ...Object.keys(HOSTILE)].map((name) => `<a id="${name}" href="${name}.md">${name}</a> `).join("")}`,
+      "index.html": `<!doctype html><h1>Home</h1>${["math", ...Object.keys(CASES)].map((name) => `<a id="${name}" href="${name}.md">${name}</a> `).join("")}`,
     });
     writeFileSync(join(dir, "math.md"), MATH);
-    for (const [name, text] of Object.entries(HOSTILE)) writeFileSync(join(dir, `${name}.md`), `# ${name}\n\n${text}`);
+    for (const [name, text] of Object.entries(CASES)) writeFileSync(join(dir, `${name}.md`), `# ${name}\n\n${text}`);
     const provider = await ctx.provider("provider", ["folder", dir]);
     const chrome = await ctx.chrome("viewer");
     const page = await chrome.page();
@@ -126,7 +140,7 @@ export default {
     await page.evaluate(
       `(() => { window.__gap = 0; let last = performance.now(); const tick = () => { const now = performance.now(); window.__gap = Math.max(window.__gap, now - last); last = now; requestAnimationFrame(tick) }; requestAnimationFrame(tick) })()`,
     );
-    for (const name of Object.keys(HOSTILE)) {
+    for (const name of Object.keys(CASES)) {
       await page.evaluate("window.__gap = 0");
       const from = Date.now();
       await open(name);
@@ -148,6 +162,7 @@ export default {
       const gap = await page.evaluate<number>("Math.round(window.__gap)");
       ctx.log(`${name}: ${now.math} drawn, ${now.errors} refused by KaTeX, in ${done - from} ms, worst frame gap ${gap} ms`);
       assert(now.math <= 1000, `${name}: no more than the limit (${now.math})`);
+      if (name === "notes") assertEqual(now.math, 900, "every ordinary formula draws");
       assertEqual(now.links, 0, `${name}: no link and no image of a formula`);
       assert(!now.wide, `${name}: the page is no wider`);
       assert(gap < 200, `${name}: the page stays alive (worst ${gap})`);

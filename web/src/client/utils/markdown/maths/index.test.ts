@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import katex from 'katex'
 
 import {
+  DEFINING_FORMULA_OUTPUT_MAX,
   DEFINING_MAX,
   FORMULA_MAX,
   FORMULA_OUTPUT_MAX,
@@ -39,10 +40,21 @@ test('every font of KaTeX is found in its sheet', async () => {
 })
 
 test('what KaTeX writes is bounded, however short its source', () => {
-  const take = outputBudget()
+  const written = outputBudget()
+  const take = (length: number) => written.take(length, false)
   expect([take(FORMULA_OUTPUT_MAX), take(FORMULA_OUTPUT_MAX + 1)]).toEqual(['draw', 'leave'])
   expect(take(OUTPUT_MAX)).toBe('stop')
   expect(take(1)).toBe('stop')
+})
+
+test('formulas that define have less of it, and the others keep theirs', () => {
+  const written = outputBudget()
+  expect(written.take(DEFINING_FORMULA_OUTPUT_MAX + 1, true)).toBe('leave')
+  expect(written.full(true)).toBe(false)
+  for (let i = 0; i < 6; i++) written.take(DEFINING_FORMULA_OUTPUT_MAX, true)
+  expect(written.take(DEFINING_FORMULA_OUTPUT_MAX, true)).toBe('leave')
+  expect([written.full(true), written.full(false)]).toEqual([true, false])
+  expect(written.take(FORMULA_OUTPUT_MAX, false)).toBe('draw')
 })
 
 const x = (n: number) => 'x'.repeat(n)
