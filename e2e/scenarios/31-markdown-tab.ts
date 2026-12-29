@@ -140,7 +140,9 @@ export default {
     await provider.stop();
     await linked.reload();
     await until("the loading sign", () =>
-      linked.evaluate<boolean>("getComputedStyle(document.querySelector('#wait')).opacity === '1'"),
+      linked.evaluate<boolean>(
+        "!!document.querySelector('#wait.on') && getComputedStyle(document.querySelector('#wait')).opacity === '1'",
+      ),
     );
   },
 } satisfies Scenario;
