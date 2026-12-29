@@ -10,12 +10,25 @@ use xshell::{Shell, cmd};
 use crate::TaskOutcome;
 use crate::util::{output, repo_root};
 
-pub(crate) fn run(sh: &Shell, debug: bool) -> TaskOutcome {
+/// A dev build, only if `dist/` was not built from the present sources.
+pub(crate) fn refresh(sh: &Shell) -> TaskOutcome {
     let _guard = sh.push_dir(repo_root());
+    install_bindgen(sh)?;
+    cmd!(sh, "bun scripts/build-wasm.ts --debug --if-stale").run()?;
+    Ok(())
+}
+
+fn install_bindgen(sh: &Shell) -> TaskOutcome {
     if !sh.path_exists(".tools") {
         output::status("Installing", "the pinned wasm-bindgen into .tools/");
         cmd!(sh, "bun scripts/setup.ts").run()?;
     }
+    Ok(())
+}
+
+pub(crate) fn run(sh: &Shell, debug: bool) -> TaskOutcome {
+    let _guard = sh.push_dir(repo_root());
+    install_bindgen(sh)?;
     let profile = if debug { "debug" } else { "release" };
     output::status(
         "Building",

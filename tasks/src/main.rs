@@ -5,8 +5,11 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use xshell::Shell;
 
+use crate::plan::Plan;
+
 mod audit;
 mod build;
+mod changed;
 mod ci;
 mod clean;
 mod coverage;
@@ -14,10 +17,13 @@ mod dev;
 mod doc;
 mod e2e;
 mod fmt;
+mod guard;
 mod install;
 mod kani;
 mod lint;
 mod naming;
+mod plain_env;
+mod plan;
 mod release;
 mod run;
 mod script_language;
@@ -46,7 +52,12 @@ enum Task {
     Test,
     /// Run the CI gate: names, script languages, style rules, fmt --check, clippy (native and wasm32), tests,
     /// doc links, advisories, and the web app's typecheck and tests.
-    Ci,
+    Ci {
+        /// Only the steps that the diff against `origin/main` can change the
+        /// result of.
+        #[arg(long)]
+        changed: bool,
+    },
     /// Format source files.
     Fmt,
     /// Run clippy lints, native and wasm32.
@@ -119,6 +130,12 @@ enum Task {
 }
 
 fn main() -> ExitCode {
+    if let Err(error) = plain_env::restart() {
+        util::output::error(&format!(
+            "cannot restart without cargo's variables: {error}"
+        ));
+        return ExitCode::FAILURE;
+    }
     let cli = Cli::parse();
     let sh = match Shell::new() {
         Ok(sh) => sh,
@@ -130,14 +147,15 @@ fn main() -> ExitCode {
 
     let outcome = match cli.task {
         Task::Test => test::run(&sh),
-        Task::Ci => ci::run(&sh),
+        Task::Ci { changed: false } => ci::run(&sh, &Plan::full()),
+        Task::Ci { changed: true } => changed::plan(&sh).and_then(|plan| ci::run(&sh, &plan)),
         Task::Fmt => fmt::run(&sh),
-        Task::Lint => lint::run(&sh),
-        Task::Doc => doc::run(&sh),
+        Task::Lint => lint::run(&sh, &Plan::full()),
+        Task::Doc => doc::run(&sh, &Plan::full().cargo_packages()),
         Task::Audit => audit::run(&sh),
         Task::Naming => naming::run(&sh),
         Task::ScriptLanguage => script_language::run(&sh),
-        Task::Style => style::run(&sh),
+        Task::Style => style::run(&sh, true, true),
         Task::Kani { args } => kani::run(&sh, &args),
         Task::Web => web::run(&sh),
         Task::WebWasm { debug } => web_wasm::run(&sh, debug),

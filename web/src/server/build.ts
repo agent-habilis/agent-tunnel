@@ -14,6 +14,8 @@ import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import zlib from 'node:zlib'
 
+import { isRelease } from '../../../scripts/wasm-inputs.ts'
+
 import { NO_CACHE, SAMPLE_MANIFEST, SAMPLE_PREFIX, writeAssets, type Asset, type Assets } from './assets/index.ts'
 import { HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
 
@@ -207,6 +209,11 @@ export async function buildAssets(): Promise<Assets> {
 }
 
 if (import.meta.main) {
+  // What this writes is deployed: the debug glue of the gate must not be in it.
+  if (!isRelease(path.join(WEB, '..'))) {
+    console.error('no release wasm build. Run: bun scripts/build-wasm.ts')
+    process.exit(1)
+  }
   const out = process.argv[2]
   if (!out) {
     console.error('usage: bun web/src/server/build.ts <dir>')

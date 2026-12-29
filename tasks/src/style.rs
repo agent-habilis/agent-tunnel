@@ -6,7 +6,7 @@
 use xshell::{Shell, cmd};
 
 use crate::TaskOutcome;
-use crate::util::repo_root;
+use crate::util::{repo_root, without_git_variables};
 
 /// The scripts, each in `scripts/<name>/<name>.ts` beside `<name>.test.ts`.
 const SCRIPTS: &[&str] = &[
@@ -17,14 +17,22 @@ const SCRIPTS: &[&str] = &[
     "rust-naming",
 ];
 
-/// Test each script, then run it on the repository.
-pub(crate) fn run(sh: &Shell) -> TaskOutcome {
+/// Test each script, run it on the repository, or both.
+pub(crate) fn run(sh: &Shell, tests: bool, rules: bool) -> TaskOutcome {
     let _guard = sh.push_dir(repo_root());
     for name in SCRIPTS {
-        let tests = format!("scripts/{name}/{name}.test.ts");
-        let script = format!("scripts/{name}/{name}.ts");
-        cmd!(sh, "bun test {tests}").quiet().run()?;
-        cmd!(sh, "bun {script}").quiet().run()?;
+        if tests {
+            let test = format!("scripts/{name}/{name}.test.ts");
+            without_git_variables(cmd!(sh, "bun test {test}"))
+                .quiet()
+                .run()?;
+        }
+        if rules {
+            let script = format!("scripts/{name}/{name}.ts");
+            without_git_variables(cmd!(sh, "bun {script}"))
+                .quiet()
+                .run()?;
+        }
     }
     Ok(())
 }

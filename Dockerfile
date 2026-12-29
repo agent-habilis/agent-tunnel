@@ -32,7 +32,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     bun scripts/setup.ts
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
-COPY scripts/build-wasm.ts scripts/
+COPY scripts/build-wasm.ts scripts/wasm-inputs.ts scripts/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/crates/agent-tunnel-wasm/target \
@@ -62,6 +62,8 @@ RUN --mount=type=ssh \
     GIT_SSH_COMMAND='ssh -o StrictHostKeyChecking=yes' \
     bun install --frozen-lockfile
 COPY web ./web
+# The stamp rule that the server build asks about the glue.
+COPY scripts/wasm-inputs.ts scripts/
 # The listing page's stylesheet, which the web listing shares with the native one.
 COPY crates/agent-tunnel/src/listing.css ./crates/agent-tunnel/src/listing.css
 COPY fixtures/site ./fixtures/site

@@ -183,6 +183,9 @@ The gate, in order:
 | Advisories      | `cargo task audit`           | RustSec, both lockfiles (`deny.toml`)                                                                         |
 | Web             | `cargo task web`             | `bun check` on each project, `bun lint`, `bun fmt --check`, and `bun test` for `web/`                         |
 
+[AGENTS.md](AGENTS.md#fast-feedback-loop) has the faster checks for an edit,
+such as `cargo task ci --changed`. Run the whole gate before you push.
+
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 
 ### Kani proofs

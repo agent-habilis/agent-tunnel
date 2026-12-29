@@ -9,6 +9,8 @@ versioned_files = [
   "Cargo.toml",
   { path = "Cargo.lock", dependency = "agent-tunnel" },
   { path = "Cargo.lock", dependency = "agent-tunnel-proto" },
+  # The browser client is a workspace of its own, with its own lockfile.
+  { path = "crates/agent-tunnel-wasm/Cargo.lock", dependency = "agent-tunnel-proto" },
 ]
 changelog = "CHANGELOG.md"
 
