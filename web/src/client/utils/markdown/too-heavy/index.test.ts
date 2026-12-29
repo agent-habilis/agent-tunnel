@@ -106,6 +106,22 @@ test('the line that ends a label may start a definition of its own', () => {
   expect(expandsTooFar(`[a\n[x]: /u\n"${title}"\n\n${often}`)).toBe(true)
 })
 
+test('changelogs with escapes, or an address on the next line, are not 1 definition', () => {
+  const versions = Array.from({ length: 800 }, (_, i) => i)
+  const uses = versions.map((v) => `- [${v}] change`).join('\n')
+  const list = (definition: (v: number) => string) => `${uses}\n\n${versions.map(definition).join('\n')}`
+  expect(expandsTooFar(list((v) => `[v\\_${v}]: https://example.com/compare/v${v} "the \\"${v}\\" one"`))).toBe(false)
+  expect(expandsTooFar(list((v) => `[v\\]${v}]: https://example.com/compare/v${v}`))).toBe(false)
+  expect(expandsTooFar(list((v) => `[${v}]:\n  https://example.com/compare/v${v}`))).toBe(false)
+})
+
+test('an address on the next line, with a title still open, goes on', () => {
+  const rows = '[y]: /u\n'.repeat(half / 8)
+  for (const start of ['[x]:\n/u "', '[x]:\n/u "a\\"', '[x]: /u "a\\']) {
+    expect(expandsTooFar(`${start}\n${rows}"\n\n${often}`)).toBe(true)
+  }
+})
+
 test('a definition in other shapes', () => {
   const sound = [
     `[x]: /u\n"${title}"`,

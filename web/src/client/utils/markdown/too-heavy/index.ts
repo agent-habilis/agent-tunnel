@@ -16,7 +16,13 @@ const CONTAINERS = /^[ \t]*(?:(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))[ \t]*)*/
 /** Not a line of `>`: far enough in, it goes on with a title. */
 const BLANK = /^[ \t]*$/
 /** A whole definition on 1 line, so plain that the next `[` line can not be part of it. */
-const COMPLETE = /^\[[^[\]\\]*\]:[ \t]*(?:<[^<>\\]*>|[^ \t<\\][^ \t\\]*)(?:[ \t]+(?:"[^"\\]*"|'[^'\\]*'|\([^()\\]*\)))?[ \t]*$/
+const LABEL = String.raw`\[(?:[^[\]\\]|\\.)*\]:[ \t]*`
+/** An address, and its title if it has a whole one. */
+const ADDRESS = String.raw`(?:<[^<>\\]*>|[^ \t<\\][^ \t\\]*)(?:[ \t]+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?[ \t]*$`
+const COMPLETE = new RegExp(`^${LABEL}${ADDRESS}`)
+/** A definition whose address is on the next line, and that line, its indent off. */
+const LABEL_ONLY = new RegExp(`^${LABEL}$`)
+const ADDRESS_ONLY = new RegExp(`^${ADDRESS}`)
 /** The longest label micromark takes, line endings not counted. */
 const LABEL_MAX = 999
 /** A line that can be the one under a table's head. */
@@ -49,6 +55,8 @@ export function expandsTooFar(source: string): boolean {
   /** The length so far of such a block, and whether it is 1 whole line of its own. */
   let block = 0
   let whole = false
+  /** Whether the block is 1 line with a label, and may be whole with the next. */
+  let half = false
   /** The length of the block's label while no `]:` ended it, `null` after. */
   let open: number | null = null
   /** The columns of the widest table that may be open, and the cells of all of them. */
@@ -57,7 +65,7 @@ export function expandsTooFar(source: string): boolean {
   for (const line of source.split(/\r\n?|\n/)) {
     if (BLANK.test(line)) {
       block = columns = 0
-      whole = false
+      whole = half = false
       open = null
       continue
     }
@@ -65,7 +73,8 @@ export function expandsTooFar(source: string): boolean {
     const text = line.replace(CONTAINERS, '')
     if (text.includes('-') && DELIMITER.test(text)) columns = Math.max(columns, text.split('|').length)
     if (whole && text.startsWith('[')) block = 0
-    whole = false
+    whole = half && ADDRESS_ONLY.test(text)
+    half = false
     if (open === null) {
       // What follows a label: its address, its title, more lines.
       if (block > 0) block += line.length + 1
@@ -82,6 +91,7 @@ export function expandsTooFar(source: string): boolean {
         block = line.length + 1
         open = typeof end === 'number' ? end : null
         whole = COMPLETE.test(text)
+        half = LABEL_ONLY.test(text)
       }
     }
     // A block counts once its label has ended: it is no definition before.
