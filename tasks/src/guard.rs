@@ -65,9 +65,10 @@ fn includes_a_source_above(code: &str) -> bool {
             code.match_indices(marker)
                 .map(|(at, found)| argument(&code[at + found.len()..]))
         })
-        .flat_map(|argument| argument.split('"').skip(1).step_by(2))
+        // The strings of 1 argument make 1 path: `concat!` can split it.
+        .map(|argument| argument.split('"').skip(1).step_by(2).collect::<String>())
         .any(|path| {
-            path.contains("..") && Path::new(path).extension().is_some_and(|one| one == "rs")
+            path.contains("..") && Path::new(&path).extension().is_some_and(|one| one == "rs")
         })
 }
 
@@ -264,6 +265,8 @@ mod tests {
             "#[path = \"../../agent-tunnel-proto/src/head.rs\"]",
             "include!(\"../other.rs\");",
             "include!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../agent-tunnel/src/mime.rs\"));",
+            "include_str!(concat!(\"../../agent-tunnel/\", \"src/lib.rs\"))",
+            "include!(concat!(\"../\", \"other\", \".rs\"));",
             "const A: &str = include_str!(\n    \"../../x/src/lib.rs\"\n);",
         ] {
             assert!(reaches_across(RUST, text, &names()), "{text}");
