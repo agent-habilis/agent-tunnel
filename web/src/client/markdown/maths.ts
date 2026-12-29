@@ -2,7 +2,7 @@
  * The formulas of a rendered file, drawn where their source is. KaTeX is
  * quick, so it runs on the page's thread, a few at a time.
  */
-import { FORMULA_MAX, withinLimits } from '../utils/markdown/maths/index.ts'
+import { FORMULA_MAX, outputBudget, withinLimits } from '../utils/markdown/maths/index.ts'
 
 const FORMULA = 'code[class="language-math"], code[class="language-math-inline"], code[class="language-math-display"]'
 /** How long to draw before the thread is let go. */
@@ -56,6 +56,12 @@ export async function drawMaths(rendered: HTMLElement, { load, signal, note, gre
   const allowed = withinLimits(formulas.map((formula) => formula.textContent!.length))
   let since = performance.now()
   let told = false
+  const tell = (before: Element) => {
+    if (!told)
+      note(before, `Too much maths: what is past the limits shows as source. A formula may be ${FORMULA_MAX} characters.`)
+    told = true
+  }
+  const written = outputBudget()
   for (const [i, formula] of formulas.entries()) {
     if (performance.now() - since > SLICE_MS) {
       await new Promise((resolve) => setTimeout(resolve))
@@ -66,15 +72,21 @@ export async function drawMaths(rendered: HTMLElement, { load, signal, note, gre
     // A block is in its box with the button to copy it.
     const whole = block ? (formula.closest('.md-code') ?? formula) : formula
     if (!allowed[i]) {
-      if (!told) note(whole, `Too much maths: the rest shows as source. A formula may be ${FORMULA_MAX} characters.`)
-      told = true
+      tell(whole)
       continue
     }
     const display = block || formula.className === 'language-math-display'
     try {
       const drawn = doc.createElement(block ? 'div' : 'span')
       drawn.className = display ? 'md-math md-math-display' : 'md-math'
-      drawn.append(...nodes(doc, part.render(formula.textContent!, display)))
+      const html = part.render(formula.textContent!, display)
+      const verdict = written(html.length)
+      if (verdict !== 'draw') {
+        tell(whole)
+        if (verdict === 'stop') break
+        continue
+      }
+      drawn.append(...nodes(doc, html))
       whole.replaceWith(drawn)
     } catch (error) {
       // As written, and why in its title.

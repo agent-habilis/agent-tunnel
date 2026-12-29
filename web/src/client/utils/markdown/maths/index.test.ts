@@ -1,7 +1,17 @@
 import { expect, test } from 'bun:test'
 import katex from 'katex'
 
-import { FORMULA_MAX, FORMULAS_MAX, KATEX_OPTIONS, MATHS_MAX, splitFonts, withinLimits } from './index.ts'
+import {
+  FORMULA_MAX,
+  FORMULA_OUTPUT_MAX,
+  FORMULAS_MAX,
+  KATEX_OPTIONS,
+  MATHS_MAX,
+  OUTPUT_MAX,
+  outputBudget,
+  splitFonts,
+  withinLimits,
+} from './index.ts'
 
 test('a file may hold so many formulas, so long', () => {
   expect(withinLimits([1, FORMULA_MAX, FORMULA_MAX + 1, 1])).toEqual([true, true, false, true])
@@ -24,4 +34,11 @@ test('every font of KaTeX is found in its sheet', async () => {
   expect(faces).toContainEqual({ family: 'KaTeX_Main', weight: '700', style: 'italic', file: 'KaTeX_Main-BoldItalic' })
   expect(rules).not.toContain('@font-face')
   expect(rules).toContain('.katex')
+})
+
+test('what KaTeX writes is bounded, however short its source', () => {
+  const take = outputBudget()
+  expect([take(FORMULA_OUTPUT_MAX), take(FORMULA_OUTPUT_MAX + 1)]).toEqual(['draw', 'leave'])
+  expect(take(OUTPUT_MAX)).toBe('stop')
+  expect(take(1)).toBe('stop')
 })

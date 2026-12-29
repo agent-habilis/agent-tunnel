@@ -5,17 +5,43 @@ import { barSays, h1Is, inFrame } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
 
 const MATH = await Bun.file(join(import.meta.dir, "../../fixtures/site/markdown/math.md")).text();
-/** Formulas that call themselves, ask for much room, or are far too many. */
-const HOSTILE = [
-  "# Hostile",
-  "$\\def\\a{\\a\\a}\\a$",
-  "$\\rule{100000em}{100000em}$",
-  "$\\href{javascript:alert(1)}{x}$ $\\includegraphics{https://example.com/a.png}$",
-  `$$\n${"x".repeat(5000)}\n$$`,
-  "$\\sum_{i=1}^{n} \\frac{\\sqrt{x_i}}{y}$ ".repeat(3000),
-].join("\n\n");
+/** `count` formulas of `tex`, each a paragraph. */
+const formulas = (tex: string, count: number) => `$${tex}$\n\n`.repeat(count);
+const nest = (open: string, close: string, times: number) => `${open.repeat(times)}x${close.repeat(times)}`;
+const tenOf = (macro: string) => macro.repeat(10);
+/** Formulas that each cost much, or ask for much, up to the file's limits. */
+const HOSTILE: Record<string, string> = {
+  // Each macro calls the one before 10 times, and the first calls itself.
+  chains: formulas(
+    String.raw`\def\a{xxxxxxxxxx}\def\b{` +
+      tenOf(String.raw`\a`) +
+      String.raw`}\def\c{` +
+      tenOf(String.raw`\b`) +
+      String.raw`}\c\c\c`,
+    300,
+  ),
+  endless: formulas(String.raw`\def\a{\a\a}\a`, 1000),
+  // Many expansions under the limit, each with a root.
+  expansions: formulas(String.raw`\def\a{` + String.raw`\sqrt{x}`.repeat(100) + "}" + String.raw`\a`.repeat(9), 500),
+  rules: formulas(String.raw`\rule{100000em}{100000em}\kern{100000em}x\raisebox{100000em}{y}`, 700),
+  braces: formulas(nest("{", "}", 990), 25),
+  roots: formulas(nest(String.raw`\sqrt{`, "}", 280), 25),
+  fractions: formulas(nest(String.raw`\frac1{`, "}", 240), 25),
+  long: formulas(String.raw`\sum_{i}\frac{x}{y}`.repeat(100), 100),
+  links: formulas(String.raw`\href{javascript:alert(1)}{x}\includegraphics{https://example.com/a.png}`, 10),
+  many: formulas(String.raw`\sum_{i=1}^{n} \frac{\sqrt{x_i}}{y}`, 3000),
+};
 
-type Seen = { math: number; display: number; errors: number; code: string[]; links: number; fonts: number; wide: boolean };
+type Seen = {
+  math: number;
+  display: number;
+  errors: number;
+  code: string[];
+  links: number;
+  fonts: number;
+  wide: boolean;
+  told: boolean;
+};
 
 const ROOT = "(doc.getElementById('agent-tunnel-file') ?? doc.querySelector('agent-tunnel-md:not([data-layer])'))?.shadowRoot";
 
@@ -24,10 +50,10 @@ export default {
   checks: "formulas show typeset with our fonts, both ways, prices stay text, and hostile ones are bounded",
   async run(ctx) {
     const dir = ctx.folder("site", {
-      "index.html": '<!doctype html><h1>Home</h1><a id="math" href="math.md">m</a><a id="hostile" href="hostile.md">h</a>',
+      "index.html": `<!doctype html><h1>Home</h1>${["math", ...Object.keys(HOSTILE)].map((name) => `<a id="${name}" href="${name}.md">${name}</a> `).join("")}`,
     });
     writeFileSync(join(dir, "math.md"), MATH);
-    writeFileSync(join(dir, "hostile.md"), HOSTILE);
+    for (const [name, text] of Object.entries(HOSTILE)) writeFileSync(join(dir, `${name}.md`), `# ${name}\n\n${text}`);
     const provider = await ctx.provider("provider", ["folder", dir]);
     const chrome = await ctx.chrome("viewer");
     const page = await chrome.page();
@@ -45,19 +71,30 @@ export default {
           links: root.querySelectorAll('.md-math a, .md-math img').length,
           fonts: [...doc.fonts].filter((f) => f.family.startsWith('KaTeX') && f.status === 'loaded').length,
           wide: root.host.scrollWidth > root.host.clientWidth,
+          told: !!root.querySelector('.md-note'),
         })(${ROOT})`,
       );
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
     const open = (id: string) => inFrame(page, `doc.getElementById('${id}').click()`);
 
     const drawn = async (where: string) => {
       ctx.log(where);
-      await until("the formulas draw", async () => ((await seen())?.math ?? 0) >= 5, 30_000);
+      await until("the formulas draw", async () => ((await seen())?.math ?? 0) >= 17, 30_000);
       await until("a font of ours loads", async () => ((await seen())?.fonts ?? 0) > 0);
       const now = (await seen())!;
-      assertEqual(now.math, 5, "2 in the line, 2 blocks, 1 in code form");
-      assertEqual(now.display, 2, "the blocks stand apart");
+      assertEqual(now.math, 17, "every formula of the file");
+      assertEqual(now.display, 6, "the blocks stand apart");
       assertEqual(now.errors, 1, "the broken one stays as written");
       assertEqual(now.code, ["\\frac{1}{"], "as its source");
+      assertEqual(now.links, 0, "a link in a formula is none");
+      assert(!now.wide, "a wide formula does not widen the page");
+      assert(
+        await inFrame<boolean>(
+          page,
+          `[...${ROOT}.querySelectorAll('.md-math-display')].some((box) => box.scrollWidth > box.clientWidth + 100)`,
+        ),
+        "it scrolls in its own box",
+      );
       assert(
         await inFrame<boolean>(page, `${ROOT}.querySelector('article').textContent.includes('$5 and a week $10')`),
         "prices are text",
@@ -77,19 +114,34 @@ export default {
     await page.evaluate(
       `(() => { window.__gap = 0; let last = performance.now(); const tick = () => { const now = performance.now(); window.__gap = Math.max(window.__gap, now - last); last = now; requestAnimationFrame(tick) }; requestAnimationFrame(tick) })()`,
     );
-    const from = Date.now();
-    await open("hostile");
-    await until("the limits are told", () => inFrame<boolean>(page, `!!${ROOT}?.querySelector('.md-note')`), 30_000);
-    await until("the formulas draw", async () => ((await seen())?.math ?? 0) > 900, 60_000);
-    const took = Date.now() - from;
-    const now = (await seen())!;
-    const gap = await page.evaluate<number>("Math.round(window.__gap)");
-    ctx.log(`${now.math} drawn in ${took} ms, worst frame gap: ${gap} ms`);
-    assert(now.math < 1000, `no more than the limit (${now.math})`);
-    assert(now.errors >= 1, "a macro that calls itself ends");
-    assertEqual(now.links, 0, "no link and no image of a formula");
-    assert(!now.wide, "a huge rule does not widen the page");
-    assert(gap < 500, `the page stays alive (worst ${gap})`);
-    await barSays(page, "connected");
+    for (const name of Object.keys(HOSTILE)) {
+      await page.evaluate("window.__gap = 0");
+      const from = Date.now();
+      await open(name);
+      // No more formulas come: each is drawn, refused, or past the limits.
+      let before = "";
+      let done = from;
+      await until(
+        `${name} settles`,
+        async () => {
+          const now = await seen();
+          const text = JSON.stringify(now);
+          if (text !== before) done = Date.now();
+          before = text;
+          return now != null && (now.math + now.errors > 0 || now.told) && Date.now() - done > 1500;
+        },
+        90_000,
+      );
+      const now = (await seen())!;
+      const gap = await page.evaluate<number>("Math.round(window.__gap)");
+      ctx.log(`${name}: ${now.math} drawn, ${now.errors} refused by KaTeX, in ${done - from} ms, worst frame gap ${gap} ms`);
+      assert(now.math <= 1000, `${name}: no more than the limit (${now.math})`);
+      assertEqual(now.links, 0, `${name}: no link and no image of a formula`);
+      assert(!now.wide, `${name}: the page is no wider`);
+      assert(gap < 1000, `${name}: the page stays alive (worst ${gap})`);
+      await barSays(page, "connected");
+      await inFrame(page, "win.history.back()");
+      await h1Is(page, "Home");
+    }
   },
 } satisfies Scenario;

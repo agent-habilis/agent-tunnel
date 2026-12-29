@@ -41,3 +41,21 @@ export function splitFonts(css: string): { rules: string; faces: Face[] } {
   })
   return { rules, faces }
 }
+
+/** How much HTML KaTeX may write: for 1 formula, and for all of a file's. */
+export const FORMULA_OUTPUT_MAX = 256 * 1024
+export const OUTPUT_MAX = 4 * 1024 * 1024
+
+/**
+ * The limits of the source do not bound what macros write. Told the length of
+ * each formula's HTML in turn: draw it, leave it, or draw no more. One that is
+ * left counts too, so a file of such formulas ends soon.
+ */
+export function outputBudget(): (length: number) => 'draw' | 'leave' | 'stop' {
+  let spent = 0
+  return (length) => {
+    spent += length
+    if (spent > OUTPUT_MAX) return 'stop'
+    return length > FORMULA_OUTPUT_MAX ? 'leave' : 'draw'
+  }
+}
