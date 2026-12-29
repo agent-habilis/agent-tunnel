@@ -52,6 +52,11 @@ export function tooSlow(source: string): boolean {
 
 export const ZOOM_MAX = 8
 
+/** The longest SVG Mermaid may write. */
+export const SVG_MAX = 1024 * 1024
+/** The tallest drawing shown, in CSS pixels, at the width it fits to. */
+export const HEIGHT_MAX = 20_000
+
 /** A zoom between the fitted size and the largest; `1` when a step back lands next to it. */
 export function clampZoom(zoom: number): number {
   const clamped = Math.min(ZOOM_MAX, Math.max(1, zoom))

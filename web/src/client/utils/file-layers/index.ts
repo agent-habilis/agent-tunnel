@@ -23,6 +23,8 @@ export type Layers = {
   restore: (id: string, url: string) => void
   /** The entry is the page's own: no layer shows. */
   hide: () => void
+  /** A click on `element` is the viewer's own: it passes while a file loads. */
+  pass: (element: Element) => void
   /** How many links are kept, to give the focus back to. */
   held: () => number
 }
@@ -33,11 +35,25 @@ type Options = {
   sign: () => HTMLElement
   max?: number
   slowMs?: number
+  /** How long a load may keep clicks from the page. */
+  limitMs?: number
+  /** The reader clicked past a load of the entry `id`, which is dropped: the address is to be what it was. */
+  abandon?: (id: string) => void
 }
 
-type Pending = { id: string; layer: Layer; sign: HTMLElement | null; timer: ReturnType<typeof setTimeout> }
+type Pending = {
+  id: string
+  layer: Layer
+  /** A new entry's, not one come back to. */
+  opened: boolean
+  /** Past the limit: clicks pass. */
+  free: boolean
+  sign: HTMLElement | null
+  timer: ReturnType<typeof setTimeout>
+  limit: ReturnType<typeof setTimeout>
+}
 
-export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 }: Options): Layers {
+export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300, limitMs = 10_000, abandon }: Options): Layers {
   /** The drawn layers, the longest unused first. */
   const kept = new Map<string, HTMLElement>()
   /** The ids of the entries of files, in the order of the history. */
@@ -57,19 +73,6 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     opener.focus({ preventScroll: true })
     return true
   }
-
-  // While a file loads, the address is already its own: a link of what is still
-  // on screen would resolve against it, and its controls would write on the new
-  // entry. Back is no click.
-  doc.defaultView!.addEventListener(
-    'click',
-    (event) => {
-      if (!pending) return
-      event.preventDefault()
-      event.stopImmediatePropagation()
-    },
-    true,
-  )
 
   const tell = (element: HTMLElement | undefined, event: string) => {
     element?.dispatchEvent(new doc.defaultView!.Event(event))
@@ -107,6 +110,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   const settle = () => {
     if (!pending) return
     clearTimeout(pending.timer)
+    clearTimeout(pending.limit)
     pending.sign?.remove()
     pending = null
   }
@@ -134,7 +138,35 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     }
   }
 
-  const load = (id: string, url: string) => {
+  /** The link of `pass`. */
+  let through: EventTarget | null = null
+  // While a file loads, the address is already its own: a link of what is still
+  // on screen would resolve against it, and its controls would write on the new
+  // entry. Back is no click. A file may never come, so not without end.
+  doc.defaultView!.addEventListener(
+    'click',
+    (event) => {
+      if (!pending || event.target === through) return
+      // With a modifier it opens elsewhere, or saves.
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (!pending.free) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
+      // The reader goes on: what comes late must not cover where they went.
+      const { id, opened } = pending
+      cancel()
+      if (!opened) return
+      trail.splice(trail.indexOf(id), 1)
+      openers.delete(id)
+      at = shown
+      abandon?.(id)
+    },
+    true,
+  )
+
+  const load = (id: string, url: string, opened = false) => {
     if (pending?.id === id) return
     cancel()
     if (shown !== null && shown !== id) leave(kept.get(shown))
@@ -145,6 +177,9 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     const mine: Pending = {
       id,
       layer,
+      opened,
+      free: false,
+      limit: setTimeout(() => (mine.free = true), limitMs),
       sign: null,
       timer: setTimeout(() => {
         mine.sign = sign()
@@ -166,6 +201,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
 
   return {
     held: () => openers.size,
+    pass: (element) => (through = element),
     open(id, url, opener) {
       const ahead = trail.splice(at === null ? 0 : trail.indexOf(at) + 1)
       for (const gone of ahead) {
@@ -175,7 +211,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
       if (opener) openers.set(id, opener)
       trail.push(id)
       at = id
-      load(id, url)
+      load(id, url, true)
     },
     restore(id, url) {
       if (!trail.includes(id)) trail.push(id)

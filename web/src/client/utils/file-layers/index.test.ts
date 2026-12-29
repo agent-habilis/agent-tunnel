@@ -3,13 +3,14 @@ import { Window } from 'happy-dom'
 
 import { FILE_LAYER, fileLayers, FILE_LAYER_DROPPED, FILE_LAYER_LEFT } from './index.ts'
 
-function setup(max = 10) {
+function setup(max = 10, options: { limitMs?: number; abandon?: (id: string) => void } = {}) {
   const doc = new Window().document as unknown as Document
   const built: string[] = []
   const finish = new Map<string, () => void>()
   const layers = fileLayers(doc, {
     max,
     slowMs: 1,
+    ...options,
     sign: () => doc.createElement('progress'),
     build(id) {
       built.push(id)
@@ -24,7 +25,7 @@ function setup(max = 10) {
   }
   const shown = () => doc.getElementById(FILE_LAYER)?.dataset['of'] ?? null
   const inPage = () => [...doc.querySelectorAll('div')].map((element) => element.dataset['of'])
-  return { doc, layers, built, ready, shown, inPage }
+  return { doc, layers, built, ready, shown, inPage, finish }
 }
 
 test('what shows stays until the next is drawn', async () => {
@@ -176,4 +177,49 @@ test('while a file loads, what is still on screen takes no click', async () => {
   // Back, during a load: at once as it was.
   expect(click()).toBe(false)
   expect(clicks).toHaveLength(2)
+})
+
+test('a file that never comes blocks clicks for a while only, and then does not cover what the reader went to', async () => {
+  const abandoned: string[] = []
+  const { doc, layers, ready, shown, finish } = setup(10, { limitMs: 20, abandon: (id: string) => abandoned.push(id) })
+  const button = doc.createElement('button')
+  doc.body.append(button)
+  const click = (more: Record<string, boolean> = {}) => {
+    const event = new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true, ...more })
+    button.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  layers.open('a', 'a')
+  expect(click()).toBe(true)
+  // With a modifier it opens elsewhere: it passes, and the file still loads.
+  expect(click({ metaKey: true })).toBe(false)
+  await Bun.sleep(30)
+  expect(abandoned).toEqual([])
+  expect(click()).toBe(false)
+  expect(abandoned).toEqual(['a'])
+  finish.get('a')!()
+  await ready('a')
+  expect(shown()).toBe(null)
+})
+
+test('a file that comes late, with no click since, shows', async () => {
+  const { layers, ready, shown } = setup(10, { limitMs: 1 })
+  layers.open('a', 'a')
+  await Bun.sleep(10)
+  await ready('a')
+  expect(shown()).toBe('a')
+})
+
+test('the click that saves a download passes while the page under it is drawn', () => {
+  const { doc, layers } = setup()
+  const link = doc.createElement('a')
+  doc.body.append(link)
+  layers.open('a', 'a')
+  const click = () => {
+    const event = new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true })
+    link.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  layers.pass(link)
+  expect(click()).toBe(false)
 })

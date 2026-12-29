@@ -23,17 +23,17 @@ export type Maths = {
 function nodes(doc: Document, html: string): Node[] {
   const parsed = new doc.defaultView!.DOMParser().parseFromString(html, 'text/html')
   return [...parsed.body.children].map((child) => {
-    const styled = [child, ...child.querySelectorAll('[style]')].filter((each) => each.hasAttribute('style'))
-    const styles = styled.map((each) => {
-      const style = each.getAttribute('style')!
-      each.removeAttribute('style')
+    const styles = [child, ...child.querySelectorAll('*')].map((element) => {
+      const style = element.getAttribute('style')
+      element.removeAttribute('style')
       return style
     })
     const copy = doc.importNode(child, true)
-    // In the parsed document the same elements, now with no `style`, are found by their place.
-    const all = [child, ...child.querySelectorAll('*')]
+    // The same elements in the same order.
     const copies = [copy, ...copy.querySelectorAll('*')]
-    styled.forEach((each, i) => ((copies[all.indexOf(each)] as HTMLElement).style.cssText = styles[i]!))
+    styles.forEach((style, i) => {
+      if (style !== null) (copies[i] as HTMLElement).style.cssText = style
+    })
     return copy
   })
 }

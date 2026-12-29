@@ -6,6 +6,7 @@ import {
   FORMULA_OUTPUT_MAX,
   FORMULAS_MAX,
   KATEX_OPTIONS,
+  katexOptions,
   MATHS_MAX,
   OUTPUT_MAX,
   outputBudget,
@@ -41,4 +42,37 @@ test('what KaTeX writes is bounded, however short its source', () => {
   expect([take(FORMULA_OUTPUT_MAX), take(FORMULA_OUTPUT_MAX + 1)]).toEqual(['draw', 'leave'])
   expect(take(OUTPUT_MAX)).toBe('stop')
   expect(take(1)).toBe('stop')
+})
+
+test('a formula that defines gets few expansions: each may write much', () => {
+  const x = (n: number) => 'x'.repeat(n)
+  const shapes = [
+    String.raw`\def\a{${x(1400)}}\def\b{${String.raw`\a`.repeat(240)}}\b\b\b\b`,
+    String.raw`\def\a{${x(950)}}${String.raw`\a`.repeat(500)}`,
+    String.raw`\def\a{${x(900)}}\def\b{${String.raw`\a`.repeat(30)}}${String.raw`\b`.repeat(30)}`,
+  ]
+  for (const tex of shapes) {
+    const started = performance.now()
+    expect(() => katex.renderToString(tex, { ...katexOptions(tex), macros: {} })).toThrow('expansions')
+    expect(performance.now() - started).toBeLessThan(1000)
+  }
+  for (const command of [
+    'def',
+    'gdef',
+    'edef',
+    'xdef',
+    'let',
+    'futurelet',
+    'newcommand',
+    'renewcommand',
+    'providecommand',
+    'global',
+  ]) {
+    expect(katexOptions(`x + \\${command}\\a`).maxExpand).toBe(20)
+  }
+  // As TeX reads it: a name ends where its letters do, and `\\` is a command of its own.
+  expect(katexOptions('\\defined').maxExpand).toBe(1000)
+  expect(katexOptions('a \\\\def b').maxExpand).toBe(1000)
+  expect(katexOptions('\\\\\\def\\a{}').maxExpand).toBe(20)
+  expect(katexOptions('\\def1').maxExpand).toBe(20)
 })

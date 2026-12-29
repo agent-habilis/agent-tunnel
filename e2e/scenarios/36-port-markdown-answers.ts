@@ -7,19 +7,21 @@ const markdown = (body: BodyInit, more: Record<string, string> = {}) =>
 
 export default {
   name: "port-markdown-answers",
-  checks: "a slow file takes no 2nd click, an attachment downloads, and a body that breaks off says so",
+  checks: "a slow file takes no 2nd click, one that never comes lets go, an attachment downloads, and a broken body says so",
   async run(ctx) {
     const asked: string[] = [];
     const slow = Promise.withResolvers<void>();
     const app: ReturnType<typeof Bun.serve> = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
+      // Bun drops a quiet request after 10 s, and one here is to stay quiet.
+      idleTimeout: 0,
       async fetch(request) {
         const { pathname } = new URL(request.url);
         asked.push(pathname);
         if (pathname === "/") {
           return new Response(
-            '<!doctype html><h1>Home</h1><a id="slow" href="docs/slow.md">s</a> <a id="saved" href="saved.md">d</a> <a id="broken" href="broken.md">b</a>',
+            '<!doctype html><h1>Home</h1><a id="slow" href="docs/slow.md">s</a> <a id="saved" href="saved.md">d</a> <a id="broken" href="broken.md">b</a> <a id="never" href="docs/never.md">n</a>',
             { headers: { "content-type": "text/html" } },
           );
         }
@@ -27,6 +29,7 @@ export default {
           await slow.promise;
           return markdown("# Slow");
         }
+        if (pathname === "/docs/never.md") return new Promise<Response>(() => {});
         if (pathname === "/saved.md") return markdown("# Saved\n", { "content-disposition": 'attachment; filename="saved.md"' });
         if (pathname === "/broken.md") {
           return markdown(
@@ -63,6 +66,17 @@ export default {
     await until("it shows", async () => (await layer()) === "Slow");
     assert(!asked.includes("/docs/docs/slow.md"), `the link did not resolve against the file (${asked})`);
     assertEqual(asked.filter((path) => path === "/docs/slow.md").length, 1, "asked once");
+    await inFrame(page, "win.history.back()");
+    await until("it closes", async () => (await layer()) === null);
+
+    ctx.log("a file that never comes");
+    await click("never");
+    await until("the file is asked for", async () => asked.includes("/docs/never.md"));
+    await Bun.sleep(11_000);
+    await click("broken");
+    await until("the click works", () => asked.includes("/broken.md") || asked.includes("/docs/broken.md"));
+    assert(!asked.includes("/docs/broken.md"), `from the address before (${asked})`);
+    await until("its file shows", async () => (await layer())?.startsWith("The file did not open") === true);
     await inFrame(page, "win.history.back()");
     await until("it closes", async () => (await layer()) === null);
 

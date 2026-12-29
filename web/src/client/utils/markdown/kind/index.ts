@@ -28,3 +28,21 @@ export function isMarkdown(name: string, contentType: string | null): boolean {
 export function isDownload(disposition: string | null): boolean {
   return /^\s*attachment/i.test(disposition ?? '')
 }
+
+/**
+ * The name an attachment asks to be saved under, `filename*` before `filename`,
+ * or else `fallback`. Only its last part: no path.
+ */
+export function downloadName(disposition: string | null, fallback: string): string {
+  const text = disposition ?? ''
+  let name: string | undefined
+  const extended = /;\s*filename\*\s*=\s*utf-8''([^;]*)/i.exec(text)?.[1]
+  try {
+    if (extended) name = decodeURIComponent(extended.trim())
+  } catch {
+    // Not what it says: the plain one.
+  }
+  const plain = /;\s*filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/i.exec(text)
+  name ||= plain?.[1]?.replace(/\\(.)/g, '$1') ?? plain?.[2]?.trim()
+  return name?.split(/[/\\]/).at(-1)?.replace(/^\.+/, '') || fallback
+}

@@ -1,6 +1,6 @@
 /** Mermaid, loaded for a file that has a diagram, with the settings no file can change. */
 import mermaid from 'mermaid'
-import { EDGES_MAX, SOURCE_MAX } from '../../utils/markdown/diagram/index.ts'
+import { EDGES_MAX, SOURCE_MAX, SVG_MAX } from '../../utils/markdown/diagram/index.ts'
 
 /** The custom properties of system.css a drawing takes its colours from. */
 export const COLOR_NAMES = [
@@ -28,6 +28,10 @@ function series(name: string, colors: string[], first = 0): Record<string, strin
   return Object.fromEntries(colors.map((color, i) => [`${name}${i + first}`, color]))
 }
 
+/**
+ * Mermaid is configured once: the first diagram's colours, font and width hold
+ * for the page, and a later file is drawn with them.
+ */
 let configured = false
 
 function configure(colors: Colors, font: string, width: number): void {
@@ -42,6 +46,7 @@ function configure(colors: Colors, font: string, width: number): void {
     gantt: { useWidth: Math.max(width, 900) },
     maxTextSize: SOURCE_MAX,
     maxEdges: EDGES_MAX,
+    limits: { maxOutputLength: SVG_MAX },
     suppressErrorRendering: true,
     // Our colours alone.
     theme: 'base',

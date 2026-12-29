@@ -2,7 +2,7 @@
 import katex from 'katex'
 import css from 'katex/dist/katex.min.css' with { type: 'text' }
 
-import { KATEX_OPTIONS, splitFonts } from '../../utils/markdown/maths/index.ts'
+import { katexOptions, splitFonts } from '../../utils/markdown/maths/index.ts'
 
 /** Where each font is served, by its name, from the build. */
 declare const KATEX_FONTS: Record<string, string>
@@ -26,5 +26,5 @@ export function addFonts(view: Window & typeof globalThis): void {
 
 /** HTML and MathML of `tex`; throws where KaTeX can not read it. */
 export function render(tex: string, display: boolean): string {
-  return katex.renderToString(tex, { ...KATEX_OPTIONS, displayMode: display, macros: {} })
+  return katex.renderToString(tex, { ...katexOptions(tex), displayMode: display, macros: {} })
 }

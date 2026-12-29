@@ -7,12 +7,20 @@ import { h1Is, inFrame, readBar, tap } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
 
 const block = (source: string[]) => "```mermaid\n" + source.join("\n") + "\n```\n";
+/** A flowchart of `n` steps in a column. */
+function chain(n: number) {
+  const step = (i: number) => `n${i}[Step number ${i}]`;
+  return block(["flowchart TD", ...Array.from({ length: n }, (_, i) => `${step(i)} --> ${step(i + 1)}`)]);
+}
 /** Diagrams that would hold the thread for seconds or minutes, each past a limit. */
 const HOSTILE = [
   block(["venn-beta", ...Array.from({ length: 150 }, (_, i) => `set A${i}`)]),
   block(["swimlane-beta LR", ...Array.from({ length: 200 }, (_, i) => `subgraph s${i}\nx${i}-->x0\nend`)]),
   block(["flowchart LR", ...Array.from({ length: 400 }, (_, i) => `a${i % 20}-->b${i % 21}`)]),
   block(["flowchart LR", "a".repeat(11_000)]),
+  // More SVG than Mermaid may write.
+  block(["gantt", "dateFormat YYYY-MM-DD", "todayMarker off", "tickInterval 1day", "a :2000-01-01, 9000d"]),
+  chain(200),
 ].join("\n");
 
 /** The shadow root of the file on screen: the layer over the page, or the file's own page. */
@@ -123,6 +131,41 @@ async function buttonsAndFingers(ctx: Context, page: Page) {
   }
   await touch(page, "touchEnd", []);
   await until("1 finger scrolls the page", async () => (await state(page)).scrolled > still.scrolled + 50);
+  // On a narrow drawing, 1 of the 2 lands beside it.
+  const narrow = await inFrame<{ at: number; x: number; beside: number; y: number; width: number }>(
+    page,
+    `((root) => {
+      const all = [...root.querySelectorAll('.md-viewport')]
+      const at = all.findIndex((v) => v.clientWidth - v.querySelector('img').getBoundingClientRect().width > 60)
+      if (at < 0) return { at }
+      all[at].scrollIntoView({ block: 'center' })
+      const image = all[at].querySelector('img').getBoundingClientRect()
+      const frame = win.frameElement.getBoundingClientRect()
+      return { at, x: frame.left + image.left + image.width / 2, beside: frame.left + image.right + 20, y: frame.top + image.top + image.height / 2, width: image.width }
+    })(${ROOT})`,
+  );
+  assert(narrow.at >= 0, "a diagram is narrower than its box");
+  const apart = narrow.beside - narrow.x;
+  await touch(page, "touchStart", [[narrow.x, narrow.y]]);
+  await touch(page, "touchStart", [
+    [narrow.x, narrow.y],
+    [narrow.beside, narrow.y],
+  ]);
+  for (let step = 1; step <= 8; step++) {
+    await touch(page, "touchMove", [
+      [narrow.x - step * 10, narrow.y],
+      [narrow.x + apart + step * 10, narrow.y],
+    ]);
+    await Bun.sleep(30);
+  }
+  await touch(page, "touchEnd", []);
+  await until("the diagram grows", () =>
+    inFrame<boolean>(
+      page,
+      `${ROOT}.querySelectorAll('.md-viewport > img')[${narrow.at}].getBoundingClientRect().width > ${narrow.width * 1.3}`,
+    ),
+  );
+
   await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await page.send("Emulation.clearDeviceMetricsOverride");
   await inFrame(page, "win.history.back()");
@@ -132,11 +175,12 @@ async function buttonsAndFingers(ctx: Context, page: Page) {
 export default {
   name: "folder-markdown-diagrams",
   checks: "mermaid blocks draw as images, in place and on the file's own page; a broken one says so and leaves nothing",
-  timeoutMs: 120_000,
+  timeoutMs: 180_000,
   async run(ctx) {
     const dir = ctx.folder("site", {});
     cpSync(SAMPLE_SITE, dir, { recursive: true });
     writeFileSync(join(dir, "hostile.md"), HOSTILE);
+    writeFileSync(join(dir, "long.md"), chain(150));
     const provider = await ctx.provider("provider", ["folder", dir]);
     const chrome = await ctx.chrome("viewer");
     const page = await chrome.page();
@@ -204,7 +248,7 @@ export default {
     await inFrame(page, `(() => { const a = doc.createElement('a'); a.href = 'hostile.md'; doc.body.append(a); a.click() })()`);
     await until(
       "each says why it is not drawn",
-      () => inFrame<boolean>(page, `${ROOT}?.querySelectorAll('.md-note').length === 4`),
+      () => inFrame<boolean>(page, `${ROOT}?.querySelectorAll('.md-note').length === 6`),
       20_000,
     );
     assertEqual((await seen(page)).images, 0, "none of them is drawn");
@@ -212,5 +256,11 @@ export default {
     assert(gap < 1000, `no frame is late by 1 s (worst ${gap})`);
     ctx.log(`worst frame gap: ${gap} ms`);
     assertEqual((await readBar(page))?.state, "connected", "the tunnel stays connected");
+
+    ctx.log("a long flowchart that is still one to read");
+    await inFrame(page, "win.history.back()");
+    await h1Is(page, "agent-tunnel fixture");
+    await inFrame(page, `(() => { const a = doc.createElement('a'); a.href = 'long.md'; doc.body.append(a); a.click() })()`);
+    await until("150 steps draw", async () => (await seen(page)).images === 1, 40_000);
   },
 } satisfies Scenario;

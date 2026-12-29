@@ -14,6 +14,19 @@ export const KATEX_OPTIONS = {
   throwOnError: true,
 } as const
 
+/** What makes a command of the file's own. */
+const DEFINES = new Set('def gdef edef xdef let futurelet newcommand renewcommand providecommand global'.split(' '))
+/** A command as TeX reads it: its letters, or the 1 character after the `\`. */
+const COMMAND = /\\([a-zA-Z@]+|[^])/g
+/** For a formula with commands of its own: an expansion writes what its author likes. */
+export const DEFINING_EXPAND = 20
+
+/** `KATEX_OPTIONS` for `tex`. */
+export function katexOptions(tex: string) {
+  const defines = [...tex.matchAll(COMMAND)].some(([, name]) => DEFINES.has(name!))
+  return { ...KATEX_OPTIONS, maxExpand: defines ? DEFINING_EXPAND : KATEX_OPTIONS.maxExpand }
+}
+
 /** Which of the formulas, in the order of the file, are within the limits. */
 export function withinLimits(lengths: readonly number[]): boolean[] {
   let total = 0

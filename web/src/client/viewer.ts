@@ -11,11 +11,11 @@ import { signal } from 'visage-dom'
 import { endProgress, showError, startProgress } from './components/toast/index.tsx'
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { goesWell, pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
-import { fileLayers, type Layer } from './utils/file-layers/index.ts'
+import { fileLayers, type Layer, type Layers } from './utils/file-layers/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { FILES_META, HOST_TAG, MARKDOWN_ENTRY } from './utils/markdown/assets/index.ts'
-import { isDownload, isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
+import { downloadName, isDownload, isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
 import {
@@ -425,7 +425,7 @@ function inPlaceKind(url: URL): 'image' | 'text' | 'markdown' | null {
 }
 
 /** The layer of the file at `src`: black, over the whole page. */
-function fileLayer(view: Window, src: string, id: string, sync: () => void): Layer {
+function fileLayer(view: Window, src: string, id: string, sync: () => void, pass: Layers['pass']): Layer {
   const doc = view.document
   const url = new URL(src)
   const kind = inPlaceKind(url)
@@ -433,7 +433,7 @@ function fileLayer(view: Window, src: string, id: string, sync: () => void): Lay
     const element = doc.createElement(HOST_TAG)
     element.setAttribute('data-layer', '')
     element.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;background:#000')
-    return { element, ready: fillMarkdown(view, url, id, element, sync) }
+    return { element, ready: fillMarkdown(view, url, id, element, sync, pass) }
   }
   const element = doc.createElement('div')
   element.setAttribute(
@@ -488,8 +488,16 @@ function loadingSign(doc: Document): HTMLElement {
  */
 function openFilesInPlace(view: Window, sync: () => void): void {
   const doc = view.document
-  const layers = fileLayers(doc, {
-    build: (id, url) => fileLayer(view, url, id, sync),
+  /** By entry: the history entry it was opened from. */
+  const from = new Map<string, { state: unknown; url: string }>()
+  const layers: Layers = fileLayers(doc, {
+    build: (id, url) => fileLayer(view, url, id, sync, layers.pass),
+    abandon(id) {
+      const before = from.get(id)
+      if (!before) return
+      view.history.replaceState(before.state, '', before.url)
+      sync()
+    },
     sign: () => loadingSign(doc),
   })
   doc.addEventListener('click', (event) => {
@@ -500,6 +508,7 @@ function openFilesInPlace(view: Window, sync: () => void): void {
     if (url.origin !== location.origin || inPlaceKind(url) === null) return
     event.preventDefault()
     const state: InPlaceState = { agentTunnelFile: url.href, layer: Math.random().toString(36).slice(2) }
+    from.set(state.layer, { state: view.history.state, url: view.location.href })
     view.history.pushState(state, '', url.href)
     layers.open(state.layer, url.href, link)
     sync()
@@ -545,7 +554,13 @@ async function fillText(view: Window, src: string, into: HTMLElement): Promise<v
  * Back to the page that linked the file, and the file saved. From the answer
  * at hand: a link with `download` does not go through the service worker.
  */
-async function saveDownload(view: Window, layer: HTMLElement, response: Response, name: string): Promise<void> {
+async function saveDownload(
+  view: Window,
+  layer: HTMLElement,
+  response: Response,
+  name: string,
+  pass: Layers['pass'],
+): Promise<void> {
   const file = await response.blob().catch((error: unknown) => {
     console.error(error)
     return null
@@ -559,15 +574,24 @@ async function saveDownload(view: Window, layer: HTMLElement, response: Response
   if (!file) return
   const link = view.document.createElement('a')
   link.href = URL.createObjectURL(file)
-  link.download = name
+  link.download = downloadName(response.headers.get('content-disposition'), name)
   view.document.body.append(link)
+  // The page under may be drawn again, and keeping clicks to itself.
+  pass(link)
   link.click()
   link.remove()
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
 }
 
 /** The Markdown file at `url`, rendered into `layer`. A renderer that does not load leaves the text. */
-async function fillMarkdown(view: Window, url: URL, id: string, layer: HTMLElement, sync: () => void): Promise<void> {
+async function fillMarkdown(
+  view: Window,
+  url: URL,
+  id: string,
+  layer: HTMLElement,
+  sync: () => void,
+  pass: Layers['pass'],
+): Promise<void> {
   // The page's own fetch first, so catch-up sees the file; a strict policy of that page may refuse it.
   const [response, renderer] = await Promise.all([
     view
@@ -598,7 +622,8 @@ async function fillMarkdown(view: Window, url: URL, id: string, layer: HTMLEleme
   // A server that renders its Markdown itself: its own page, as a load of this address shows it.
   if (!isMarkdown(fileName(url.pathname), type)) return view.location.reload()
   // A download stays one, as it is for the file's address by itself.
-  if (isDownload(response.headers.get('content-disposition'))) return saveDownload(view, layer, response, fileName(url.pathname))
+  if (isDownload(response.headers.get('content-disposition')))
+    return saveDownload(view, layer, response, fileName(url.pathname), pass)
   let source: string
   try {
     source = await response.text()

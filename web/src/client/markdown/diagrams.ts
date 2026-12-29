@@ -7,6 +7,7 @@ import {
   clampZoom,
   commaColor,
   DIAGRAMS_MAX,
+  HEIGHT_MAX,
   SOURCE_MAX,
   standalone,
   tooSlow,
@@ -96,6 +97,9 @@ async function drawOne(box: Element, block: Element, source: string, { host, loa
   if (signal.aborted) return
   const drawn = standalone(markup, view)
   if (!drawn) throw new Error('Mermaid made no drawing.')
+  // Fitted to the box, as it shows before any zoom.
+  const tall = drawn.height * Math.min(1, box.clientWidth / drawn.width)
+  if (tall > HEIGHT_MAX) throw new Error(`It would be ${Math.round(tall)} pixels tall: the limit is ${HEIGHT_MAX}.`)
   const url = view.URL.createObjectURL(new view.Blob([drawn.svg], { type: 'image/svg+xml' }))
   signal.addEventListener('abort', () => view.URL.revokeObjectURL(url), { once: true })
   const image = box.ownerDocument.createElement('img')
@@ -198,7 +202,8 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
   // 2 fingers zoom and move the drawing; 1 is the browser's own scroll.
   let pinch: { ids: string; apart: number; zoom: number; fx: number; fy: number } | null = null
   const fingers = (event: TouchEvent) => {
-    const [a, b] = event.targetTouches
+    // Each finger in the box: on the image or beside it.
+    const [a, b] = [...event.touches].filter((touch) => viewport.contains(touch.target as Node))
     if (!a || !b) {
       pinch = null
       return

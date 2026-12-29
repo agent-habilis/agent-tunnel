@@ -20,6 +20,16 @@ const HOSTILE: Record<string, string> = {
       String.raw`}\c\c\c`,
     300,
   ),
+  // Few expansions that each write much: 14 MiB from the first, were 1000 allowed.
+  written: formulas(
+    String.raw`\def\a{` + "x".repeat(1400) + String.raw`}\def\b{` + String.raw`\a`.repeat(240) + String.raw`}\b\b\b\b`,
+    1,
+  ),
+  repeated: formulas(String.raw`\def\a{` + "x".repeat(950) + "}" + String.raw`\a`.repeat(500), 25),
+  nested: formulas(
+    String.raw`\def\a{` + "x".repeat(900) + String.raw`}\def\b{` + String.raw`\a`.repeat(30) + "}" + String.raw`\b`.repeat(30),
+    25,
+  ),
   endless: formulas(String.raw`\def\a{\a\a}\a`, 1000),
   // Many expansions under the limit, each with a root.
   expansions: formulas(String.raw`\def\a{` + String.raw`\sqrt{x}`.repeat(100) + "}" + String.raw`\a`.repeat(9), 500),
@@ -138,7 +148,7 @@ export default {
       assert(now.math <= 1000, `${name}: no more than the limit (${now.math})`);
       assertEqual(now.links, 0, `${name}: no link and no image of a formula`);
       assert(!now.wide, `${name}: the page is no wider`);
-      assert(gap < 1000, `${name}: the page stays alive (worst ${gap})`);
+      assert(gap < 200, `${name}: the page stays alive (worst ${gap})`);
       await barSays(page, "connected");
       await inFrame(page, "win.history.back()");
       await h1Is(page, "Home");
