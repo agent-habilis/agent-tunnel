@@ -183,12 +183,8 @@ The gate, in order:
 | Advisories      | `cargo task audit`           | RustSec, both lockfiles (`deny.toml`)                                                                         |
 | Web             | `cargo task web`             | `bun check` on each project, `bun lint`, `bun fmt --check`, and `bun test` for `web/`                         |
 
-`cargo task ci --changed` runs only the steps that the diff against
-`origin/main` can change the result of (`tasks/src/plan.rs`). Only Rust sources
-of `crates/`, the code and images of `web/` and `e2e/`, and Markdown at the root,
-in `docs/` and in `.changeset/` select part of the gate. Each other path selects the whole gate.
-It stops if a source names a source of another part in a string
-(`tasks/src/guard.rs`). Run the whole gate before you push.
+[AGENTS.md](AGENTS.md#fast-feedback-loop) has the faster checks for an edit,
+such as `cargo task ci --changed`. Run the whole gate before you push.
 
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 
