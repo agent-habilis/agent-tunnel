@@ -87,7 +87,7 @@ export function splitFonts(css: string): { rules: string; faces: Face[] } {
 
 /** How much HTML KaTeX may write: for 1 formula, and for all of a file's. */
 export const FORMULA_OUTPUT_MAX = 256 * 1024
-export const OUTPUT_MAX = 4 * 1024 * 1024
+export const OUTPUT_MAX = 2 * 1024 * 1024
 
 /**
  * The limits of the source do not bound what macros write. Told the length of

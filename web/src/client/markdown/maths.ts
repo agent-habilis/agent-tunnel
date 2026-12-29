@@ -55,6 +55,13 @@ export async function drawMaths(rendered: HTMLElement, { load, signal, note, gre
 
   const allowed = withinLimits(formulas.map((formula) => formula.textContent!.length))
   let since = performance.now()
+  /** Let the thread go if this slice is used up; `false` once the file is left. */
+  const breathe = async () => {
+    if (performance.now() - since <= SLICE_MS) return true
+    await new Promise((resolve) => setTimeout(resolve))
+    since = performance.now()
+    return !signal.aborted
+  }
   let told = false
   const tell = (before: Element) => {
     if (!told)
@@ -63,11 +70,7 @@ export async function drawMaths(rendered: HTMLElement, { load, signal, note, gre
   }
   const written = outputBudget()
   for (const [i, formula] of formulas.entries()) {
-    if (performance.now() - since > SLICE_MS) {
-      await new Promise((resolve) => setTimeout(resolve))
-      if (signal.aborted) return
-      since = performance.now()
-    }
+    if (!(await breathe())) return
     const block = formula.className === 'language-math'
     // A block is in its box with the button to copy it.
     const whole = block ? (formula.closest('.md-code') ?? formula) : formula
@@ -86,6 +89,8 @@ export async function drawMaths(rendered: HTMLElement, { load, signal, note, gre
         if (verdict === 'stop') break
         continue
       }
+      // The render may have used the slice up.
+      if (!(await breathe())) return
       drawn.append(...nodes(doc, html))
       whole.replaceWith(drawn)
     } catch (error) {
