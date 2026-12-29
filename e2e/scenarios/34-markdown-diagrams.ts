@@ -257,6 +257,216 @@ async function centred(ctx: Context, page: Page, what: string, at: string) {
   assertEqual([...new Set(steps.map((step) => step.height))], [up[0]!.height], `${what}: the page keeps its height`);
 }
 
+/**
+ * `body` run on the diagram that is the flattest at its fitted size, wide and short: `box`, its
+ * `viewport` and `image`, `glider` and `copy` (what a press shows on its way), `plus`, `minus`,
+ * `fit()` (the fitted size, with no glide left) and `rect(element)`.
+ */
+const onShort = <T>(page: Page, body: string) =>
+  inFrame<T>(
+    page,
+    `((root) => {
+      const flatness = (box) => { const r = box.querySelector('img').getBoundingClientRect(); return r.height / r.width }
+      const box = [...root.querySelectorAll('.md-diagram')].sort((a, b) => flatness(a) - flatness(b))[0]
+      const viewport = box.querySelector('.md-viewport')
+      const image = viewport.querySelector('img')
+      const glider = box.querySelector('.md-glide')
+      const copy = glider.querySelector('img')
+      const [plus, minus] = box.querySelectorAll('.md-stepper > button')
+      const rect = (element) => { const r = element.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round) }
+      const fit = () => {
+        for (let i = 0; i < 20 && minus.getAttribute('aria-disabled') !== 'true'; i++) minus.click()
+        viewport.dispatchEvent(new win.Event('keydown'))
+      }
+      ${body}
+    })(${ROOT})`,
+  );
+
+/** Once no press is on its way. */
+const arrived = (page: Page) => until("the glide ends", () => onShort<boolean>(page, "return glider.hidden"));
+
+type Pressed = { glides: number; from: number[]; start: number[]; end: number[]; to: number[]; factor: number };
+
+/** 1 press of + or −, its glide held at its 2 ends, then let run out. */
+async function pressed(page: Page, button: "plus" | "minus"): Promise<Pressed> {
+  const result = await onShort<Pressed>(
+    page,
+    `const from = rect(image)
+    ${button}.click()
+    const runs = copy.getAnimations()
+    const [run] = runs
+    if (!run) return { glides: 0 }
+    run.pause()
+    run.currentTime = 0
+    const start = rect(copy)
+    run.currentTime = run.effect.getTiming().duration - 0.001
+    const end = rect(copy)
+    run.play()
+    const fitted = Math.min(viewport.clientWidth, Number(image.getAttribute('width')))
+    return { glides: glider.hidden ? 0 : runs.length, from, start, end, to: rect(image), factor: image.getBoundingClientRect().width / fitted }`,
+  );
+  await arrived(page);
+  return result;
+}
+
+/** A short drawing shows whole in its box; 1 taller than the box is in its middle. */
+async function inView(page: Page, what: string) {
+  const { above, below, height, box } = await onShort<{ above: number; below: number; height: number; box: number }>(
+    page,
+    `const top = viewport.getBoundingClientRect().top + viewport.clientTop
+    const at = image.getBoundingClientRect()
+    return { above: at.top - top, below: top + viewport.clientHeight - at.bottom, height: at.height, box: viewport.clientHeight }`,
+  );
+  if (height <= box) assert(above >= -1 && below >= -1, `${what}: the drawing is whole in its box (${above}, ${below})`);
+  else assert(Math.abs(above - below) <= 2, `${what}: the drawing is in the middle of its box (${above}, ${below})`);
+}
+
+const near = (a: number[], b: number[]) => a.every((value, i) => Math.abs(value - b[i]!) <= 1);
+
+async function glides(ctx: Context, page: Page) {
+  ctx.log("a press of + or − glides to its size, and a short drawing stays in view");
+  await onShort(page, "viewport.scrollIntoView({ block: 'center' }); fit()");
+  // To the largest zoom and back.
+  for (const [button, factors] of [
+    ["plus", [1.5, 2.25, 3.375, 5.0625, 7.59375, 8]],
+    ["minus", [5.333, 3.556, 2.37, 1.58, 1.053, 1]],
+  ] as const) {
+    for (const factor of factors) {
+      const press = await pressed(page, button);
+      const what = `${button} to ${factor}`;
+      assertEqual(press.glides, 1, `${what}: it glides`);
+      assert(near(press.start, press.from), `${what}: from what was on screen (${press.start} and ${press.from})`);
+      assert(near(press.end, press.to), `${what}: to where the drawing is (${press.end} and ${press.to})`);
+      assert(Math.abs(press.factor - factor) < 0.01, `${what}: at its size (${press.factor})`);
+      await inView(page, what);
+    }
+  }
+
+  ctx.log("fast presses end where slow ones do, and 1 during a glide starts from what is on screen");
+  const place = "return [...rect(image), viewport.scrollLeft, viewport.scrollTop]";
+  for (let i = 0; i < 3; i++) await pressed(page, "plus");
+  const slow = await onShort<number[]>(page, place);
+  await onShort(page, "fit(); plus.click(); plus.click(); plus.click()");
+  await arrived(page);
+  assertEqual(await onShort<number[]>(page, place), slow, "3 fast presses, as 3 slow ones");
+  const [held, taken] = await onShort<[number[], number[]]>(
+    page,
+    `fit()
+    plus.click()
+    const [run] = copy.getAnimations()
+    run.pause()
+    run.currentTime = run.effect.getTiming().duration / 2
+    const held = rect(copy)
+    plus.click()
+    const [next] = copy.getAnimations()
+    next.pause()
+    next.currentTime = 0
+    const taken = rect(copy)
+    next.play()
+    return [held, taken]`,
+  );
+  assert(near(held, taken), `the 2nd press starts where the 1st was (${held} and ${taken})`);
+  await arrived(page);
+
+  ctx.log("the reader's input ends a glide; a scroll event of the press itself does not");
+  // Safari's: after the press, a pixel off what was read back right after it.
+  const kept = await onShort<boolean>(
+    page,
+    `fit()
+    plus.click()
+    viewport.scrollLeft += viewport.scrollLeft > 0 ? -1 : 1
+    viewport.dispatchEvent(new win.Event('scroll'))
+    return !glider.hidden`,
+  );
+  assert(kept, "a scroll event 1 px off does not end the glide");
+  await arrived(page);
+  for (const event of [
+    "new win.WheelEvent('wheel', { bubbles: true })",
+    "new win.PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })",
+    "new win.Event('touchstart', { bubbles: true })",
+    "new win.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' })",
+  ]) {
+    // A touch event of no fingers, where the pinch looks for them.
+    const ended = await onShort<[boolean, boolean]>(
+      page,
+      `fit()
+      plus.click()
+      const before = !glider.hidden
+      const event = ${event}
+      if (event.type === 'touchstart') Object.defineProperty(event, 'touches', { value: [] })
+      viewport.dispatchEvent(event)
+      return [before, glider.hidden]`,
+    );
+    assertEqual(ended, [true, true], `${event.split("'")[1]} ends the glide`);
+  }
+
+  ctx.log("with reduced motion, no glide");
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  const still = await onShort<{ hidden: boolean; runs: number; grew: boolean }>(
+    page,
+    `fit()
+    const width = image.getBoundingClientRect().width
+    plus.click()
+    return { hidden: glider.hidden, runs: copy.getAnimations().length, grew: image.getBoundingClientRect().width > width * 1.4 }`,
+  );
+  assertEqual(still, { hidden: true, runs: 0, grew: true }, "at its size at once");
+  await page.send("Emulation.setEmulatedMedia", { features: [] });
+  await onShort(page, "fit()");
+
+  await unfolded(page);
+}
+
+/** Each diagram: how far its drawing is off the middle of its box, and the height of the box. */
+const middles = (page: Page) =>
+  inFrame<{ off: number; height: number }[]>(
+    page,
+    `[...${ROOT}.querySelectorAll('.md-diagram')].filter((box) => box.offsetParent).map((box) => {
+      const viewport = box.querySelector('.md-viewport')
+      const around = viewport.getBoundingClientRect()
+      const image = viewport.querySelector('img').getBoundingClientRect()
+      return { off: Math.abs(image.left + image.width / 2 - (around.left + viewport.clientWidth / 2)), height: Math.round(around.height) }
+    })`,
+  );
+
+/** A screen that unfolds, and folds again. */
+async function unfolded(page: Page) {
+  const size = async (width: number, height: number) => {
+    await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    await until(`the page is ${width} wide`, () =>
+      inFrame<boolean>(page, `win.innerWidth === ${width} && new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(() => r(true))))`),
+    );
+  };
+  const fitted: number[][] = [];
+  for (const [width, height] of [[951, 669], [466, 678]] as const) {
+    await size(width, height);
+    fitted.push((await middles(page)).map((each) => each.height));
+  }
+  await inFrame(page, `${ROOT}.querySelectorAll('.md-diagram button.md-plus').forEach((plus) => plus.click())`);
+  for (const [i, [width, height]] of ([[951, 669], [466, 678]] as const).entries()) {
+    await size(width, height);
+    await until(`at ${width}, each zoomed drawing is in the middle of a box of its fitted height`, async () =>
+      (await middles(page)).every((each, at) => each.off <= 1.5 && Math.abs(each.height - fitted[i]![at]!) <= 1),
+    );
+  }
+  // A place the reader moved to stays in the middle, there and back.
+  const share = () =>
+    onShort<number>(
+      page,
+      `const around = viewport.getBoundingClientRect()
+      const at = image.getBoundingClientRect()
+      return (around.left + viewport.clientWidth / 2 - at.left) / at.width`,
+    );
+  await onShort(page, "plus.click(); plus.click(); viewport.scrollLeft = viewport.scrollWidth * 0.55");
+  await until("the move is noted", () => onShort<boolean>(page, "return new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(() => r(true))))"));
+  const moved = await share();
+  assert(Math.abs(moved - 0.5) > 0.02, `the reader is off the middle (${moved})`);
+  await size(951, 669);
+  await size(466, 678);
+  await until("the place is in the middle again", async () => Math.abs((await share()) - moved) < 0.005);
+  await inFrame(page, `${ROOT}.querySelectorAll('.md-diagram button.md-minus').forEach((minus) => { for (let i = 0; i < 8; i++) minus.click() })`);
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
+}
+
 async function buttonsAndFingers(ctx: Context, page: Page) {
   ctx.log("the buttons say what they can do, and 2 fingers zoom the diagram");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
@@ -356,6 +566,7 @@ async function buttonsAndFingers(ctx: Context, page: Page) {
   ctx.log("a drawing stays in the middle of its box as it grows and shrinks");
   await centred(ctx, page, "a narrow one", String(narrow.at));
   await centred(ctx, page, "a wide one", "0");
+  await glides(ctx, page);
 
   await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await page.send("Emulation.clearDeviceMetricsOverride");
