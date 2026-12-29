@@ -21,21 +21,40 @@ const COMMAND = /\\([a-zA-Z@]+|[^])/g
 /*
  * A formula with commands of its own writes what its author likes: a macro
  * pastes its argument at every `#1`. It gets fewer expansions the longer it is
- * and the more often it uses one, and past a length none.
+ * and the more often it uses one. Too long, or with none left, it is not drawn.
  */
 export const DEFINING_MAX = 1000
 const DEFINING_BUDGET = 40_000
-const DEFINING_EXPAND_MIN = 2
+/** After `\\def` and its like: the name, then the `#` of a first parameter. */
+const DECLARES = /\s*\\(?:[a-zA-Z@]+|[^])\s*#/y
+const DEF_FORMS = new Set(['def', 'gdef', 'edef', 'xdef'])
 
-/** `KATEX_OPTIONS` for `tex`; throws for a formula that defines and is too long. */
+/**
+ * How often `tex` may paste an argument: every `#` but `\\#`, as a comment may
+ * stand between it and its number. 1 is taken off where a `\\def` surely
+ * declares with it (`\\newcommand` declares with `[1]`). In doubt, it counts.
+ */
+function parameterUses(tex: string, commands: RegExpExecArray[]): number {
+  const hashes = tex.replace(COMMAND, '').split('#').length - 1
+  const declares =
+    !tex.includes('%') &&
+    commands.some((command) => {
+      if (!DEF_FORMS.has(command[1]!)) return false
+      DECLARES.lastIndex = command.index + command[0].length
+      return DECLARES.test(tex)
+    })
+  return declares ? hashes - 1 : hashes
+}
+
+/** `KATEX_OPTIONS` for `tex`; throws for a formula that defines and may not be drawn. */
 export function katexOptions(tex: string) {
-  const defines = [...tex.matchAll(COMMAND)].some(([, name]) => DEFINES.has(name!))
-  if (!defines) return KATEX_OPTIONS
-  if (tex.length > DEFINING_MAX) throw new Error(`A formula with a command of its own may be ${DEFINING_MAX} characters.`)
-  // Every `#` but `\#`: a comment may stand between it and its number. 1 of them declares.
-  const uses = tex.replace(COMMAND, '').split('#').length - 1
-  const expand = Math.floor(DEFINING_BUDGET / (tex.length * Math.max(1, uses - 1)))
-  return { ...KATEX_OPTIONS, maxExpand: Math.min(KATEX_OPTIONS.maxExpand, Math.max(DEFINING_EXPAND_MIN, expand)) }
+  const commands = [...tex.matchAll(COMMAND)]
+  if (!commands.some(([, name]) => DEFINES.has(name!))) return KATEX_OPTIONS
+  const expand = Math.floor(DEFINING_BUDGET / (tex.length * Math.max(1, parameterUses(tex, commands))))
+  if (tex.length > DEFINING_MAX || expand === 0) {
+    throw new Error(`A formula with a command of its own may be ${DEFINING_MAX} characters.`)
+  }
+  return { ...KATEX_OPTIONS, maxExpand: Math.min(KATEX_OPTIONS.maxExpand, expand) }
 }
 
 /** Which of the formulas, in the order of the file, are within the limits. */

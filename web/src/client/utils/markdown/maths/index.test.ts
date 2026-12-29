@@ -64,8 +64,8 @@ test('formulas that write much are refused, and quickly', () => {
   for (const tex of shapes) {
     expect(tex.length).toBeLessThanOrEqual(DEFINING_MAX)
     const started = performance.now()
-    // Too many expansions, or the stack's end.
-    expect(() => draw(tex)).toThrow(/expansions|call stack/)
+    // None allowed, too many expansions, or the stack's end.
+    expect(() => draw(tex)).toThrow(/1000 characters|expansions|call stack/)
     expect(performance.now() - started).toBeLessThan(2000)
   }
 })
@@ -95,9 +95,11 @@ test('the allowance of a formula that defines', () => {
   expect(expand('\\def\\a{}')).toBe(1000)
   expect(expand('\\def\\a{}'.padEnd(150))).toBe(266)
   expect(expand('\\def\\a#1{#1#1##1}'.padEnd(100))).toBe(100)
-  expect(expand('\\def\\a#1{#%\n1#1}'.padEnd(100))).toBe(200)
+  expect(expand('\\def\\a#1{#%\n1#1}'.padEnd(100))).toBe(133)
   expect(expand('\\def\\a{\\#\\#\\#}'.padEnd(100))).toBe(400)
-  expect(expand(pasted(200, 10, 1))).toBe(2)
+  // `\newcommand` declares with `[1]`: each `#` is a use. So is the `#` after `\\def`.
+  expect(expand('\\newcommand{\\a}[1]{#1#1}'.padEnd(100))).toBe(200)
+  expect(expand('\\def\\a{}\\\\def\\a#1#1'.padEnd(100))).toBe(200)
 })
 
 test('past its length a formula that defines is refused, and another is not', () => {
@@ -105,8 +107,22 @@ test('past its length a formula that defines is refused, and another is not', ()
   expect(katexOptions('x'.padEnd(2000)).maxExpand).toBe(1000)
 })
 
+test('1 expansion that would write too much is none', () => {
+  const body = `${'#1'.repeat(108)}}\\a{${String.raw`\frac12`.repeat(108)}}`
+  for (const tex of [`\\def\\a#1{${body}`, `\\newcommand{\\a}[1]{${body}`]) {
+    expect(tex.length).toBeLessThanOrEqual(DEFINING_MAX)
+    expect(() => katexOptions(tex)).toThrow('1000 characters')
+  }
+})
+
 const NORM = String.raw`\newcommand{\norm}[1]{\left\lVert#1\right\rVert} \norm{x} \le \norm{y} + \norm{z} \implies \norm{x}^2 \le \dots \iff a \ne b \cdots`
 
-test('a short honest formula with a command of its own draws', () => {
-  expect(katex.renderToString(NORM, { ...katexOptions(NORM), macros: {} })).toContain('class="katex"')
+test('short honest formulas with commands of their own draw', () => {
+  const formulas = [
+    NORM,
+    String.raw`\newcommand{\pd}[2]{\frac{\partial #1}{\partial #2}} \pd{f}{x} + \pd{f}{y} + \pd{g}{z} = 0`,
+    String.raw`\def\v#1{\mathbf{#1}} \v{a} \cdot \v{b} = \lvert\v{a}\rvert \lvert\v{b}\rvert \cos\theta`,
+    String.raw`\renewcommand{\R}{\mathbb{R}} f \colon \R^n \times \R^m \to \R`,
+  ]
+  for (const tex of formulas) expect(draw(tex)).toContain('class="katex"')
 })
