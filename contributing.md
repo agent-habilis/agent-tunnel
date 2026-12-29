@@ -186,6 +186,10 @@ The gate, in order:
 [AGENTS.md](AGENTS.md#fast-feedback-loop) has the faster checks for an edit,
 such as `cargo task ci --changed`. Run the whole gate before you push.
 
+If a target folder is larger than 20 GiB, `cargo task test` and
+`cargo task ci` first remove from it the crates of this repository. The
+dependencies stay.
+
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 
 ### Kani proofs

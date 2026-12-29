@@ -1,12 +1,12 @@
 //! What the tasks share.
 
+mod claim;
 mod git;
 pub(crate) mod output;
 mod repo;
 mod tools;
 
+pub(crate) use claim::{Claim, claim_target};
 pub(crate) use git::{git, without_git_variables};
 pub(crate) use repo::{WASM_CRATE, repo_root};
-pub(crate) use tools::{
-    bun_workspace, ensure_installed, has_bun, has_wasm_target, sweep_stale_artifacts, wasm_clang,
-};
+pub(crate) use tools::{bun_workspace, ensure_installed, has_bun, has_wasm_target, wasm_clang};

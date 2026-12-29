@@ -1,0 +1,273 @@
+//! The cleanup of the target folders, with a stand-in for cargo and for `du`.
+
+#![cfg(unix)]
+
+use std::fs::{self, File};
+use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::process::CommandExt as _;
+use std::path::PathBuf;
+use std::process::{self, Command, Output, Stdio};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+use std::{env, thread};
+
+/// `metadata` names 1 crate by path and the task runner, in a folder of the stand-in: `wasm` for
+/// the manifest of the browser client, `target` for the root. `clean` notes its arguments. With
+/// `FAKE_STAY`, any other subcommand says that it started and stays.
+const FAKE_CARGO: &str = r#"#!/usr/bin/awk -f
+BEGIN {
+    dir = ENVIRON["FAKE_DIR"]
+    all = ""
+    for (i = 1; i < ARGC; i++) all = all (i > 1 ? " " : "") ARGV[i]
+    wasm = all ~ /agent-tunnel-wasm\/Cargo.toml/
+    if (ARGV[1] == "metadata") {
+        app = wasm ? "tab" : "app"
+        printf "{\"target_directory\":\"%s/%s\",\"packages\":[", dir, wasm ? "wasm" : "target"
+        printf "{\"name\":\"%s\",\"id\":\"path+%s\",\"source\":null},", app, app
+        printf "{\"name\":\"far\",\"id\":\"registry+far\",\"source\":\"registry\"},"
+        printf "{\"name\":\"tasks\",\"id\":\"path+tasks\",\"source\":null}]}"
+        exit
+    }
+    if (ARGV[1] == "clean") {
+        gsub(/--manifest-path [^ ]+ /, "", all)
+        gsub(dir "/", "", all)
+        print all >> (dir "/clean.log")
+        exit
+    }
+    if (ENVIRON["FAKE_STAY"] != "") {
+        system("/usr/bin/touch " dir "/started; exec /bin/sleep 60")
+    }
+    exit
+}
+"#;
+
+/// Each folder has `FAKE_KIB` KiB, and it fails when that is not a number.
+const FAKE_DU: &str = r#"#!/usr/bin/awk -f
+BEGIN {
+    if (ENVIRON["FAKE_KIB"] + 0 < 0) exit 1
+    printf "%s\t%s\n", ENVIRON["FAKE_KIB"], ARGV[2]
+    exit
+}
+"#;
+
+/// 30 GiB, past the limit.
+const PAST: &str = "31457280";
+
+/// A fork that runs while a script is open for writing makes the start of the script fail.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+/// A new folder with the stand-ins and the 2 target folders, removed on drop.
+struct Fake {
+    dir: PathBuf,
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl Fake {
+    fn new(name: &str) -> Self {
+        let turn = ONE_AT_A_TIME
+            .lock()
+            .expect("a red test that had the turn makes the others red");
+        let dir = env::temp_dir().join(format!("tasks-claim-{}-{name}", process::id()));
+        fs::create_dir(&dir).expect("an old folder could hold another stand-in");
+        for (program_name, script) in [("cargo", FAKE_CARGO), ("du", FAKE_DU)] {
+            let program = dir.join(program_name);
+            fs::write(&program, script).expect("the new folder is writable");
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o755))
+                .expect("this process owns the file");
+        }
+        for target in ["target", "wasm"] {
+            fs::create_dir(dir.join(target)).expect("the new folder is writable");
+        }
+        Self { dir, _turn: turn }
+    }
+
+    fn command(&self, task: &str, kib: &str) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_tasks"));
+        command
+            .arg(task)
+            .env("PATH", &self.dir)
+            .env("FAKE_DIR", &self.dir)
+            .env("FAKE_KIB", kib);
+        command
+    }
+
+    fn run(&self, task: &str, kib: &str) -> Output {
+        self.command(task, kib)
+            .output()
+            .expect("cargo builds the runner before this test")
+    }
+
+    /// What the runner asked cargo to clean since the last call.
+    fn cleaned(&self) -> String {
+        let log = self.dir.join("clean.log");
+        let text = fs::read_to_string(&log).unwrap_or_default();
+        drop(fs::remove_file(log));
+        text
+    }
+
+    fn lock(&self) -> File {
+        File::create(self.dir.join("target/tasks.lock")).expect("the folder is writable")
+    }
+}
+
+impl Drop for Fake {
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.dir));
+    }
+}
+
+#[test]
+fn a_folder_past_the_limit_loses_the_crates_of_this_repository_but_not_the_runner() {
+    let fake = Fake::new("past");
+    let output = fake.run("test", PAST);
+    assert!(
+        output.status.success(),
+        "the task goes on after the cleanup"
+    );
+    let clean = "clean --quiet --profile";
+    let wasm = "--target wasm32-unknown-unknown -p path+tab";
+    assert_eq!(
+        fake.cleaned(),
+        format!(
+            "{clean} dev -p path+app\n\
+             {clean} release -p path+app\n\
+             {clean} dev {wasm}\n\
+             {clean} release {wasm}\n"
+        ),
+        "the dependencies stay, and the runner does not remove itself"
+    );
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        printed.contains("30.0 GiB before, 30.0 GiB after"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn the_coverage_folder_loses_the_crates_too() {
+    let fake = Fake::new("coverage");
+    fs::create_dir(fake.dir.join("target/llvm-cov-target")).expect("the new folder is writable");
+    fake.run("test", PAST);
+    let log = fake.cleaned();
+    let inside = "--profile dev --target-dir target/llvm-cov-target -p path+app";
+    assert!(log.contains(inside), "{log}");
+}
+
+#[test]
+fn a_folder_at_the_limit_is_left_alone() {
+    let fake = Fake::new("at-limit");
+    assert!(fake.run("test", "20971520").status.success());
+    assert_eq!(fake.cleaned(), "", "20 GiB is not past 20 GiB");
+}
+
+#[test]
+fn a_folder_that_stays_large_is_cleaned_again_only_after_it_grew() {
+    let fake = Fake::new("grew");
+    fake.run("test", PAST);
+    assert_ne!(fake.cleaned(), "", "a folder past its limit stayed");
+    fake.run("test", PAST);
+    assert_eq!(fake.cleaned(), "", "the same size gives the same result");
+    // 35 GiB and 1 KiB.
+    fake.run("test", "36700161");
+    assert_ne!(fake.cleaned(), "", "it grew by more than 5 GiB");
+}
+
+#[test]
+fn a_folder_that_a_person_made_smaller_moves_the_next_cleanup_down() {
+    let fake = Fake::new("smaller");
+    let cleaned: Vec<bool> = [30_u64, 22, 28]
+        .iter()
+        .map(|gib| {
+            fake.run("test", &(gib << 20).to_string());
+            !fake.cleaned().is_empty()
+        })
+        .collect();
+    assert_eq!(
+        cleaned,
+        [true, false, true],
+        "after 22 GiB, 28 GiB is 6 GiB of growth"
+    );
+}
+
+#[test]
+fn a_cleanup_that_left_less_than_the_limit_does_not_move_it() {
+    let fake = Fake::new("left-small");
+    let record = fake.dir.join("target/tasks.cleaned");
+    fs::write(record, (16_u64 << 20).to_string()).expect("the new folder is writable");
+    fake.run("test", &(21_u64 << 20).to_string());
+    assert!(
+        fake.cleaned().contains("-p path+app"),
+        "21 GiB is past the limit of 20 GiB"
+    );
+}
+
+#[test]
+fn a_folder_past_twice_its_limit_is_named_at_each_start() {
+    let fake = Fake::new("twice");
+    for start in ["with a cleanup", "without one"] {
+        let output = fake.run("test", &(45_u64 << 20).to_string());
+        let printed = String::from_utf8_lossy(&output.stderr);
+        // Both workspaces have the size that the stand-in says.
+        let named = printed
+            .lines()
+            .filter(|line| line.contains("45.0 GiB; `cargo task clean`"))
+            .count();
+        assert!(output.status.success(), "the size stops no task {start}");
+        assert_eq!(named, 2, "1 line for each folder {start}: {printed}");
+    }
+}
+
+#[test]
+fn a_folder_that_another_task_uses_is_left_alone() {
+    let fake = Fake::new("in-use");
+    let lock = fake.lock();
+    lock.lock_shared().expect("no other process has this file");
+    fake.run("test", PAST);
+    assert_eq!(
+        fake.cleaned(),
+        "",
+        "a cleanup under a test run removes its programs"
+    );
+    drop(lock);
+    fake.run("test", PAST);
+    assert_ne!(fake.cleaned(), "", "a folder past its limit stayed");
+}
+
+#[test]
+fn a_cleanup_that_fails_warns_and_the_task_goes_on() {
+    let fake = Fake::new("no-size");
+    let output = fake.run("test", "-1");
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "a cleanup is no check: {errors}");
+    assert!(
+        errors.contains("the cleanup of the target folder"),
+        "{errors}"
+    );
+    assert_eq!(fake.cleaned(), "", "an unknown size removes nothing");
+}
+
+#[test]
+fn a_task_that_starts_programs_holds_the_folder_and_cleans_nothing() {
+    let fake = Fake::new("holds");
+    let mut run = fake.command("run", PAST);
+    run.env("FAKE_STAY", "1").process_group(0);
+    run.stdout(Stdio::null()).stderr(Stdio::null());
+    let mut runner = run
+        .spawn()
+        .expect("cargo builds the runner before this test");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !fake.dir.join("started").exists() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    let held = fake.lock().try_lock().is_err();
+    // The group, so that no child of the runner stays.
+    let group = format!("-{}", runner.id());
+    let killed = Command::new("/bin/kill").args(["-KILL", &group]).status();
+    runner.wait().expect("the runner is a child");
+    assert!(
+        killed.is_ok_and(|status| status.success()),
+        "the group ends"
+    );
+    assert!(held, "a later task could remove a program under this one");
+    assert_eq!(fake.cleaned(), "", "`run` removes nothing");
+}

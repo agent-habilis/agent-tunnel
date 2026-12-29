@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand};
 use xshell::Shell;
 
 use crate::plan::Plan;
+use crate::util::Claim;
 
 mod audit;
 mod build;
@@ -144,6 +145,29 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    let claim = match cli.task {
+        Task::Test | Task::Ci { .. } => Some(Claim::CleanFirst),
+        // These run programs from the target folder after cargo gave up its own lock.
+        Task::Coverage | Task::Dev { .. } | Task::E2e { .. } | Task::Run { .. } => {
+            Some(Claim::Keep)
+        }
+        Task::Fmt
+        | Task::Lint
+        | Task::Doc
+        | Task::Audit
+        | Task::Naming
+        | Task::ScriptLanguage
+        | Task::Style
+        | Task::Kani { .. }
+        | Task::Web
+        | Task::WebWasm { .. }
+        | Task::Build { .. }
+        | Task::Release
+        | Task::Install
+        | Task::Clean => None,
+    };
+    let _target = claim.and_then(|claim| util::claim_target(&sh, claim));
 
     let outcome = match cli.task {
         Task::Test => test::run(&sh),
