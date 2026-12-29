@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { PARSE_LIMIT_MS } from "../../web/src/client/utils/markdown/parse-apart/index.ts";
 import type { Scenario } from "../lib/scenario";
 import { barSays, h1Is, inFrame, readBar, tap } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
@@ -36,6 +37,30 @@ const GAVE_UP = { raw: true, note: "This file takes too long to render. It shows
 /** The parser was stopped at its limit: the reader may give it longer. */
 const SLOW = { raw: true, note: `${GAVE_UP.note} Press Rendered to give it longer.`, off: false };
 
+/**
+ * For a miss: every file on the page, covered or not, the shell's ring, and how each parse of
+ * the shell's workers ended. Those are the parses of files shown in place: a file's own page
+ * parses in the frame.
+ */
+const STATE = `(() => {
+  const doc = document.querySelector('#site')?.contentDocument
+  return JSON.stringify({
+    ring: document.querySelector('#wait')?.className,
+    workers: window.__workers,
+    parses: window.__parses.map(({ born, answered, lasted }) =>
+      lasted === null ? 'running for ' + Math.round(performance.now() - born) + ' ms'
+      : (answered ? 'finished' : lasted > ${PARSE_LIMIT_MS} - 50 ? 'limit' : 'cancelled') + ' after ' + Math.round(lasted) + ' ms'),
+    files: [...(doc?.querySelectorAll('agent-tunnel-md') ?? [])].map((host) => ({
+      layer: host.hasAttribute('data-layer'),
+      covered: host.hasAttribute('data-hidden'),
+      note: host.shadowRoot?.querySelector('.md-note')?.textContent ?? null,
+      rawHidden: host.shadowRoot?.querySelector('.md-raw')?.hidden ?? null,
+      renderedOff: host.shadowRoot?.querySelector('.md-switch button')?.disabled ?? null,
+      article: !!host.shadowRoot?.querySelector('article'),
+    })),
+  })
+})()`;
+
 export default {
   name: "folder-markdown-hostile",
   checks: "a file the parser cannot finish shows as text after its limit, and stops neither the page nor the tunnel",
@@ -53,10 +78,21 @@ export default {
     // And the workers of the shell, which parse a file shown in place.
     await page.evaluate(`(() => {
       window.__workers = 0
+      window.__parses = []
       const Real = Worker
       window.Worker = class extends Real {
-        constructor(...args) { super(...args); window.__workers++ }
-        terminate() { window.__workers--; super.terminate() }
+        constructor(...args) {
+          super(...args)
+          window.__workers++
+          const parse = this.parse = { born: performance.now(), answered: false, lasted: null }
+          window.__parses.push(parse)
+          this.addEventListener('message', () => (parse.answered = true))
+        }
+        terminate() {
+          window.__workers--
+          this.parse.lasted ??= performance.now() - this.parse.born
+          super.terminate()
+        }
       }
       let last = performance.now()
       const tick = () => {
@@ -69,6 +105,10 @@ export default {
     })()`);
     const gap = () => page.evaluate<number>("(() => { const gap = window.__gap; window.__gap = 0; return Math.round(gap) })()");
     const workers = () => page.evaluate<number>("window.__workers");
+    const showsAsText = () =>
+      until("it shows as text", async () => (await inFrame<View>(page, VIEW))?.note != null, 15_000).catch(async (error) => {
+        throw new Error(`${(error as Error).message}; ${await page.evaluate<string>(STATE)}`);
+      });
 
     ctx.log("Back during the parse, in place");
     await gap();
@@ -84,7 +124,7 @@ export default {
     await inFrame(page, "win.history.forward()");
     await until("the parser runs again", async () => (await workers()) === 1);
     assertEqual(await inFrame<View>(page, VIEW).then((view) => view?.note ?? null), null, "the page stays while it parses");
-    await until("it shows as text", async () => (await inFrame<View>(page, VIEW))?.note != null, 15_000);
+    await showsAsText();
     assertEqual(
       await inFrame<View>(page, VIEW).then((view) => view && { raw: view.raw, note: view.note, off: view.off }),
       SLOW,
@@ -125,7 +165,7 @@ export default {
         `((host, sign) => !!host && !!sign && sign.classList.contains('on') && win.getComputedStyle(host.shadowRoot.querySelector('.md-page')).visibility === 'hidden')(doc.querySelector('agent-tunnel-md'), win.top.document.querySelector('#wait'))`,
       ),
     );
-    await until("it shows as text", async () => (await inFrame<View>(page, VIEW))?.note != null, 15_000);
+    await showsAsText();
     assertEqual(
       await inFrame<View>(page, VIEW).then((view) => view && { raw: view.raw, note: view.note, off: view.off }),
       SLOW,
