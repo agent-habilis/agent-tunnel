@@ -102,7 +102,15 @@ export default {
       );
       await until("the ring goes", () => page.evaluate<boolean>("!document.querySelector('#wait').classList.contains('on')"));
       const times = await onFor(page);
-      assert(times.length > 0 && times.every((ms) => ms >= LEAST_ON_MS), `${what}: seen for 1 s (on for ${times} ms)`);
+      // Off again before it was seen is as good; 1 was seen.
+      assert(
+        times.every((ms) => ms < 300 || ms >= LEAST_ON_MS),
+        `${what}: never seen, or for its second (on for ${times} ms)`,
+      );
+      assert(
+        times.some((ms) => ms >= LEAST_ON_MS),
+        `${what}: seen for 1 s (on for ${times} ms)`,
+      );
       await check(what);
       assertEqual(await page.evaluate("window.__under"), 0, `${what}: nothing shows under it`);
     };

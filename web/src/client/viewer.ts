@@ -120,7 +120,10 @@ export function startViewer(frame: HTMLIFrameElement): void {
     if (frame.getAttribute('src')) Object.assign(window, { agentTunnelReloaded: false })
   })
   // A page that never ends it, as an old renderer from the browser's cache.
-  frame.addEventListener('load', () => ring?.limit(BACKSTOP_MS))
+  frame.addEventListener('load', () => {
+    // Not the empty page the frame starts with: the tunnel may still be on its way.
+    if (frame.getAttribute('src')) ring?.limit(BACKSTOP_MS)
+  })
   const frameId = tabFrameId(route.hash)
   if (isMarkdownName(fileName(route.path))) {
     signUntilLoaded(frame)
