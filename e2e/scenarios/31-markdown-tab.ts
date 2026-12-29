@@ -68,11 +68,39 @@ export default {
     await tab.reload();
     await until("a reload opens at the heading", () => view<boolean>(tab, atHeading));
 
+    ctx.log("no load and no Back shows the source");
+    // In every frame of every document of the tab, from its start.
+    await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `window.__flash = 0
+        const sample = () => {
+          const source = document.querySelector('#agent-tunnel-source')
+          if (source && getComputedStyle(source).visibility === 'visible') window.__flash++
+          requestAnimationFrame(sample)
+        }
+        sample()`,
+    });
+    // A slow network, so the renderer is not there at the first frame.
+    await tab.send("Network.enable");
+    await tab.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await tab.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 300,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+    const unflashed = async (when: string) =>
+      assertEqual(await tab.evaluate<number>("window.__flash"), 0, `no frame of the source ${when}`);
+    await tab.reload();
+    await shows(tab, "First");
+    await unflashed("on a load");
+
     ctx.log("a link to another file, and Back");
     await view(tab, "(root.querySelector('a[href$=\"/b.md\"]').click(), true)");
     await shows(tab, "Second");
+    await unflashed("on the way to the next file");
     await tab.evaluate("history.back()");
     await shows(tab, "First");
+    await unflashed("on Back");
 
     ctx.log("other text stays as it was");
     const text = await chrome.newPage();

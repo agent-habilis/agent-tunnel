@@ -119,7 +119,12 @@ export default {
     );
     await own("details.md", "Collapsed sections");
     await inView("(md.querySelector('details').open = true)");
-    await Bun.sleep(100);
+    await until("the open section is noted", () =>
+      inFrame<boolean>(
+        page,
+        "Object.entries(win.sessionStorage).some(([key, value]) => key.endsWith('/details.md') && value.includes('true'))",
+      ),
+    );
     await inFrame(page, "void win.location.reload()");
     await until("a reload keeps the open section", () => inView<boolean>("md.querySelector('details').open"));
 
@@ -135,13 +140,13 @@ export default {
     await page.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "hover", value: "none" }] });
     await own("code.md", "Code");
-    assertEqual(
-      await inView<string[]>(
-        "[md.querySelector('.md-copy'), md.querySelector('.md-anchor')].map((e) => win.getComputedStyle(e).opacity)",
-      ),
-      ["1", "1"],
-      "the copy button and the heading link show",
-    );
+    const opacities = () =>
+      inView<string[]>(
+        "[md.querySelector('.md-copy'), ...md.querySelectorAll('.md-anchor')].map((e) => win.getComputedStyle(e).opacity)",
+      );
+    assertEqual(await opacities(), ["1", "0"], "the copy button shows, and no heading link");
+    await inView("(md.querySelector('h1').click(), true)");
+    assertEqual(await opacities(), ["1", "1"], "a tap on a heading shows its link");
     await page.send("Emulation.setEmulatedMedia", { features: [] });
     await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
@@ -159,19 +164,40 @@ export default {
     }
     await page.send("Emulation.clearDeviceMetricsOverride");
 
+    // On its own page the policy would stop a script by itself: in place too, where only the sanitizer does.
+    const unsafe = (where: string) =>
+      inFrame<{ ran: string; shell: string; left: string[]; ids: string[] }>(
+        page,
+        `(async () => {
+          const root = ${where}.shadowRoot
+          await Promise.all([...root.querySelectorAll('.md img')].map((image) => image.decode().catch(() => {})))
+          const forbidden = 'script, iframe, form, svg, math, mtext, foreignObject, style, template, button:not(.md-copy), ' +
+            'input:not([type="checkbox"]), [onerror], [onload], [ontoggle], [style], [data-code], a.md-copy, [target="_top"], ' +
+            '[href*="script:" i], [srcset*="script:" i]'
+          return {
+            ran: String(win.__unsafe),
+            shell: String(window.__unsafe),
+            left: [...root.querySelectorAll('.md :is(' + forbidden + ')')].map((e) => e.outerHTML.slice(0, 80)),
+            ids: [...root.querySelectorAll('.md [id]')].map((e) => e.id).filter((id) => !id.startsWith('user-content-')),
+          }
+        })()`,
+      );
+    const nothing = { ran: "undefined", shell: "undefined", left: [], ids: [] };
     await own("unsafe.md", "Unsafe content");
-    await Bun.sleep(500);
-    const unsafe = await inFrame<{ ran: string; left: number; ids: string[] }>(
+    assertEqual(await unsafe("doc.querySelector('agent-tunnel-md')"), nothing, "on its own page nothing ran or was kept");
+
+    ctx.log("the unsafe file in place");
+    await inFrame(
       page,
-      `(() => {
-        const root = doc.querySelector('agent-tunnel-md').shadowRoot
-        return {
-          ran: String(win.__unsafe),
-          left: root.querySelectorAll('.md :is(script, iframe, form, svg, style, button, [onerror], [onload], [style]), .md a[href^="javascript:" i]').length,
-          ids: [...root.querySelectorAll('.md [id]')].map((e) => e.id).filter((id) => !id.startsWith('user-content-')),
-        }
-      })()`,
+      `void win.location.assign(new URL('/share/_site/' + location.pathname.split('/')[2] + '/' + win.location.pathname.split('/')[4] + '/', location.origin))`,
     );
-    assertEqual([unsafe.ran, unsafe.left, unsafe.ids], ["undefined", 0, []], "nothing of the file ran or was kept");
+    await h1Is(page, "agent-tunnel fixture");
+    await inFrame(
+      page,
+      `(() => { const a = doc.createElement('a'); a.id = 'unsafe'; a.href = 'markdown/unsafe.md'; a.textContent = 'u'; doc.body.prepend(a) })()`,
+    );
+    await tap(page, "#unsafe");
+    await until("it shows in place", () => inFrame<Layer | null>(page, shows("Unsafe content")));
+    assertEqual(await unsafe("doc.getElementById('agent-tunnel-file')"), nothing, "in place nothing ran or was kept");
   },
 } satisfies Scenario;

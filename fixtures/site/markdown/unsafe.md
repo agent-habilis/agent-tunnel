@@ -25,3 +25,31 @@ Each item below tries to run a script or to change the page. Each one, if it ran
 <div id="bar" class="status">A block that takes the id of the status bar.</div>
 
 <img name="getElementById" alt="an image named as a document method">
+
+<img srcset="javascript:window.__unsafe='srcset'" alt="an image with a script source set">
+
+<a href=" javascript:window.__unsafe='space'">a script link behind a space</a> and <a href="jav&#x09;ascript:window.__unsafe='tab'">one with a tab inside</a>
+
+<math><mtext><style><img src="no-such-image.png" onerror="window.__unsafe='math'"></style></mtext></math>
+
+<svg><foreignObject><img src="no-such-image.png" onerror="window.__unsafe='foreign'"></foreignObject></svg>
+
+<template><script>window.__unsafe='template'</script></template>
+
+<details open ontoggle="window.__unsafe='toggle'"><summary>A section with a handler</summary>Inside.</details>
+
+<input type="image" src="no-such-image.png" onerror="window.__unsafe='input'">
+
+<a class="md-copy" data-code="window.__unsafe='copy'">A link that looks for the copy button's place.</a>
+
+<a target="_top" href="/">A link that asks for the whole window</a>
+
+A note with a hostile name[^<img src=x onerror="window.__unsafe='label'">].
+
+[^<img src=x onerror="window.__unsafe='label'">]: The note.
+
+## A heading with <img src="no-such-image.png" alt="an image" onerror="window.__unsafe='heading'">
+
+```__proto__
+A code block of a language with a name of its own.
+```

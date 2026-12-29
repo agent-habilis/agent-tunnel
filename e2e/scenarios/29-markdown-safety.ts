@@ -1,7 +1,7 @@
 import type { Page } from "../lib/chrome";
 import type { Context, Scenario } from "../lib/scenario";
 import { h1Is, inFrame, tap } from "../lib/viewer";
-import { assert, assertEqual, until } from "../lib/wait";
+import { assertEqual, until } from "../lib/wait";
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"></head><body><h1>Files</h1>
 <p><a id="out" href="out.md">out</a></p><p><a id="code" href="code.md">code</a></p><p><a id="big" href="big.markdown">big</a></p></body></html>`;
@@ -95,7 +95,7 @@ export default {
       await h1Is(page, "Files");
       await tap(page, "#code");
     };
-    await blocked("*/_agent-tunnel/common-*");
+    await blocked("*/_agent-tunnel/highlight-*");
     await until("the code stays as source, and says to reload", () =>
       view<boolean>(
         page,
@@ -109,9 +109,12 @@ export default {
       inFrame<boolean>(page, `doc.getElementById('agent-tunnel-file')?.querySelector('pre')?.textContent.startsWith('# Code')`),
     );
     await inFrame(page, "void win.location.reload()");
+    // Unseen for 1 s, then shown, as no renderer came.
     await until("its own page shows the source too", () =>
-      inFrame<boolean>(page, `doc.querySelector('pre#agent-tunnel-source')?.textContent.startsWith('# Code')`),
+      inFrame<boolean>(
+        page,
+        `((pre) => pre?.textContent.startsWith('# Code') && win.getComputedStyle(pre).visibility === 'visible')(doc.querySelector('pre#agent-tunnel-source'))`,
+      ),
     );
-    assert(true, "raw is what is left");
   },
 } satisfies Scenario;
