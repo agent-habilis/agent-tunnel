@@ -17,15 +17,19 @@ const TAGS = [
 const ATTRIBUTES = [
   ...['href', 'src', 'srcset', 'media', 'alt', 'title', 'width', 'height', 'align', 'open', 'colspan', 'rowspan', 'start'],
   ...['reversed', 'checked', 'disabled', 'type', 'id', 'name', 'lang', 'dir', 'class'],
-  ...['data-footnotes', 'data-footnote-ref', 'data-footnote-backref', 'aria-describedby', 'aria-label'],
+  ...['aria-describedby', 'aria-label'],
 ]
 
 export function sanitize(html: string): DocumentFragment {
   DOMPurify.removeAllHooks()
   DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
     if (data.attrName !== 'class') return
-    const kept = node.localName === 'code' ? /^language-[\w+#.-]+$/ : node.localName === 'h2' ? /^sr-only$/ : /^footnotes$/
-    data.keepAttr = kept.test(data.attrValue)
+    const value = data.attrValue
+    data.keepAttr =
+      (node.localName === 'code' && /^language-[\w+#.-]+$/.test(value)) ||
+      (node.localName === 'section' && value === 'footnotes') ||
+      // The footnotes' own heading: hidden from the eye, read aloud.
+      (node.localName === 'h2' && value === 'sr-only' && /^(user-content-)?footnote-label$/.test(node.id))
   })
   // The one input of GitHub's pages: a task's box, which does nothing.
   DOMPurify.addHook('afterSanitizeAttributes', (node) => {
