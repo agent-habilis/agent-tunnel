@@ -58,3 +58,10 @@ test('images resolve and send no referrer, in srcset too', () => {
   expect(image.getAttribute('srcset')).toBe(`${SITE}/docs/p.png 1x, ${SITE}/q.png 2x`)
   expect(attribute('<source srcset="javascript:x 1x">', 'srcset')).toBe(null)
 })
+
+test('a srcset splits on ASCII white space only, as HTML splits it', () => {
+  expect(splitSrcset('a\u00a0b.png 1x,\tc.png\n2x')).toEqual([
+    { address: 'a\u00a0b.png', descriptor: '1x' },
+    { address: 'c.png', descriptor: '2x' },
+  ])
+})

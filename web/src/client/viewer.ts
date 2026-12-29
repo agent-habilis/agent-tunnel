@@ -5,17 +5,19 @@
  * keeps the address bar on the frame's page, and never gives up on the
  * provider: a lost tunnel is tried again, forever.
  */
+import { addressFor, FILE_MOVED, movedTo, noteMove } from './utils/reader-look/index.ts'
 import { Tunnel, type TunnelEvents, type TunnelResponse } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 import { signal } from 'visage-dom'
 
 import { endProgress, showError, startProgress } from './components/toast/index.tsx'
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { goesWell, pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
-import { fileLayers, type Layer } from './utils/file-layers/index.ts'
+import { fileLayers, type Layer, type Layers } from './utils/file-layers/index.ts'
+import { loadingSign, shellSign, type Ring } from './utils/loading-sign/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
-import { FILES_META, HOST_TAG, MARKDOWN_ENTRY } from './utils/markdown/assets/index.ts'
-import { isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
+import { FILES_META, HELD_MS, HOST_TAG, MARKDOWN_ENTRY, SOURCE_ID } from './utils/markdown/assets/index.ts'
+import { downloadName, isDownload, isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
 import {
@@ -33,7 +35,7 @@ import { changedPaths, Fingerprint, ShownAnswers, type Used } from './utils/show
 import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
-import { fileName, newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
+import { fileName, newFrameId, SHARE_PREFIX, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -70,11 +72,17 @@ function setStatus(patch: Partial<BarModel> = {}): void {
 /**
  * 1 frame id per tab, kept across a refresh: the history entries from before
  * the refresh name it, so Back after a refresh still finds this shell.
- * `sessionStorage` is per tab, so another tab gets its own id.
+ * `sessionStorage` is per tab, but a tab that a page opened with `window.open`
+ * begins with a copy of it: a new load in a tab with an opener takes an id of
+ * its own. A refresh, and a tab the browser dropped and brings back, are no new
+ * load, and keep theirs. So does a tab the reader duplicated: 2 shells of the
+ * same share then answer to 1 id, and either serves it.
  */
 function tabFrameId(hash: string): string {
   const key = `agent-tunnel-frame:${hash}`
-  const id = sessionStorage.getItem(key) ?? newFrameId()
+  const [load] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  const copied = load?.type === 'navigate' && window.opener !== null
+  const id = (copied ? null : sessionStorage.getItem(key)) ?? newFrameId()
   sessionStorage.setItem(key, id)
   return id
 }
@@ -101,7 +109,28 @@ export function startViewer(frame: HTMLIFrameElement): void {
   if (started || !route) return
   started = true
   siteFrame = frame
+  const element = document.querySelector('#wait')
+  if (element) ring = loadingSign(element)
+  // Where a page in the frame finds it.
+  Object.assign(window, { agentTunnelWait: ring })
+  // A reload of the shell loads the frame's page anew, which can not tell: the first one is told.
+  const [load] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  Object.assign(window, { agentTunnelReloaded: load?.type === 'reload' })
+  frame.addEventListener('load', () => {
+    // Not the empty page the frame starts with.
+    if (frame.getAttribute('src')) Object.assign(window, { agentTunnelReloaded: false })
+  })
+  // A page that never ends it, as an old renderer from the browser's cache.
+  frame.addEventListener('load', () => {
+    // Not the empty page the frame starts with: the tunnel may still be on its way.
+    if (frame.getAttribute('src')) ring?.limit(BACKSTOP_MS)
+  })
   const frameId = tabFrameId(route.hash)
+  if (isMarkdownName(fileName(route.path))) {
+    signUntilLoaded(frame)
+    const folder = new URL('.', new URL(route.path, location.origin)).pathname
+    first = { path: route.path, folder: sitePath(route.hash, frameId, folder) }
+  }
   // Answered at once, even before the tunnel is up: the worker asks every
   // shell of a hash, and a slow answer holds up the requests of the other tabs.
   navigator.serviceWorker.addEventListener('message', (event) => {
@@ -117,8 +146,53 @@ export function startViewer(frame: HTMLIFrameElement): void {
   })
   void run(frame, route.hash, route.path, frameId).catch((error: unknown) => {
     console.error(error)
+    ring?.drop()
     setStatus({ state: 'disconnected' })
   })
+}
+
+/**
+ * A link to a Markdown file shows black until the tunnel brings it: the ring
+ * says so once that takes a moment. The file's page takes it over, and ends it
+ * once drawn. A page that is no file of ours ends it as it loads.
+ */
+function signUntilLoaded(frame: HTMLIFrameElement): void {
+  ring?.start()
+  const loaded = () => {
+    // Not the empty page the frame starts with.
+    if (!frame.getAttribute('src')) return
+    frame.removeEventListener('load', loaded)
+    const ours = frame.contentDocument?.querySelector(`${HOST_TAG}, #${SOURCE_ID}`)
+    if (!ours) void ring?.done()
+  }
+  frame.addEventListener('load', loaded)
+}
+
+/** After the frame's load: the limit a page has for itself, and more. */
+const BACKSTOP_MS = HELD_MS + 2000
+
+/** The shell's loading ring, which the pages in the frame use too. */
+let ring: Ring | null = null
+/** The Markdown file a link asked for, and its folder's frame URL, until the file's first answer. */
+let first: { path: string; folder: string } | null = null
+
+/** What a browser has to start a save, before the frame goes on. */
+const SAVE_MS = 1000
+
+/**
+ * The first answer for the frame. For a file that is saved, not
+ * shown, returns what leaves its folder behind it, once the file is all sent.
+ */
+function firstAnswer(request: FetchRequest, head: [string, string][]): (() => void) | null {
+  if (!first || request.path.split('?', 1)[0] !== first.path) return null
+  const { folder } = first
+  first = null
+  const disposition = head.find(([name]) => name.toLowerCase() === 'content-disposition')?.[1]
+  if (!isDownload(disposition ?? null)) return null
+  // No page loads for it, to end the ring.
+  void ring?.done()
+  // Not at once: a navigation in the task of the file's last bytes may end the save.
+  return () => setTimeout(() => siteFrame && (siteFrame.src = folder), SAVE_MS)
 }
 
 async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId: string): Promise<void> {
@@ -377,6 +451,9 @@ function save(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
+/** The address of the shell at the frame's last page, once one was followed. */
+let seen: string | null = null
+
 /**
  * Keep the address bar on the page that the frame shows, so the URL is the
  * deep link to share and a refresh lands there. `replaceState`, not
@@ -390,8 +467,18 @@ function followFrame(frame: HTMLIFrameElement): void {
   setStatus()
   openFilesInTab(view)
   const sync = () => {
-    const link = shellLinkFor(new URL(view.location.href))
-    if (link && link !== location.pathname + location.search + location.hash) history.replaceState(null, '', link)
+    const link = addressFor(window, view, new URL(view.location.href))
+    // At first, what the shell was loaded at.
+    const before = seen ?? location.href
+    if (link) history.replaceState(null, '', link)
+    // Back and Forward change it too, with nothing to replace here.
+    // A file's own page noted its move at its start.
+    if (location.href !== before && location.href !== movedTo(window)) {
+      noteMove(window)
+      // What the frame shows now is read by Safari: the old file too, while the next one loads.
+      if (location.href.split('#')[0] !== before.split('#')[0]) view.dispatchEvent(new Event(FILE_MOVED))
+    }
+    seen = location.href
     document.title = view.document.title || 'agent-tunnel'
   }
   openFilesInPlace(view, sync)
@@ -425,7 +512,7 @@ function inPlaceKind(url: URL): 'image' | 'text' | 'markdown' | null {
 }
 
 /** The layer of the file at `src`: black, over the whole page. */
-function fileLayer(view: Window, src: string, id: string, sync: () => void): Layer {
+function fileLayer(view: Window, src: string, id: string, sync: () => void, pass: Layers['pass']): Layer {
   const doc = view.document
   const url = new URL(src)
   const kind = inPlaceKind(url)
@@ -433,7 +520,7 @@ function fileLayer(view: Window, src: string, id: string, sync: () => void): Lay
     const element = doc.createElement(HOST_TAG)
     element.setAttribute('data-layer', '')
     element.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;background:#000')
-    return { element, ready: fillMarkdown(view, url, id, element, sync) }
+    return { element, ready: fillMarkdown(view, url, id, element, sync, pass) }
   }
   const element = doc.createElement('div')
   element.setAttribute(
@@ -463,19 +550,6 @@ function fileLayer(view: Window, src: string, id: string, sync: () => void): Lay
   return { element, ready: fillText(view, src, text) }
 }
 
-/** A small ring at the top, for a file that takes long: the page under it stays. */
-function loadingSign(doc: Document): HTMLElement {
-  const sign = doc.createElement('span')
-  sign.setAttribute('role', 'progressbar')
-  sign.setAttribute('aria-label', 'Loading')
-  sign.setAttribute(
-    'style',
-    'position:fixed;top:max(16px, env(safe-area-inset-top));left:calc(50% - 12px);z-index:2147483647;width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:3px solid rgb(120 120 128 / 0.5);border-top-color:#fff;pointer-events:none',
-  )
-  sign.animate?.([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 800, iterations: Infinity })
-  return sign
-}
-
 /**
  * A link to an image or a text file shows it in place: on black, over the
  * page that links it, at the file's own address (`pushState`). Back takes
@@ -488,9 +562,21 @@ function loadingSign(doc: Document): HTMLElement {
  */
 function openFilesInPlace(view: Window, sync: () => void): void {
   const doc = view.document
-  const layers = fileLayers(doc, {
-    build: (id, url) => fileLayer(view, url, id, sync),
-    sign: () => loadingSign(doc),
+  const at = () => view.location.pathname + view.location.search
+  // Loaded at an entry a link pushed: a reload, or a hot one, left this document the file's own page,
+  // with the page under it gone. That entry's URL, else null.
+  const ownFile = isInPlaceState(view.history.state) ? at() : null
+  /** By entry: the history entry it was opened from. */
+  const from = new Map<string, { state: unknown; url: string }>()
+  const layers: Layers = fileLayers(doc, {
+    build: (id, url) => fileLayer(view, url, id, sync, layers.pass),
+    abandon(id) {
+      const before = from.get(id)
+      if (!before) return
+      view.history.replaceState(before.state, '', before.url)
+      sync()
+    },
+    sign: shellSign(view),
   })
   doc.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -500,13 +586,18 @@ function openFilesInPlace(view: Window, sync: () => void): void {
     if (url.origin !== location.origin || inPlaceKind(url) === null) return
     event.preventDefault()
     const state: InPlaceState = { agentTunnelFile: url.href, layer: Math.random().toString(36).slice(2) }
+    from.set(state.layer, { state: view.history.state, url: view.location.href })
     view.history.pushState(state, '', url.href)
     layers.open(state.layer, url.href, link)
     sync()
   })
-  // Back closes it, Forward opens it again: the same document all along.
+  // Back closes it, Forward opens it again: the same document all along. But from a file's own page no
+  // document is left for an entry under it: that one loads anew. Its own entry, and a place in it, are
+  // the page as it is.
   view.addEventListener('popstate', (event) => {
-    if (isInPlaceState(event.state)) layers.restore(event.state.layer, event.state.agentTunnelFile)
+    if (at() === ownFile) layers.hide()
+    else if (isInPlaceState(event.state)) layers.restore(event.state.layer, event.state.agentTunnelFile)
+    else if (ownFile !== null) view.location.reload()
     else layers.hide()
     sync()
   })
@@ -541,8 +632,48 @@ async function fillText(view: Window, src: string, into: HTMLElement): Promise<v
   }
 }
 
+/**
+ * Back to the page that linked the file, and the file saved. From the answer
+ * at hand: a link with `download` does not go through the service worker.
+ */
+async function saveDownload(
+  view: Window,
+  layer: HTMLElement,
+  response: Response,
+  name: string,
+  pass: Layers['pass'],
+): Promise<void> {
+  const file = await response.blob().catch((error: unknown) => {
+    console.error(error)
+    return null
+  })
+  if (!layer.isConnected) return
+  // Settled only once the entry is left, so the empty layer never shows.
+  await new Promise((resolve) => {
+    view.addEventListener('popstate', resolve, { once: true })
+    view.history.back()
+  })
+  if (!file) return
+  const link = view.document.createElement('a')
+  link.href = URL.createObjectURL(file)
+  link.download = downloadName(response.headers.get('content-disposition'), name)
+  view.document.body.append(link)
+  // The page under may be drawn again, and keeping clicks to itself.
+  pass(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}
+
 /** The Markdown file at `url`, rendered into `layer`. A renderer that does not load leaves the text. */
-async function fillMarkdown(view: Window, url: URL, id: string, layer: HTMLElement, sync: () => void): Promise<void> {
+async function fillMarkdown(
+  view: Window,
+  url: URL,
+  id: string,
+  layer: HTMLElement,
+  sync: () => void,
+  pass: Layers['pass'],
+): Promise<void> {
   // The page's own fetch first, so catch-up sees the file; a strict policy of that page may refuse it.
   const [response, renderer] = await Promise.all([
     view
@@ -572,7 +703,16 @@ async function fillMarkdown(view: Window, url: URL, id: string, layer: HTMLEleme
   const type = response.headers.get('content-type')
   // A server that renders its Markdown itself: its own page, as a load of this address shows it.
   if (!isMarkdown(fileName(url.pathname), type)) return view.location.reload()
-  const source = await response.text()
+  // A download stays one, as it is for the file's address by itself.
+  if (isDownload(response.headers.get('content-disposition')))
+    return saveDownload(view, layer, response, fileName(url.pathname), pass)
+  let source: string
+  try {
+    source = await response.text()
+  } catch (error) {
+    if (layer.isConnected) say(`The file did not open: ${(error as Error).message}`)
+    return
+  }
   if (!layer.isConnected) return
   // Too big to hold twice: the file itself, as a load of this address shows it.
   if (source.length > TEXT_PAGE_MAX_BYTES) return view.location.reload()
@@ -647,6 +787,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     }
     const head: [string, string][] = JSON.parse(response.headersJson)
     reply({ type: 'head', status: response.status, headers: head })
+    const saved = firstAnswer(request, head)
     // How the share reads its files, for the status: a file or listing reply says it.
     const mode = head.find(([name]) => name.toLowerCase() === MODE_HEADER)?.[1]
     if (mode === 'live' || mode === 'snapshot') setStatus({ live: mode === 'live' })
@@ -663,6 +804,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
       else remember(String(print))
     }
     if (!cancelled) reply({ type: 'end' })
+    saved?.()
   } catch (error) {
     if (compared && !cancelled) remember(null)
     reply({ type: 'error', message: String(error) })

@@ -16,6 +16,7 @@ import zlib from 'node:zlib'
 
 import { isRelease } from '../../../scripts/wasm-inputs.ts'
 
+import { rulesFor } from './css-rules/index.ts'
 import { NO_CACHE, SAMPLE_MANIFEST, SAMPLE_PREFIX, writeAssets, type Asset, type Assets } from './assets/index.ts'
 import { MARKDOWN_ENTRY, OWN_DIRECTORY } from '../client/utils/markdown/assets/index.ts'
 import { HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
@@ -79,27 +80,57 @@ async function designTokens(): Promise<string> {
   return tokens.join(';')
 }
 
-/** 1 bundle of client/markdown, whole: no chunk that 2 of them share. */
+/** The button group of system.css, for the Markdown file's shadow root, which can not take the whole sheet. */
+async function buttonGroup(): Promise<string> {
+  const css = await Bun.file(path.join(WEB, 'vendor', 'visage', 'system.css')).text()
+  const rules = rulesFor(css, '.btn-group')
+  if (!rules) throw new Error('no button group in system.css')
+  return rules
+}
+
+type Built = { path: string; code: string }
+
+/**
+ * 1 bundle of client/markdown: the entry first, then the chunks it was split
+ * into, if `splitting`. Without it, whole: no chunk that 2 of them share.
+ */
 async function markdownBundle(
   entry: string,
   naming: string,
-  { define, conditions }: Pick<Parameters<typeof Bun.build>[0], 'define' | 'conditions'> = {},
-) {
+  options: Pick<Parameters<typeof Bun.build>[0], 'define' | 'conditions' | 'splitting'> = {},
+): Promise<[Built, ...Built[]]> {
   const result = await Bun.build({
     entrypoints: [path.join(CLIENT, 'markdown', entry)],
     target: 'browser',
     minify: true,
-    naming: { entry: naming },
-    define,
-    conditions,
+    naming: { entry: naming, chunk: 'diagram-[hash].[ext]' },
+    ...options,
   })
   if (!result.success) {
     for (const log of result.logs) console.error(log)
     throw new Error(`the bundle of markdown/${entry} failed`)
   }
-  const [output] = result.outputs
-  if (!output) throw new Error(`the bundle of markdown/${entry} is empty`)
-  return { path: `${OWN_DIRECTORY}${path.basename(output.path)}`, code: await output.text() }
+  const built = await Promise.all(
+    [...result.outputs]
+      .sort((a, b) => Number(b.kind === 'entry-point') - Number(a.kind === 'entry-point'))
+      .map(async (output) => ({ path: `${OWN_DIRECTORY}${path.basename(output.path)}`, code: await output.text() })),
+  )
+  const [first, ...chunks] = built
+  if (!first) throw new Error(`the bundle of markdown/${entry} is empty`)
+  return [first, ...chunks]
+}
+
+/** KaTeX's fonts, served by us under names with their content hash. */
+async function katexFonts(): Promise<{ name: string; path: string; bytes: Uint8Array<ArrayBuffer> }[]> {
+  const directory = path.join(path.dirname(Bun.resolveSync('katex/package.json', WEB)), 'dist', 'fonts')
+  const files = [...new Bun.Glob('*.woff2').scanSync({ cwd: directory })].sort()
+  return Promise.all(
+    files.map(async (file) => {
+      const bytes = await Bun.file(path.join(directory, file)).bytes()
+      const name = file.slice(0, -'.woff2'.length)
+      return { name, path: `${OWN_DIRECTORY}${name}-${Bun.hash(bytes).toString(36)}.woff2`, bytes }
+    }),
+  )
 }
 
 /**
@@ -111,18 +142,31 @@ async function markdownBundle(
  * files: it gets their addresses.
  */
 async function markdown(): Promise<Assets> {
-  const part = (name: string) => markdownBundle(`parts/${name}.ts`, `${name}-[hash].[ext]`)
+  const part = (name: string, splitting = false) => markdownBundle(`parts/${name}.ts`, `${name}-[hash].[ext]`, { splitting })
+  const fonts = await katexFonts()
+  const KATEX_FONTS = JSON.stringify(Object.fromEntries(fonts.map(({ name, path }) => [name, path])))
   // A worker has no `document`: not the packages' builds for a browser's page.
-  const [parser, emoji, yaml, highlight] = await Promise.all([
+  const [[parser], [emoji], [yaml], [highlight], diagrams, [maths]] = await Promise.all([
     markdownBundle('parts/parser.ts', 'parser.[ext]', { conditions: ['worker'] }),
     part('emoji'),
     part('yaml'),
     part('highlight'),
+    // Split by kind of diagram: a file loads only what it draws.
+    part('diagrams', true),
+    markdownBundle('parts/maths.ts', 'maths-[hash].[ext]', { define: { KATEX_FONTS } }),
   ])
-  const parts = { parser: parser.path, emoji: emoji.path, yaml: yaml.path, highlight: highlight.path }
-  const entry = await markdownBundle('index.ts', 'markdown.[ext]', {
+  const parts = {
+    parser: parser.path,
+    emoji: emoji.path,
+    yaml: yaml.path,
+    highlight: highlight.path,
+    diagrams: diagrams[0].path,
+    maths: maths.path,
+  }
+  const [entry] = await markdownBundle('index.ts', 'markdown.[ext]', {
     define: {
       MARKDOWN_TOKENS: JSON.stringify(await designTokens()),
+      MARKDOWN_GROUP: JSON.stringify(await buttonGroup()),
       MARKDOWN_PARTS: JSON.stringify(parts),
     },
   })
@@ -130,7 +174,15 @@ async function markdown(): Promise<Assets> {
   return {
     [MARKDOWN_ENTRY]: compressed(entry.code, JS),
     [parser.path]: compressed(parser.code, JS),
-    ...Object.fromEntries([emoji, yaml, highlight].map((each) => [each.path, compressed(each.code, immutable)])),
+    ...Object.fromEntries(
+      [emoji, yaml, highlight, maths, ...diagrams].map((each) => [each.path, compressed(each.code, immutable)]),
+    ),
+    ...Object.fromEntries(
+      fonts.map(({ path, bytes }) => [
+        path,
+        { headers: { 'content-type': 'font/woff2', 'cache-control': immutable['cache-control'] }, identity: bytes },
+      ]),
+    ),
   }
 }
 
