@@ -35,6 +35,31 @@ function rewriteImage(value: string, file: URL): string | null {
   return resolve(value, file, IMAGE_SCHEMES)?.url ?? null
 }
 
+/**
+ * The candidates of a `srcset`, split as HTML splits it: an address runs to
+ * the next space, commas and all, unless it ends in one; a descriptor runs to
+ * the next comma outside parentheses.
+ */
+export function splitSrcset(srcset: string): { address: string; descriptor: string }[] {
+  const candidates: { address: string; descriptor: string }[] = []
+  let at = 0
+  const take = (pattern: RegExp) => {
+    pattern.lastIndex = at
+    const found = pattern.exec(srcset)?.[0] ?? ''
+    at += found.length
+    return found
+  }
+  while (at < srcset.length) {
+    take(/[\s,]*/y)
+    const address = take(/\S*/y)
+    if (address === '') break
+    const bare = address.replace(/,+$/, '')
+    const descriptor = bare === address ? take(/(?:\([^)]*\)?|[^,(])*/y).trim() : ''
+    candidates.push({ address: bare, descriptor })
+  }
+  return candidates
+}
+
 function set(element: Element, name: string, value: string | null): void {
   if (value === null) element.removeAttribute(name)
   else element.setAttribute(name, value)
@@ -60,14 +85,10 @@ export function rewriteLinks(root: ParentNode, file: URL): void {
     if (src !== null) set(image, 'src', rewriteImage(src, file))
   }
   for (const element of root.querySelectorAll('img[srcset], source[srcset]')) {
-    const candidates = element
-      .getAttribute('srcset')!
-      .split(/,\s+|,(?=\S*(?:\s|$))/)
-      .flatMap((candidate) => {
-        const [address, ...descriptor] = candidate.trim().split(/\s+/)
-        const url = address ? rewriteImage(address, file) : null
-        return url === null ? [] : [[url, ...descriptor].join(' ')]
-      })
+    const candidates = splitSrcset(element.getAttribute('srcset')!).flatMap(({ address, descriptor }) => {
+      const url = rewriteImage(address, file)
+      return url === null ? [] : [descriptor ? `${url} ${descriptor}` : url]
+    })
     set(element, 'srcset', candidates.length > 0 ? candidates.join(', ') : null)
   }
 }

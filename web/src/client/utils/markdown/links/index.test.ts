@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 
-import { rewriteLinks } from './index.ts'
+import { rewriteLinks, splitSrcset } from './index.ts'
 
 const FILE = new URL('https://tunnel.test/share/_site/AbC/0123/docs/a.md')
 const SITE = 'https://tunnel.test/share/_site/AbC/0123'
@@ -34,6 +34,21 @@ test('a scheme that runs script, and a climb out of the share, lose their addres
   expect(attribute('<a href="data:text/html,x">', 'href')).toBe(null)
   expect(attribute('<a href="../../../../dashboard">', 'href')).toBe(null)
   expect(attribute('<img src="javascript:alert(1)">', 'src')).toBe(null)
+})
+
+test('a source set splits as HTML splits it', () => {
+  expect(splitSrcset('a.png 1x, b.png 2x')).toEqual([
+    { address: 'a.png', descriptor: '1x' },
+    { address: 'b.png', descriptor: '2x' },
+  ])
+  expect(splitSrcset('data:image/png;base64,AAA 1x,c.png?a=1,2')).toEqual([
+    { address: 'data:image/png;base64,AAA', descriptor: '1x' },
+    { address: 'c.png?a=1,2', descriptor: '' },
+  ])
+  expect(splitSrcset(' , a, b 100w,')).toEqual([
+    { address: 'a', descriptor: '' },
+    { address: 'b', descriptor: '100w' },
+  ])
 })
 
 test('images resolve and send no referrer, in srcset too', () => {
