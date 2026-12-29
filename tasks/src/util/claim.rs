@@ -23,6 +23,10 @@ const STEP_KIB: u64 = 5 << 20;
 /// `du` reads each file of a folder, so a start this soon after a check does not measure.
 const CHECK_EVERY: Duration = Duration::from_mins(30);
 
+/// A check that a held lock stopped from a cleanup counts as this old, so the next one comes 5
+/// minutes later, not 30.
+const BLOCKED_AGE: Duration = Duration::from_mins(25);
+
 /// Past this size each check names it: the limit moves up with the folder, and only a person
 /// removes the dependencies.
 const WARN_KIB: u64 = 2 * MAX_KIB;
@@ -74,14 +78,17 @@ fn lock_target(sh: &Shell, claim: Claim) -> Outcome<File> {
     let target = target_folder(sh, &WORKSPACES[0])?;
     fs::create_dir_all(&target)?;
     let lock = File::create(target.join("tasks.lock"))?;
-    if matches!(claim, Claim::CleanFirst) && check_is_due(&target)? {
+    if matches!(claim, Claim::CleanFirst) && check_is_due(&target) {
         match lock.try_lock() {
             Ok(()) => {
                 clean_each(sh);
                 lock.unlock()?;
             }
             // A task that runs for hours holds the lock, and the folder can grow all that time.
-            Err(TryLockError::WouldBlock) => warn_of_each(sh),
+            Err(TryLockError::WouldBlock) => {
+                warn_of_each(sh);
+                note_check(&target, SystemTime::now() - BLOCKED_AGE);
+            }
             Err(TryLockError::Error(error)) => return Err(error.into()),
         }
     }
@@ -96,19 +103,30 @@ fn lock_target(sh: &Shell, claim: Claim) -> Outcome<File> {
     Ok(lock)
 }
 
+const CHECK_RECORD: &str = "tasks.checked";
+
 /// Whether the last check is old enough, and if so, notes this one. A time in the future comes
 /// from a clock that was wrong, so it counts as old.
-fn check_is_due(target: &Path) -> Outcome<bool> {
-    let record = target.join("tasks.checked");
-    let young = fs::metadata(&record)
-        .and_then(|record| record.modified())
+fn check_is_due(target: &Path) -> bool {
+    let young = fs::metadata(target.join(CHECK_RECORD))
         .ok()
+        .filter(fs::Metadata::is_file)
+        .and_then(|record| record.modified().ok())
         .and_then(|at| at.elapsed().ok())
         .is_some_and(|age| age < CHECK_EVERY);
     if !young {
-        File::create(&record)?.set_modified(SystemTime::now())?;
+        note_check(target, SystemTime::now());
     }
-    Ok(!young)
+    !young
+}
+
+/// A record that cannot be written, as on a full disk, warns and stops nothing: that is when the
+/// cleanup is needed most.
+fn note_check(target: &Path, at: SystemTime) {
+    let noted = File::create(target.join(CHECK_RECORD)).and_then(|record| record.set_modified(at));
+    if let Err(error) = noted {
+        warn(&error);
+    }
 }
 
 /// 1 cleanup that fails stops neither the other one nor the task, which uses the folders anyway.

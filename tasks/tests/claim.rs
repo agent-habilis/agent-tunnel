@@ -414,3 +414,51 @@ fn an_old_check_or_one_from_the_future_is_done_again() {
         assert_eq!(next_start(&fake).0, 0, "that check counts from now");
     }
 }
+
+#[test]
+fn a_record_that_cannot_be_written_warns_and_the_cleanup_still_runs() {
+    let fake = Fake::new("no-record");
+    // A folder with that name, and its change time is new, as after a full disk.
+    fs::create_dir(fake.dir.join("target/tasks.checked")).expect("the new folder is writable");
+    let output = fake
+        .command("test", PAST)
+        .output()
+        .expect("cargo builds the runner before this test");
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "a cleanup is no check: {errors}");
+    assert!(
+        errors.contains("the cleanup of the target folder"),
+        "{errors}"
+    );
+    assert_ne!(
+        fake.cleaned(),
+        "",
+        "a full disk is when the cleanup is needed most"
+    );
+}
+
+#[test]
+fn a_held_lock_moves_the_next_check_to_5_minutes_later() {
+    let fake = Fake::new("held");
+    let lock = fake.lock();
+    lock.lock_shared().expect("no other process has this file");
+    next_start(&fake);
+    drop(lock);
+    let pass = |minutes: u64| {
+        let record = File::options()
+            .write(true)
+            .open(fake.dir.join("target/tasks.checked"))
+            .expect("the last start left the record");
+        let at = record.metadata().and_then(|data| data.modified());
+        let earlier = at.expect("a file has a change time") - Duration::from_mins(minutes);
+        record.set_modified(earlier).expect("the file is open");
+    };
+    pass(4);
+    assert_eq!(next_start(&fake).0, 0, "4 minutes is too soon");
+    pass(2);
+    assert_eq!(
+        next_start(&fake).0,
+        2,
+        "no cleanup ran, so 6 minutes is enough"
+    );
+}
