@@ -14,7 +14,7 @@ const work = mkdtempSync(path.join(tmpdir(), "style-check-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
 // Plant `content` at `file` in a fresh repository with `allow` as its allow list, then run the check.
-function check(file: string, content: string, allow = ""): { status: number; out: string } {
+function check(file: string, content: string, allow = "", damage?: (repo: string) => void): { status: number; out: string } {
   const repo = mkdtempSync(path.join(work, "repo-"));
   mkdirSync(path.join(repo, "scripts", "style-check"), { recursive: true });
   copyFileSync(path.join(here, "style-check.ts"), path.join(repo, "scripts", "style-check", "style-check.ts"));
@@ -25,6 +25,7 @@ function check(file: string, content: string, allow = ""): { status: number; out
   writeFileSync(path.join(repo, "crates", "demo", "src", "example.rs"), "//! ```\n//! ```\n");
   writeFileSync(path.join(repo, file), `${content}\n`);
   spawnSync("git", ["init", "-q"], { cwd: repo });
+  damage?.(repo);
   const proc = spawnSync(process.execPath, [path.join(repo, "scripts", "style-check", "style-check.ts")], {
     cwd: repo,
     encoding: "utf8",
@@ -38,6 +39,13 @@ const expectExit = (file: string, content: string, expected: number, allow = "")
 };
 
 const violation = "fn f() { let _ = std::panic::catch_unwind(|| 1); }";
+
+// An empty file list would pass each rule.
+test("a failed git ls-files stops the check with an error", () => {
+  const run = check("src/a.rs", violation, "", (repo) => writeFileSync(path.join(repo, ".git", "index"), "broken"));
+  expect(run.status, run.out).not.toBe(0);
+  expect(run.out).toContain("git ls-files failed");
+});
 
 // Each rule catches its plain form.
 test("poison: path form", () => {

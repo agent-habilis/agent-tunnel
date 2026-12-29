@@ -1075,6 +1075,7 @@ function listFiles(glob: string): string[] {
     cwd: ROOT,
     encoding: "utf8",
   });
+  if (proc.status !== 0) throw new Error(`git ls-files failed for ${glob}: ${proc.stderr ?? proc.error}`);
   const files = (proc.stdout ?? "").split("\0").filter((file) => file.length > 0);
   listed.set(glob, files);
   return files;
