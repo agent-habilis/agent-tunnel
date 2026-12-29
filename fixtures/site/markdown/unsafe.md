@@ -53,3 +53,27 @@ A note with a hostile name[^<img src=x onerror="window.__unsafe='label'">].
 ```__proto__
 A code block of a language with a name of its own.
 ```
+
+```mermaid
+flowchart LR
+  A["<img src=x onerror=window.__unsafe='label'>"] --> B["<script>window.__unsafe='label script'</script>"]
+  click A href "javascript:window.__unsafe='click'"
+  click B call eval("window.__unsafe='call'")
+```
+
+```mermaid
+%%{init: {"securityLevel": "loose", "htmlLabels": true, "themeCSS": "</style><img src=x onerror=window.__unsafe='css'>", "fontFamily": "x\"><script>window.__unsafe='font'</script>"}}%%
+flowchart LR
+  C["<b onclick=window.__unsafe='bold'>bold</b>"]
+```
+
+```mermaid
+---
+config:
+  securityLevel: loose
+  themeVariables:
+    primaryColor: "url(javascript:window.__unsafe='theme')"
+---
+sequenceDiagram
+  A->>B: <img src=x onerror=window.__unsafe='sequence'>
+```
