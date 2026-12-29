@@ -11,8 +11,11 @@ import { signal } from 'visage-dom'
 import { endProgress, showError, startProgress } from './components/toast/index.tsx'
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { goesWell, pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
+import { fileLayers, type Layer } from './utils/file-layers/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
+import { FILES_META, HOST_TAG, MARKDOWN_ENTRY } from './utils/markdown/assets/index.ts'
+import { isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
 import {
@@ -30,7 +33,7 @@ import { changedPaths, Fingerprint, ShownAnswers, type Used } from './utils/show
 import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
-import { newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
+import { fileName, newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -223,6 +226,11 @@ async function catchUp(open: Tunnel, frame: HTMLIFrameElement, hash: string): Pr
   await showChange(frame, hash, paths)
 }
 
+/** The files of this build's Markdown renderer, which no share holds. */
+function ownFiles(): string[] {
+  return document.querySelector<HTMLMetaElement>(`meta[name="${FILES_META}"]`)?.content.split(' ') ?? []
+}
+
 /** The page of `view` and each file it loaded, or `null` if it is no page of the share. */
 function usedFiles(view: Window): Used[] | null {
   // The address the page was loaded from: `pushState` may have changed the one it shows.
@@ -234,7 +242,7 @@ function usedFiles(view: Window): Used[] | null {
     { path: site.path, byScript: false },
     ...files.flatMap(({ name, initiatorType }) => {
       const url = new URL(name)
-      if (url.origin !== location.origin) return []
+      if (url.origin !== location.origin || ownFiles().includes(url.pathname)) return []
       // A root-absolute URL of the site left the frame prefix: it is its own path.
       const path = siteRequest(url)?.path ?? url.pathname + url.search
       return [{ path, byScript: !['link', 'script', 'img', 'css', 'image', 'iframe'].includes(initiatorType) }]
@@ -273,6 +281,12 @@ function forgetKept(hash: string): Promise<void> {
   })
 }
 
+/** The link a click is on, also inside a shadow root, where `event.target` is its host. */
+function clickedLink(event: Event): HTMLAnchorElement | null {
+  const target = event.composedPath()[0] as Element | undefined
+  return target?.closest?.('a[href]') ?? null
+}
+
 /**
  * A link to a file that {@link opensInOwnTab} opens in a tab of its own, on every
  * platform alike. This tab stays the tunnel: the worker answers the new tab
@@ -286,7 +300,7 @@ function openFilesInTab(view: Window): void {
       void downloadFolder(view)
       return
     }
-    const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    const link = clickedLink(event)
     if (!link || link.hasAttribute('download')) return
     const url = new URL(link.href, view.location.href)
     if (url.origin !== location.origin || !opensInOwnTab(url.pathname)) return
@@ -393,20 +407,73 @@ function followFrame(frame: HTMLIFrameElement): void {
   }
 }
 
-/** The history state of a file shown in place: its URL. */
-type InPlaceState = { agentTunnelFile: string }
-
-const FILE_LAYER = 'agent-tunnel-file'
+/** The history state of a file shown in place: its URL, and the entry's own name, as a file can be there twice. */
+type InPlaceState = { agentTunnelFile: string; layer: string }
 
 function isInPlaceState(state: unknown): state is InPlaceState {
-  return typeof state === 'object' && state !== null && typeof (state as InPlaceState).agentTunnelFile === 'string'
+  if (typeof state !== 'object' || state === null) return false
+  const { agentTunnelFile, layer } = state as Partial<InPlaceState>
+  return typeof agentTunnelFile === 'string' && typeof layer === 'string'
 }
 
 /** What a link to `url` shows in place: an image, text, or nothing (it opens as a link does). */
-function inPlaceKind(url: URL): 'image' | 'text' | null {
+function inPlaceKind(url: URL): 'image' | 'text' | 'markdown' | null {
   if (!siteRequest(url)) return null
-  const name = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
-  return name === '' ? null : pageKind(contentType(name))
+  const name = fileName(url.pathname)
+  if (name === '') return null
+  return isMarkdownName(name) ? 'markdown' : pageKind(contentType(name))
+}
+
+/** The layer of the file at `src`: black, over the whole page. */
+function fileLayer(view: Window, src: string, id: string, sync: () => void): Layer {
+  const doc = view.document
+  const url = new URL(src)
+  const kind = inPlaceKind(url)
+  if (kind === 'markdown') {
+    const element = doc.createElement(HOST_TAG)
+    element.setAttribute('data-layer', '')
+    element.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;background:#000')
+    return { element, ready: fillMarkdown(view, url, id, element, sync) }
+  }
+  const element = doc.createElement('div')
+  element.setAttribute(
+    'style',
+    'position:fixed;inset:0;z-index:2147483647;background:#000;color:#fff;color-scheme:dark;overflow:auto;-webkit-overflow-scrolling:touch',
+  )
+  if (kind === 'image') {
+    element.style.display = 'grid'
+    element.style.placeItems = 'center'
+    element.style.cursor = 'zoom-out'
+    const image = doc.createElement('img')
+    image.src = src
+    image.alt = fileName(url.pathname)
+    image.setAttribute('style', 'display:block;max-width:100%;max-height:100%;object-fit:contain')
+    element.append(image)
+    // A tap on the image goes back, as Back does.
+    element.addEventListener('click', () => view.history.back())
+    // A broken image has something to show too.
+    return { element, ready: image.decode().catch(() => {}) }
+  }
+  const text = doc.createElement('pre')
+  text.setAttribute(
+    'style',
+    'margin:0;padding:max(20px, env(safe-area-inset-top)) 20px 96px;font:14px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text',
+  )
+  element.append(text)
+  return { element, ready: fillText(view, src, text) }
+}
+
+/** A small ring at the top, for a file that takes long: the page under it stays. */
+function loadingSign(doc: Document): HTMLElement {
+  const sign = doc.createElement('span')
+  sign.setAttribute('role', 'progressbar')
+  sign.setAttribute('aria-label', 'Loading')
+  sign.setAttribute(
+    'style',
+    'position:fixed;top:max(16px, env(safe-area-inset-top));left:calc(50% - 12px);z-index:2147483647;width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:3px solid rgb(120 120 128 / 0.5);border-top-color:#fff;pointer-events:none',
+  )
+  sign.animate?.([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 800, iterations: Infinity })
+  return sign
 }
 
 /**
@@ -421,55 +488,26 @@ function inPlaceKind(url: URL): 'image' | 'text' | null {
  */
 function openFilesInPlace(view: Window, sync: () => void): void {
   const doc = view.document
-  const hide = () => doc.getElementById(FILE_LAYER)?.remove()
-  const show = (src: string) => {
-    hide()
-    const url = new URL(src)
-    const kind = inPlaceKind(url)
-    const layer = doc.createElement('div')
-    layer.id = FILE_LAYER
-    layer.setAttribute(
-      'style',
-      'position:fixed;inset:0;z-index:2147483647;background:#000;color:#fff;color-scheme:dark;overflow:auto;-webkit-overflow-scrolling:touch',
-    )
-    if (kind === 'image') {
-      layer.style.display = 'grid'
-      layer.style.placeItems = 'center'
-      layer.style.cursor = 'zoom-out'
-      const image = doc.createElement('img')
-      image.src = src
-      image.alt = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
-      image.setAttribute('style', 'display:block;max-width:100%;max-height:100%;object-fit:contain')
-      layer.append(image)
-      // A tap on the image goes back, as Back does.
-      layer.addEventListener('click', () => view.history.back())
-    } else {
-      const text = doc.createElement('pre')
-      text.setAttribute(
-        'style',
-        'margin:0;padding:max(20px, env(safe-area-inset-top)) 20px 96px;font:14px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text',
-      )
-      layer.append(text)
-      void fillText(view, src, text)
-    }
-    doc.body.append(layer)
-  }
+  const layers = fileLayers(doc, {
+    build: (id, url) => fileLayer(view, url, id, sync),
+    sign: () => loadingSign(doc),
+  })
   doc.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    const link = clickedLink(event)
     if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return
     const url = new URL(link.href, view.location.href)
     if (url.origin !== location.origin || inPlaceKind(url) === null) return
     event.preventDefault()
-    const state: InPlaceState = { agentTunnelFile: url.href }
+    const state: InPlaceState = { agentTunnelFile: url.href, layer: Math.random().toString(36).slice(2) }
     view.history.pushState(state, '', url.href)
-    show(url.href)
+    layers.open(state.layer, url.href, link)
     sync()
   })
   // Back closes it, Forward opens it again: the same document all along.
   view.addEventListener('popstate', (event) => {
-    if (isInPlaceState(event.state)) show(event.state.agentTunnelFile)
-    else hide()
+    if (isInPlaceState(event.state)) layers.restore(event.state.layer, event.state.agentTunnelFile)
+    else layers.hide()
     sync()
   })
 }
@@ -477,7 +515,8 @@ function openFilesInPlace(view: Window, sync: () => void): void {
 /** The text of `src` into `into`, through the frame's fetch: JSON indented, and past 2 MB cut. */
 async function fillText(view: Window, src: string, into: HTMLElement): Promise<void> {
   try {
-    const response = await view.fetch(src)
+    // The file as it is now, not a kept copy: a layer stays as it is drawn.
+    const response = await view.fetch(src, { cache: 'no-cache' })
     const text = await response.text()
     const cut = text.length > TEXT_PAGE_MAX_BYTES
     const shown = cut ? `${text.slice(0, TEXT_PAGE_MAX_BYTES)}\n\n… cut: the file is longer.` : text
@@ -500,6 +539,55 @@ async function fillText(view: Window, src: string, into: HTMLElement): Promise<v
   } catch (error) {
     into.textContent = `The file did not open: ${(error as Error).message}`
   }
+}
+
+/** The Markdown file at `url`, rendered into `layer`. A renderer that does not load leaves the text. */
+async function fillMarkdown(view: Window, url: URL, id: string, layer: HTMLElement, sync: () => void): Promise<void> {
+  // The page's own fetch first, so catch-up sees the file; a strict policy of that page may refuse it.
+  const [response, renderer] = await Promise.all([
+    view
+      .fetch(url.href, { cache: 'no-cache' })
+      .catch(() => fetch(url.href, { cache: 'no-cache' }))
+      .catch((error: unknown) => error as Error),
+    // By a full address at run time: the file is not part of this bundle.
+    (import(new URL(MARKDOWN_ENTRY, location.origin).href) as Promise<typeof import('./markdown/index.ts')>).catch(
+      (error: unknown) => {
+        console.error(error)
+        return null
+      },
+    ),
+  ])
+  if (!layer.isConnected) return
+  const say = (message: string) => {
+    const text = layer.ownerDocument.createElement('pre')
+    text.setAttribute(
+      'style',
+      'margin:0;padding:20px;color:#fff;font:14px/1.5 monospace;white-space:pre-wrap;height:100%;overflow:auto',
+    )
+    text.textContent = message
+    layer.append(text)
+  }
+  if (response instanceof Error) return say(`The file did not open: ${response.message}`)
+  if (!response.ok) return say(`${response.status}: the file did not open.`)
+  const type = response.headers.get('content-type')
+  // A server that renders its Markdown itself: its own page, as a load of this address shows it.
+  if (!isMarkdown(fileName(url.pathname), type)) return view.location.reload()
+  const source = await response.text()
+  if (!layer.isConnected) return
+  // Too big to hold twice: the file itself, as a load of this address shows it.
+  if (source.length > TEXT_PAGE_MAX_BYTES) return view.location.reload()
+  if (!renderer) return say(source)
+  await renderer.mount({
+    host: layer,
+    source,
+    url,
+    setHash(hash) {
+      url.hash = hash
+      const state: InPlaceState = { agentTunnelFile: url.href, layer: id }
+      view.history.replaceState(state, '', url.href)
+      sync()
+    },
+  })
 }
 
 async function registerWorker(): Promise<void> {

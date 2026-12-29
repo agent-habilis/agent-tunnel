@@ -56,8 +56,8 @@ function variesByRequest(response: Response): boolean {
     .some((name) => name !== '' && name !== 'accept-encoding')
 }
 
-/** The bytes of `response`, or `null` past {@link KEPT_MAX_BYTES}. */
-export async function readCapped(response: Response): Promise<Uint8Array<ArrayBuffer> | null> {
+/** The bytes of `response`, or `null` past `max`. */
+export async function readCapped(response: Response, max = KEPT_MAX_BYTES): Promise<Uint8Array<ArrayBuffer> | null> {
   const reader = response.body?.getReader()
   if (!reader) return new Uint8Array()
   const chunks: Uint8Array[] = []
@@ -66,7 +66,7 @@ export async function readCapped(response: Response): Promise<Uint8Array<ArrayBu
     const { done, value } = await reader.read()
     if (done) break
     size += value.length
-    if (size > KEPT_MAX_BYTES) {
+    if (size > max) {
       // Not awaited: this body is 1 branch of a clone, and the cancel of a
       // branch settles only when the other branch is read to its end or
       // cancelled too.
