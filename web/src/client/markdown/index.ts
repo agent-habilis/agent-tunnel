@@ -16,7 +16,7 @@ import { fixFootnotes } from '../utils/markdown/footnotes/index.ts'
 import { frontMatterTable } from '../utils/markdown/front-matter/index.ts'
 import { addHeadingAnchors } from '../utils/markdown/headings/index.ts'
 import { highlighted } from '../utils/markdown/highlight/index.ts'
-import { loadingSign } from '../utils/loading-sign/index.ts'
+import { loadingSign, SIGN_MS } from '../utils/loading-sign/index.ts'
 import { RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
 import { tooDeep } from '../utils/markdown/too-heavy/index.ts'
 import { rewriteLinks } from '../utils/markdown/links/index.ts'
@@ -56,8 +56,6 @@ const LANGUAGE = 'code[class^="language-"]'
 
 /** Within `HELD_MS`, how long an image with no size is waited for. */
 const IMAGE_MS = 1000
-/** When the wait is long enough to say so. */
-const SIGN_MS = 300
 
 const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 

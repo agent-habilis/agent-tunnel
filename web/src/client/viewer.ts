@@ -12,7 +12,7 @@ import { endProgress, showError, startProgress } from './components/toast/index.
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { goesWell, pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
 import { fileLayers, type Layer, type Layers } from './utils/file-layers/index.ts'
-import { loadingSign } from './utils/loading-sign/index.ts'
+import { loadingSign, SIGN_MS } from './utils/loading-sign/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { FILES_META, HOST_TAG, MARKDOWN_ENTRY } from './utils/markdown/assets/index.ts'
@@ -102,6 +102,7 @@ export function startViewer(frame: HTMLIFrameElement): void {
   if (started || !route) return
   started = true
   siteFrame = frame
+  if (isMarkdownName(fileName(route.path))) signUntilLoaded(frame)
   const frameId = tabFrameId(route.hash)
   // Answered at once, even before the tunnel is up: the worker asks every
   // shell of a hash, and a slow answer holds up the requests of the other tabs.
@@ -120,6 +121,23 @@ export function startViewer(frame: HTMLIFrameElement): void {
     console.error(error)
     setStatus({ state: 'disconnected' })
   })
+}
+
+/**
+ * A link to a Markdown file shows black until the tunnel brings it: a sign
+ * says so once that takes a moment. The file's page has its own after.
+ */
+function signUntilLoaded(frame: HTMLIFrameElement): void {
+  const sign = loadingSign(document)
+  const timer = setTimeout(() => document.body.append(sign), SIGN_MS)
+  const done = () => {
+    // Not the empty page the frame starts with.
+    if (!frame.getAttribute('src')) return
+    frame.removeEventListener('load', done)
+    clearTimeout(timer)
+    sign.remove()
+  }
+  frame.addEventListener('load', done)
 }
 
 async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId: string): Promise<void> {

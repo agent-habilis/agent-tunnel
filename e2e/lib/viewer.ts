@@ -122,3 +122,15 @@ export function sampleRenders(page: Page): Promise<SampleHome> {
     ),
   );
 }
+
+/** Once connected: the floating status is there, and nothing is over it. */
+export async function floatingStatus(page: Page, when: string): Promise<void> {
+  await until(`the floating status is on top ${when}`, () =>
+    page.evaluate<boolean>(`(() => {
+      const bar = document.querySelector('#bar')
+      if (!bar || bar.dataset.state !== 'connected') return false
+      const rect = bar.getBoundingClientRect()
+      return rect.width > 0 && bar.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+    })()`),
+  );
+}

@@ -26,7 +26,15 @@ import {
   type WorkerSignal,
 } from './utils/messages.ts'
 import { contentType } from './utils/mime.ts'
-import { fileName, frameUrlFor, isShellOf, siteLocation, siteRequest, type SiteRequest } from './utils/route/index.ts'
+import {
+  fileName,
+  frameUrlFor,
+  isShellOf,
+  shellLinkFor,
+  siteLocation,
+  siteRequest,
+  type SiteRequest,
+} from './utils/route/index.ts'
 
 declare const self: ServiceWorkerGlobalScope
 /** The files of this build's Markdown renderer, from the build. */
@@ -76,10 +84,11 @@ self.addEventListener('fetch', (event) => {
 /**
  * A frame URL opened as a page of its own, as a listing opens each file
  * (and iOS draws a PDF in a frame as an image of its first page). The tab
- * gets the file itself, so the browser shows it as it shows any file, but for
- * Markdown, which it gets rendered, as the frame does. While the shell that
- * holds the frame is open, its tunnel answers. Else there is no shell around
- * it: the server sends it to the shell link of the same path.
+ * gets the file itself, so the browser shows it as it shows any file. While
+ * the shell that holds the frame is open, its tunnel answers. Else there is no
+ * shell around it: the server sends it to the shell link of the same path.
+ * A Markdown file is sent there in either case: its own shell gives the tab a
+ * tunnel and the floating status, and it works on when the listing's tab goes.
  */
 async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
   // Straight from the tunnel, not from the kept pages: a kept copy checked
@@ -89,17 +98,25 @@ async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
   const response = await viaShell(request, site)
   // A form post, or a request for a part of the file, gets what the server says.
   if (request.method !== 'GET' || request.headers.has('range')) return response
-  return (await markdownAnswer(fileName(site.path), response)) ?? response
+  if ((await markdownText(fileName(site.path), response)) === null) return response
+  void response.body?.cancel()
+  // A fragment the address has is kept over a redirect.
+  return Response.redirect(shellLinkFor(new URL(request.url))!, 302)
 }
 
-/** The page that shows `response` rendered, or `null` where the file itself is the answer. */
-async function markdownAnswer(name: string, response: Response): Promise<Response | null> {
+/** The bytes of a `response` that shows rendered, or `null` where the file itself is the answer. */
+async function markdownText(name: string, response: Response): Promise<Uint8Array | null> {
   // 200 only: a 206 is a part of the file.
   if (response.status !== 200 || !isMarkdown(name, response.headers.get('content-type'))) return null
   // A download stays one.
   if (isDownload(response.headers.get('content-disposition'))) return null
   // Counted as it is read: an answer that came compressed says no length.
-  const bytes = await readCapped(response.clone(), TEXT_PAGE_MAX_BYTES)
+  return readCapped(response.clone(), TEXT_PAGE_MAX_BYTES)
+}
+
+/** The page that shows `response` rendered, or `null` where the file itself is the answer. */
+async function markdownAnswer(name: string, response: Response): Promise<Response | null> {
+  const bytes = await markdownText(name, response)
   if (!bytes) return null
   void response.body?.cancel()
   return htmlPage(markdownPage(name, new TextDecoder().decode(bytes)), markdownPolicy())

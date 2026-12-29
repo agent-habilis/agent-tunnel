@@ -1,3 +1,6 @@
+/** When a wait is long enough to say so. */
+export const SIGN_MS = 300
+
 /** A small ring at the top, for a file that takes long: what is on screen stays under it. */
 export function loadingSign(doc: Document): HTMLElement {
   const sign = doc.createElement('span')

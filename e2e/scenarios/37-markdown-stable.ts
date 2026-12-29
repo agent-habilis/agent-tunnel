@@ -1,7 +1,7 @@
 import type { Page } from "../lib/chrome";
 import type { Context, Scenario } from "../lib/scenario";
 import { SAMPLE_SITE } from "../lib/scenario";
-import { h1Is, inFrame, tap } from "../lib/viewer";
+import { floatingStatus, h1Is, inFrame, tap } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
 
 type Seen = { height: number; diagrams: number; maths: number; fonts: string; ms: number };
@@ -106,7 +106,8 @@ export default {
       await tab.front();
       await prepare(tab, 4);
       await tab.navigate(url);
-      results.push(check(ctx, `${file}, its own tab`, await watched(() => tab.evaluate<Seen[]>("window.__seen"))));
+      results.push(check(ctx, `${file}, its own tab`, await watched(inTheFrame(tab))));
+      await floatingStatus(tab, "over a file in its own tab");
       await tab.send("Page.close");
       await page.front();
     }
