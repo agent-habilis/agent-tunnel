@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -111,23 +111,51 @@ test('the build does not change the lockfile', () => {
   expect(script).toMatch(/run\('cargo', \['build', '--locked'/)
 })
 
+const WAITING = 'waiting: another build of the wasm client runs\n'
+
+/** A process that builds the glue of `root`; its build is `work`, the body of an async function. */
+function builder(root: string, work: string) {
+  const script = `
+    import { appendFileSync, existsSync } from 'node:fs'
+    import { stamped } from ${JSON.stringify(path.join(import.meta.dir, 'wasm-inputs.ts'))}
+    await stamped(${JSON.stringify(root)}, async () => { ${work} })`
+  return Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'inherit' })
+}
+
 test('a build waits for another one that writes the same dist/, and says so', async () => {
   const root = built()
   const log = path.join(root, 'log')
-  const script = `
-    import { appendFileSync } from 'node:fs'
-    import { stamped } from ${JSON.stringify(path.join(import.meta.dir, 'wasm-inputs.ts'))}
-    await stamped(${JSON.stringify(root)}, async () => {
-      appendFileSync(${JSON.stringify(log)}, 'start ')
-      await Bun.sleep(1000)
-      appendFileSync(${JSON.stringify(log)}, 'end ')
-    })`
-  const builds = [0, 1].map(() => Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'inherit' }))
-  const said = await Promise.all(builds.map((build) => new Response(build.stdout).text()))
-  expect(await Promise.all(builds.map((build) => build.exited))).toEqual([0, 0])
-  expect(readFileSync(log, 'utf8')).toBe('start end start end ')
-  expect(said.sort()).toEqual(['', 'waiting: another build of the wasm client runs\n'])
-})
+  const release = path.join(root, 'release')
+  const note = (word: string) => `appendFileSync(${JSON.stringify(log)}, '${word} ')`
+  const work = `
+    ${note('start')}
+    while (!existsSync(${JSON.stringify(release)})) await Bun.sleep(10)
+    ${note('end')}`
+  const builds = [builder(root, work)]
+  try {
+    while (!existsSync(log)) await Bun.sleep(10)
+    builds.push(builder(root, work))
+    const [first, second] = builds
+    const said = second!.stdout.getReader()
+    expect(new TextDecoder().decode((await said.read()).value)).toBe(WAITING)
+    writeFileSync(release, '')
+    expect(await Promise.all(builds.map((build) => build.exited))).toEqual([0, 0])
+    expect(await new Response(first!.stdout).text()).toBe('')
+    expect(readFileSync(log, 'utf8')).toBe('start end start end ')
+  } finally {
+    for (const build of builds) build.kill()
+  }
+}, 30_000)
+
+test('of 2 builds that start together, at most 1 says that it waits', async () => {
+  for (let round = 0; round < 8; round++) {
+    const root = built()
+    const builds = [0, 1].map(() => builder(root, 'await Bun.sleep(100)'))
+    const said = await Promise.all(builds.map((build) => new Response(build.stdout).text()))
+    expect(await Promise.all(builds.map((build) => build.exited))).toEqual([0, 0])
+    expect(said.join('')).not.toBe(WAITING + WAITING)
+  }
+}, 30_000)
 
 test('glue that became fresh is not built again', async () => {
   const root = built()

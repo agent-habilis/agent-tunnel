@@ -90,12 +90,12 @@ async function locked<T>(root: string, work: () => Promise<T>): Promise<T> {
   const lock = new Database(path.join(root, LOCK))
   try {
     try {
-      lock.run('BEGIN EXCLUSIVE')
+      lock.run('BEGIN IMMEDIATE')
     } catch (error) {
       if ((error as { code?: string }).code !== 'SQLITE_BUSY') throw error
       console.log('waiting: another build of the wasm client runs')
       lock.run('PRAGMA busy_timeout = 1800000')
-      lock.run('BEGIN EXCLUSIVE')
+      lock.run('BEGIN IMMEDIATE')
     }
     return await work()
   } finally {
