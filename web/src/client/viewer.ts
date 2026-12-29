@@ -5,7 +5,7 @@
  * keeps the address bar on the frame's page, and never gives up on the
  * provider: a lost tunnel is tried again, forever.
  */
-import { noteMove } from './utils/reader-look/index.ts'
+import { FILE_MOVED, noteMove } from './utils/reader-look/index.ts'
 import { Tunnel, type TunnelEvents, type TunnelResponse } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 import { signal } from 'visage-dom'
 
@@ -472,7 +472,11 @@ function followFrame(frame: HTMLIFrameElement): void {
     const before = seen ?? location.href
     if (link && link !== location.pathname + location.search + location.hash) history.replaceState(null, '', link)
     // Back and Forward change it too, with nothing to replace here.
-    if (location.href !== before) noteMove(window)
+    if (location.href !== before) {
+      noteMove(window)
+      // What the frame shows now is read by Safari: the old file too, while the next one loads.
+      if (location.href.split('#')[0] !== before.split('#')[0]) view.dispatchEvent(new Event(FILE_MOVED))
+    }
     seen = location.href
     document.title = view.document.title || 'agent-tunnel'
   }

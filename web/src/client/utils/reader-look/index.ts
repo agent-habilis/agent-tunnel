@@ -6,6 +6,9 @@
  */
 export const LOOK_MS = 2000
 
+/** The event of a frame's window: the shell's address names another file now. */
+export const FILE_MOVED = 'agent-tunnel-moved'
+
 type Shell = Window & { agentTunnelMovedAt?: number }
 
 /** The shell changed the address that the reader, and Safari, see. */
@@ -19,8 +22,9 @@ export function lookLeft(view: Window): number {
   if (!('GestureEvent' in view)) return 0
   try {
     const shell = view.top as Shell | null
-    const moved = shell?.agentTunnelMovedAt
-    return moved === undefined ? 0 : Math.max(0, moved + LOOK_MS - shell!.performance.now())
+    if (!shell || shell === view) return 0
+    // A shell that changed nothing yet was looked at from its load: 0 on its clock.
+    return Math.max(0, (shell.agentTunnelMovedAt ?? 0) + LOOK_MS - shell.performance.now())
   } catch {
     return 0
   }

@@ -17,7 +17,7 @@ import { frontMatterTable } from '../utils/markdown/front-matter/index.ts'
 import { addHeadingAnchors } from '../utils/markdown/headings/index.ts'
 import { highlighted } from '../utils/markdown/highlight/index.ts'
 import { shellSign } from '../utils/loading-sign/index.ts'
-import { lookLeft } from '../utils/reader-look/index.ts'
+import { FILE_MOVED, lookLeft, noteMove } from '../utils/reader-look/index.ts'
 import { RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
 import { tooDeep } from '../utils/markdown/too-heavy/index.ts'
 import { rewriteLinks } from '../utils/markdown/links/index.ts'
@@ -361,10 +361,17 @@ export async function mount(options: Options): Promise<() => void> {
     }
   }
 
-  /** A drawn article that was put away: unseen again, until Safari has looked at the new address. */
+  /**
+   * A drawn article, unseen again until Safari has looked at the new address. One
+   * that was on screen only turns invisible: its height, and so the scroll, stay.
+   */
   const hold = async (article: HTMLElement) => {
-    article.setAttribute('data-staged', '')
-    article.inert = true
+    // What turns invisible loses the focus: a link that was given it back gets it again.
+    const focused = article.hidden ? null : (root.activeElement as HTMLElement | null)
+    if (article.hidden) {
+      article.setAttribute('data-staged', '')
+      article.inert = true
+    } else article.setAttribute('data-held', '')
     article.hidden = false
     signSoon()
     await looked()
@@ -372,8 +379,10 @@ export async function mount(options: Options): Promise<() => void> {
     if (mine.signal.aborted) return
     staged = null
     article.removeAttribute('data-staged')
+    article.removeAttribute('data-held')
     article.inert = false
     show(!wanted)
+    if (!root.activeElement && !host.hasAttribute('data-hidden')) focused?.focus({ preventScroll: true })
   }
 
   /** Draw what the article holds, then let it be seen. */
@@ -401,6 +410,11 @@ export async function mount(options: Options): Promise<() => void> {
       })
       .catch((error: unknown) => console.error(error))
     await Promise.race([drawn, deadline()])
+    // A file's own page: the shell changes its address at the load, which a small file can be drawn before.
+    if (!host.hasAttribute('data-layer') && doc.readyState !== 'complete') {
+      const loaded = new Promise<void>((resolve) => view.addEventListener('load', () => view.setTimeout(resolve), { once: true }))
+      await Promise.race([loaded, deadline()])
+    }
     await looked()
     await unsign()
     // Dropped while it was drawn: what scrolls may show another file by now.
@@ -462,13 +476,27 @@ export async function mount(options: Options): Promise<() => void> {
     setHash('')
     render()
   })
-  // Forward, or Back, to a file shown in place: it is drawn, and the address is a new one.
-  const again = new view.MutationObserver(() => {
-    if (host.hasAttribute('data-hidden') || !rendered || rendered.hidden || staged) return
-    if (lookLeft(view) > 0) staged = hold(rendered)
-  })
-  again.observe(host, { attributeFilter: ['data-hidden'] })
-  mine.signal.addEventListener('abort', () => again.disconnect())
+  // A drawn file that Safari may look at: the address names another file now, or
+  // this one is uncovered, or the whole shell came back from the browser's cache.
+  const unseen = () => {
+    if (host.hasAttribute('data-hidden')) return
+    // Covered and back within a hold: its ring went with the cover.
+    if (staged) return signSoon()
+    if (rendered && !rendered.hidden && lookLeft(view) > 0) staged = hold(rendered)
+  }
+  const uncovered = new view.MutationObserver(unseen)
+  uncovered.observe(host, { attributeFilter: ['data-hidden'] })
+  mine.signal.addEventListener('abort', () => uncovered.disconnect())
+  view.addEventListener(FILE_MOVED, unseen, { signal: mine.signal })
+  view.top?.addEventListener(
+    'pageshow',
+    (event) => {
+      if (!(event as PageTransitionEvent).persisted) return
+      noteMove(view.top!)
+      unseen()
+    },
+    { signal: mine.signal },
+  )
   // Back from the browser's own cache: leaving the page ended a parser still at work.
   view.addEventListener(
     'pageshow',

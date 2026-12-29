@@ -34,6 +34,10 @@
 }
 
 /* Being drawn: unseen and of no height, and as wide as it will be, which the diagrams measure. */
+.md[data-held] {
+  visibility: hidden;
+}
+
 .md[data-staged] {
   height: 0;
   overflow: hidden;
