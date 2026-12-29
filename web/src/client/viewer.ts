@@ -15,7 +15,7 @@ import { fileLayers, type Layer, type Layers } from './utils/file-layers/index.t
 import { loadingSign, shellSign, type Ring } from './utils/loading-sign/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
-import { FILES_META, HOST_TAG, MARKDOWN_ENTRY, SOURCE_ID } from './utils/markdown/assets/index.ts'
+import { FILES_META, HELD_MS, HOST_TAG, MARKDOWN_ENTRY, SOURCE_ID } from './utils/markdown/assets/index.ts'
 import { downloadName, isDownload, isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
@@ -112,6 +112,8 @@ export function startViewer(frame: HTMLIFrameElement): void {
   if (element) ring = loadingSign(element)
   // Where a page in the frame finds it.
   Object.assign(window, { agentTunnelWait: ring })
+  // A page that never ends it, as an old renderer from the browser's cache.
+  frame.addEventListener('load', () => ring?.limit(BACKSTOP_MS))
   const frameId = tabFrameId(route.hash)
   if (isMarkdownName(fileName(route.path))) {
     signUntilLoaded(frame)
@@ -154,6 +156,9 @@ function signUntilLoaded(frame: HTMLIFrameElement): void {
   }
   frame.addEventListener('load', loaded)
 }
+
+/** After the frame's load: the limit a page has for itself, and more. */
+const BACKSTOP_MS = HELD_MS + 2000
 
 /** The shell's loading ring, which the pages in the frame use too. */
 let ring: Ring | null = null

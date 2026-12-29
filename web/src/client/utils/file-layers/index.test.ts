@@ -12,6 +12,7 @@ function setup(max = 10, options: { limitMs?: number; abandon?: (id: string) => 
     start: () => void ring.push('start'),
     done: async () => void ring.push('done'),
     drop: () => void ring.push('drop'),
+    limit: () => {},
   }
   const layers = fileLayers(doc, {
     max,
@@ -109,7 +110,7 @@ test('what is ready waits for the ring to go', async () => {
   const doc = new Window().document as unknown as Document
   const gone = Promise.withResolvers<void>()
   const layers = fileLayers(doc, {
-    sign: { start: () => {}, done: () => gone.promise, drop: () => {} },
+    sign: { start: () => {}, done: () => gone.promise, drop: () => {}, limit: () => {} },
     build: () => ({ element: doc.createElement('div'), ready: Promise.resolve() }),
   })
   layers.open('a', 'a')

@@ -3,7 +3,7 @@ export const SIGN_MS = 300
 /** A ring that showed is seen at least this long, its fades included. */
 export const SEEN_MS = 1000
 /** The fade of the ring in shell.css. */
-const FADE_MS = 150
+export const FADE_MS = 150
 
 /** The 1 loading ring of the shell, which every load in it shares. */
 export type Ring = {
@@ -13,6 +13,8 @@ export type Ring = {
   done: () => Promise<void>
   /** The reader left the load: the ring goes at once. */
   drop: () => void
+  /** The ring that is on now is done in `ms` at the latest, whatever its page says. */
+  limit: (ms: number) => void
 }
 
 /**
@@ -21,6 +23,8 @@ export type Ring = {
  */
 export function loadingSign(element: Element, now: () => number = () => performance.now()): Ring {
   let since: number | null = null
+  /** Which ring is on: a clock may give 2 the same time. */
+  let count = 0
   let leaving: Promise<void> | null = null
   let release = () => {}
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -38,35 +42,45 @@ export function loadingSign(element: Element, now: () => number = () => performa
     end()
   }
 
+  const done = (): Promise<void> => {
+    if (leaving) return leaving
+    if (since === null) return Promise.resolve()
+    const seen = now() - since - SIGN_MS
+    if (seen <= 0) {
+      drop()
+      return Promise.resolve()
+    }
+    leaving = new Promise((resolve) => {
+      release = resolve
+      timer = setTimeout(
+        () => {
+          element.classList.remove('on')
+          timer = setTimeout(end, FADE_MS)
+        },
+        Math.max(0, SEEN_MS - FADE_MS - seen),
+      )
+    })
+    return leaving
+  }
+
   return {
     start() {
       if (since !== null && !leaving) return
       end()
       since = now()
+      count++
       element.classList.remove('gone')
       element.classList.add('on')
     },
-    done() {
-      if (leaving) return leaving
-      if (since === null) return Promise.resolve()
-      const seen = now() - since - SIGN_MS
-      if (seen <= 0) {
-        drop()
-        return Promise.resolve()
-      }
-      leaving = new Promise((resolve) => {
-        release = resolve
-        timer = setTimeout(
-          () => {
-            element.classList.remove('on')
-            timer = setTimeout(end, FADE_MS)
-          },
-          Math.max(0, SEEN_MS - FADE_MS - seen),
-        )
-      })
-      return leaving
-    },
+    done,
     drop,
+    limit(ms) {
+      const mine = count
+      if (since === null) return
+      setTimeout(() => {
+        if (count === mine) void done()
+      }, ms)
+    },
   }
 }
 

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 
-import { loadingSign, SEEN_MS, SIGN_MS } from './index.ts'
+import { FADE_MS, loadingSign, SEEN_MS, SIGN_MS } from './index.ts'
 
 function setup() {
   const element = new Window().document.createElement('div') as unknown as Element
@@ -37,4 +37,23 @@ test('a drop ends it at once, and what waited for it goes on', async () => {
   ring.drop()
   await done
   expect([element.classList.contains('on'), element.classList.contains('gone')]).toEqual([false, true])
+})
+
+test('a limit ends the ring that was on when it was set, and no later one', async () => {
+  const { element, ring } = setup()
+  ring.start()
+  ring.limit(5)
+  ring.drop()
+  ring.start()
+  await Bun.sleep(20)
+  expect(element.classList.contains('on')).toBe(true)
+  ring.limit(5)
+  await Bun.sleep(20)
+  expect(element.classList.contains('on')).toBe(false)
+})
+
+test('the delay and the fade of shell.css are the ones of here', async () => {
+  const css = await Bun.file(new URL('../../../static/shell.css', import.meta.url)).text()
+  expect(css).toContain(`transition: opacity ${FADE_MS}ms linear ${SIGN_MS}ms;`)
+  expect(css).toContain(`opacity ${FADE_MS}ms linear,\n    visibility 0s ${FADE_MS}ms;`)
 })

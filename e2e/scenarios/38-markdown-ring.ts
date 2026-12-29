@@ -5,20 +5,39 @@ import { h1Is, inFrame, tap } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
 
 /**
- * In the shell: when the ring's class changes, and each frame where the ring is
- * seen with an article under it.
+ * In the shell: when the ring's class changes; in each frame where it is seen
+ * in full, what it is; and each frame where it is on, and seen, with an article
+ * under it. In its fade out the file may show.
  */
 const RECORD = `(() => {
   if (window !== top) return
   window.__ring = []
   window.__under = 0
+  window.__samples = []
   new MutationObserver((changes) => {
     for (const { target } of changes) if (target.id === 'wait') window.__ring.push({ on: target.classList.contains('on'), ms: performance.now() })
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] })
+  /** The rings of the shell and of the frame, what turns, and how far the middle is from the screen's. */
+  const sample = () => {
+    const frame = document.querySelector('#site')?.contentDocument
+    const layer = frame?.getElementById('agent-tunnel-file')
+    const spins = document.getAnimations().filter((a) => a.animationName === 'spin')
+    const box = document.querySelector('#wait > span').getBoundingClientRect()
+    return {
+      rings: [document, frame, layer?.shadowRoot].reduce((all, root) => all + (root?.querySelectorAll('[role=progressbar]').length ?? 0), 0),
+      spins: spins.length,
+      moves: [...new Set(spins.flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k))))].filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)),
+      started: spins[0]?.startTime ?? -1,
+      off: Math.max(Math.abs((box.left + box.right) / 2 - innerWidth / 2), Math.abs((box.top + box.bottom) / 2 - innerHeight / 2)),
+    }
+  }
   const tick = () => {
     requestAnimationFrame(tick)
     const ring = document.querySelector('#wait')
-    if (!ring || Number(getComputedStyle(ring).opacity) < 0.5) return
+    if (!ring?.classList.contains('on')) return
+    const opacity = Number(getComputedStyle(ring).opacity)
+    if (opacity === 1) window.__samples.push(sample())
+    if (opacity < 0.5) return
     const frame = document.querySelector('#site')?.contentDocument
     const host = frame?.getElementById('agent-tunnel-file') ?? frame?.querySelector('agent-tunnel-md:not([data-layer])')
     const article = host?.shadowRoot?.querySelector('.md-raw:not([hidden])') ?? host?.shadowRoot?.querySelector('.md')
@@ -27,54 +46,15 @@ const RECORD = `(() => {
   requestAnimationFrame(tick)
 })()`;
 
-type Ring = { rings: number; spins: number; moves: string[]; started: number; off: [number, number] };
-
-/** The rings of the shell and of the frame, what turns, and how far the middle is from the screen's. */
-const ringNow = (page: Page) =>
-  page.evaluate<Ring>(`(() => {
-    const frame = document.querySelector('#site').contentDocument
-    const layer = frame.getElementById('agent-tunnel-file')
-    const spins = document.getAnimations().filter((a) => a.animationName === 'spin')
-    const box = document.querySelector('#wait > span').getBoundingClientRect()
-    return {
-      rings: [document, frame, layer?.shadowRoot].reduce((all, root) => all + (root?.querySelectorAll('[role=progressbar]').length ?? 0), 0),
-      spins: spins.length,
-      moves: [...new Set(spins.flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k))))].filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)),
-      started: spins[0]?.startTime ?? -1,
-      off: [Math.abs((box.left + box.right) / 2 - innerWidth / 2), Math.abs((box.top + box.bottom) / 2 - innerHeight / 2)],
-    }
-  })()`);
-
-// The class too: before the style sheet is in, all is opaque.
-const shown = (page: Page) =>
-  until("the ring shows", () =>
-    page.evaluate<boolean>(
-      "!!document.querySelector('#wait.on') && getComputedStyle(document.querySelector('#wait')).opacity === '1'",
-    ),
-  );
-
 /** How long each ring was on, from its class. */
 const onFor = (page: Page) =>
   page.evaluate<number[]>(`window.__ring.reduce((all, change, i, list) =>
     change.on && !list[i + 1]?.on && list[i + 1] ? [...all, Math.round(list[i + 1].ms - change.ms)] : all, [])`);
 
+type Sample = { rings: number; spins: number; moves: string[]; started: number; off: number };
+
 /** 300 ms unseen, then 1 s seen, its fade out included: the class goes 150 ms before the end. */
 const LEAST_ON_MS = 300 + 1000 - 150 - 20;
-
-/** A ring that was started is off again before it could be seen. */
-async function noRing(page: Page) {
-  await until("the file shows", () =>
-    inFrame<boolean>(page, `!!doc.getElementById('agent-tunnel-file')?.shadowRoot?.querySelector('.md h1')`),
-  );
-  await Bun.sleep(500);
-  const times = await page.evaluate<number[]>(
-    "window.__ring.filter((change) => change.on).length ? window.__ring.map((change) => Math.round(change.ms - window.__ring[0].ms)) : []",
-  );
-  assert(
-    times.every((ms) => ms < 300),
-    `no ring is seen for a fast file (${times})`,
-  );
-}
 
 export default {
   name: "folder-markdown-ring",
@@ -90,14 +70,28 @@ export default {
     await page.send("Network.setCacheDisabled", { cacheDisabled: true });
     const hold = () => page.send("Fetch.enable", { patterns: [{ urlPattern: "*/_agent-tunnel/markdown.js" }] });
 
-    const check = async (what: string) => {
-      await shown(page);
-      const first = await ringNow(page);
+    const fresh = () => page.evaluate("void Object.assign(window, { __ring: [], __samples: [] })");
+    /** Until the ring is seen, and a little more. */
+    const seen = async () => {
+      await until("the ring shows", () => page.evaluate<boolean>("window.__samples.length > 0"));
       await Bun.sleep(250);
-      const later = await ringNow(page);
-      assertEqual([first.rings, first.spins, first.moves], [1, 1, ["transform"]], `${what}: 1 ring, turned by transform alone`);
-      assertEqual(later.started, first.started, `${what}: never restarted`);
-      assert(Math.max(...first.off) <= 1, `${what}: in the middle of the screen (${first.off})`);
+    };
+    /** Every frame the ring was seen in. */
+    const check = async (what: string) => {
+      const samples = await page.evaluate<Sample[]>("window.__samples");
+      const of = (read: (sample: Sample) => unknown) => [...new Set(samples.map((sample) => JSON.stringify(read(sample))))];
+      assertEqual(
+        of((s) => [s.rings, s.spins, s.moves]),
+        ['[1,1,["transform"]]'],
+        `${what}: 1 ring, turned by transform alone`,
+      );
+      // A new animation has no start time for its first frames.
+      const starts = new Set(samples.map((s) => s.started).filter((ms) => ms >= 0));
+      assertEqual(starts.size, 1, `${what}: never restarted`);
+      assert(
+        samples.every((s) => s.off <= 1),
+        `${what}: in the middle of the screen (${of((s) => s.off)})`,
+      );
     };
     const gone = async (what: string, shows = ".md h1") => {
       await until("the file shows", () =>
@@ -109,13 +103,14 @@ export default {
       await until("the ring goes", () => page.evaluate<boolean>("!document.querySelector('#wait').classList.contains('on')"));
       const times = await onFor(page);
       assert(times.length > 0 && times.every((ms) => ms >= LEAST_ON_MS), `${what}: seen for 1 s (on for ${times} ms)`);
+      await check(what);
       assertEqual(await page.evaluate("window.__under"), 0, `${what}: nothing shows under it`);
     };
 
     ctx.log("the first load of a file's link");
     await hold();
     await page.goto(`${provider.link}markdown/math.md`);
-    await check("the first load");
+    await seen();
     await page.send("Fetch.disable");
     await gone("the first load");
 
@@ -125,7 +120,7 @@ export default {
     await h1Is(page, "agent-tunnel fixture");
     await hold();
     await page.goto(`${provider.link}markdown/math.md#~raw`);
-    await check("as text");
+    await seen();
     await page.send("Fetch.disable");
     await gone("as text", ".md-raw:not([hidden])");
 
@@ -138,16 +133,46 @@ export default {
     );
     await hold();
     await tap(page, "#to");
-    await check("a layer");
+    await seen();
     await page.send("Fetch.disable");
     await gone("a layer");
 
-    ctx.log("a file that is soon there has none");
+    ctx.log("a plain file: no ring that is seen, or 1 seen for its second");
     await inFrame(page, "win.history.back()");
     await until("the layer goes", () => inFrame<boolean>(page, "!doc.getElementById('agent-tunnel-file')"));
     await page.send("Network.setCacheDisabled", { cacheDisabled: false });
-    await page.evaluate("void (window.__ring = [])");
-    await inFrame(page, "doc.getElementById('to').click()");
-    await noRing(page);
+    await fresh();
+    await inFrame(page, "(() => { const a = doc.getElementById('to'); a.href = 'markdown/footnotes.md'; a.click() })()");
+    await until("the file shows", () =>
+      inFrame<boolean>(
+        page,
+        `!!doc.getElementById('agent-tunnel-file')?.shadowRoot?.querySelector('.md')?.checkVisibility({ visibilityProperty: true })`,
+      ),
+    );
+    await until("no ring is on", () => page.evaluate<boolean>("!document.querySelector('#wait.on')"));
+    const times = await onFor(page);
+    assert(
+      times.every((ms) => ms < 300 || ms >= LEAST_ON_MS),
+      `never seen, or for its second (on for ${times} ms)`,
+    );
+
+    ctx.log("a page that never ends its ring");
+    await page.goto(provider.link);
+    await h1Is(page, "agent-tunnel fixture");
+    // As a renderer from before the ring was the shell's.
+    await page.evaluate("void (window.agentTunnelWait.done = () => Promise.resolve())");
+    await page.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await hold();
+    await inFrame(page, "void win.location.assign(new URL('markdown/footnotes.md', win.location.href))");
+    await until("the ring is on", () => page.evaluate<boolean>("!!document.querySelector('#wait.on')"));
+    await page.send("Fetch.disable");
+    await until("the file shows", () =>
+      inFrame<boolean>(
+        page,
+        `!!doc.querySelector('agent-tunnel-md')?.shadowRoot?.querySelector('.md')?.checkVisibility({ visibilityProperty: true })`,
+      ),
+    );
+    assert(await page.evaluate<boolean>("!!document.querySelector('#wait.on')"), "the ring is still on over it");
+    await until("the shell ends it", () => page.evaluate<boolean>("!document.querySelector('#wait.on')"), 15_000);
   },
 } satisfies Scenario;
