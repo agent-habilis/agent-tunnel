@@ -40,6 +40,7 @@ fn reaches_across(file: &str, text: &str, prose: &[String]) -> bool {
                 string.contains("/web/")
                     || string.contains("/e2e/")
                     || Path::new(string).extension().is_some_and(|one| one == "md")
+                    || is_a_source_above(string)
             }) || includes_a_source_above(&code.join(" "))
         }
         "ts" | "tsx" => code.iter().any(|line| {
@@ -67,9 +68,11 @@ fn includes_a_source_above(code: &str) -> bool {
         })
         // The strings of 1 argument make 1 path: `concat!` can split it.
         .map(|argument| argument.split('"').skip(1).step_by(2).collect::<String>())
-        .any(|path| {
-            path.contains("..") && Path::new(&path).extension().is_some_and(|one| one == "rs")
-        })
+        .any(|path| is_a_source_above(&path))
+}
+
+fn is_a_source_above(path: &str) -> bool {
+    path.contains("..") && Path::new(path).extension().is_some_and(|one| one == "rs")
 }
 
 /// The argument at the start of `rest`: up to the parenthesis that closes a
@@ -268,6 +271,7 @@ mod tests {
             "include_str!(concat!(\"../../agent-tunnel/\", \"src/lib.rs\"))",
             "include!(concat!(\"../\", \"other\", \".rs\"));",
             "const A: &str = include_str!(\n    \"../../x/src/lib.rs\"\n);",
+            "std::fs::read_to_string(\"../agent-tunnel/src/lib.rs\")",
         ] {
             assert!(reaches_across(RUST, text, &names()), "{text}");
         }
