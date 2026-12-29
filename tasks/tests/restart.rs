@@ -1,40 +1,60 @@
 //! The built runner, started as `cargo run` starts it.
 
+#![cfg(unix)]
+
 use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+use std::{env, fs, process};
 
-use xshell::{Shell, cmd};
+/// A new folder, gone also after a panic.
+struct Scratch(PathBuf);
 
+impl Scratch {
+    fn new() -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("a time")
+            .as_nanos();
+        let dir = env::temp_dir().join(format!("tasks-restart-{}-{nanos}", process::id()));
+        fs::create_dir(&dir).expect("a new scratch folder");
+        Self(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.0));
+    }
+}
+
+/// The only `cargo` that the runner can find is an `awk` line, so `audit` prints
+/// what each of its children sees.
 #[test]
 fn a_child_of_the_runner_sees_no_variable_of_cargo_run() {
-    let sh = Shell::new().expect("a shell");
-    let scratch = std::env::temp_dir().join(format!("restart-{}", std::process::id()));
-    sh.create_dir(&scratch).expect("a folder");
-    let cargo = scratch.join("cargo");
-    let seen = scratch.join("seen");
-    sh.write_file(
-        &cargo,
-        "#!/usr/bin/env bun\n\
-         import { appendFileSync } from 'node:fs'\n\
-         appendFileSync(process.env.SEEN, `${process.env.CARGO_PKG_NAME ?? 'unset'}\\n`)\n",
-    )
-    .expect("a fake cargo");
-    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).expect("a mode");
-    let mut path = scratch.clone().into_os_string();
-    path.push(":");
-    path.push(std::env::var_os("PATH").expect("a PATH"));
+    let scratch = Scratch::new();
+    let cargo = scratch.0.join("cargo");
+    let script = r#"#!/usr/bin/awk -f
+BEGIN { print "child <" ENVIRON["CARGO_PKG_NAME"] "> <" ENVIRON["CARGO_MANIFEST_DIR"] ">"; exit }
+"#;
+    fs::write(&cargo, script).expect("the cargo");
+    fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).expect("executable");
 
-    let runner = env!("CARGO_BIN_EXE_tasks");
-    cmd!(sh, "{runner} audit")
+    let output = Command::new(env!("CARGO_BIN_EXE_tasks"))
+        .arg("audit")
+        .env("PATH", &scratch.0)
         .env("CARGO_PKG_NAME", "tasks")
-        .env("SEEN", &seen)
-        .env("PATH", path)
-        .quiet()
-        .ignore_stderr()
-        .run()
-        .expect("the runner runs");
+        .env("CARGO_MANIFEST_DIR", &scratch.0)
+        .output()
+        .expect("the runner starts");
 
-    let seen = sh.read_file(&seen).expect("the fake cargo ran");
-    sh.remove_path(&scratch).expect("removed");
-    assert_ne!(seen, "");
-    assert!(seen.lines().all(|name| name == "unset"), "{seen}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(stdout.contains("child <> <>"), "{stdout:?}, {stderr}");
+    assert!(
+        stdout.lines().all(|line| line == "child <> <>"),
+        "{stdout:?}"
+    );
 }
