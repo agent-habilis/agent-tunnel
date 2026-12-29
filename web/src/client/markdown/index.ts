@@ -97,6 +97,18 @@ const TOO_SLOW = 'This file takes too long to render. It shows as text.'
 const TRY_LONGER = `${TOO_SLOW} Press Rendered to give it longer.`
 const NOT_RENDERED = 'This file could not be rendered. Reload to try again.'
 
+/**
+ * The file's text as the file has it: 1 list item for each line, which keeps its newline. In 1
+ * element, or in blocks or spans of any other kind, a long file is an article to Safari, which
+ * then offers Reader for it. A list whose role is presentation reads as plain text.
+ */
+function rawText(create: (tag: 'ul' | 'li', className: string) => HTMLElement, source: string): HTMLElement {
+  const list = create('ul', 'md-raw')
+  list.setAttribute('role', 'presentation')
+  for (const line of source.split(/(?<=\n)/)) list.appendChild(create('li', '')).textContent = line
+  return list
+}
+
 /** A new worker of the parser, of the realm this module runs in. */
 const spawn = () => new Worker(new URL(MARKDOWN_PARTS.parser, import.meta.url), { type: 'module' }) as Parser
 
@@ -272,8 +284,7 @@ export async function mount(options: Options): Promise<() => void> {
   const toggle = create('div', 'md-switch')
   toggle.setAttribute('role', 'group')
   toggle.setAttribute('aria-label', 'View')
-  const raw = create('pre', 'md-raw')
-  raw.textContent = source
+  const raw = rawText(create, source)
   const buttons = (['Rendered', 'Raw'] as const).map((label) => {
     const button = create('button', '')
     button.type = 'button'

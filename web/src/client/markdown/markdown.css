@@ -246,15 +246,18 @@ pre {
 }
 
 /* The source, as the text view shows a file: on the page, with no panel. */
-pre.md-raw {
+.md-raw {
   margin: 0;
   padding: 0;
-  overflow: visible;
-  border-radius: 0;
-  background: none;
   font: 14px/1.5 var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* A line of it: no bullet, and none of the space between the items of a list in the file. */
+.md-raw > li {
+  display: block;
+  margin: 0;
 }
 
 pre code {
