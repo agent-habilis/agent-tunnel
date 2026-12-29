@@ -284,6 +284,23 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
   const minus = button('md-minus', 'Zoom out', () => press(stepOut(zoom)))
   set(1, { fx: 0, fy: 0, x: 0, y: 0 })
 
+  // A screen that unfolds or turns: the height kept for a zoomed drawing is that of its fitted size,
+  // which goes with the width, and a glide on its way has the old places.
+  let wide = 0
+  const resized = new view.ResizeObserver(() => {
+    const now = box.clientWidth
+    if (!now || now === wide) return
+    const first = !wide
+    wide = now
+    if (first) return
+    arrive()
+    if (zoom === 1) return
+    const fitted = (Math.min(viewport.offsetWidth, width) * image.naturalHeight) / image.naturalWidth
+    viewport.style.height = `${fitted + parseFloat(view.getComputedStyle(viewport).paddingBottom)}px`
+    set(zoom, middle(), true)
+  })
+  signal.addEventListener('abort', () => resized.disconnect(), { once: true })
+
   // At most 1 change for each frame, however many events a gesture sends.
   let next: { zoom: number; anchor: Anchor } | null = null
   const soon = (to: number, anchor: Anchor) => {
@@ -353,4 +370,5 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
   box.classList.add('md-diagram')
   box.querySelector(':scope > .md-copy')?.remove()
   box.prepend(viewport, glider, controls)
+  resized.observe(box)
 }
