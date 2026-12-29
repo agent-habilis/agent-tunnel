@@ -1,0 +1,102 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { Window } from 'happy-dom'
+
+import { PARSER_VERSION } from '../utils/markdown/parse-apart/index.ts'
+import { parse } from '../utils/markdown/parse/index.ts'
+
+const window = new Window({ url: 'https://example.test/share/hash/_site/1/doc.md' })
+const scrolled: string[] = []
+/** How many of the parsers to come say nothing. */
+let silent = 0
+
+class Parser {
+  onmessage: ((event: { data: unknown }) => void) | null = null
+  onerror = null
+  postMessage(source: string) {
+    if (silent > 0) return void silent--
+    queueMicrotask(() => this.onmessage?.({ data: { version: PARSER_VERSION, ...parse(source) } }))
+  }
+  terminate() {}
+}
+
+const GLOBALS = { window, MARKDOWN_TOKENS: '', MARKDOWN_PARTS: {}, Worker: Parser }
+const before = new Map<string, unknown>()
+let mount: typeof import('./index.ts').mount
+
+beforeAll(async () => {
+  for (const [name, value] of Object.entries(GLOBALS)) {
+    before.set(name, (globalThis as Record<string, unknown>)[name])
+    ;(globalThis as Record<string, unknown>)[name] = value
+  }
+  window.HTMLElement.prototype.scrollIntoView = function (this: { id: string; getAttribute: (n: string) => string | null }) {
+    scrolled.push(this.id || this.getAttribute('name')!)
+  }
+  ;({ mount } = await import('./index.ts'))
+})
+afterAll(() => {
+  for (const [name, value] of before) (globalThis as Record<string, unknown>)[name] = value
+})
+
+async function open(source: string, hash = '') {
+  const document = window.document as unknown as Document
+  const host = document.createElement('div')
+  document.body.append(host)
+  const url = new URL(`https://example.test/share/hash/_site/1/doc.md${hash}`)
+  const hashes: string[] = []
+  const mounted = mount({ host, source, url, setHash: (next) => hashes.push(next) })
+  const root = () => host.shadowRoot!
+  const click = (selector: string) => (root().querySelector(selector) as HTMLElement).click()
+  scrolled.length = 0
+  return {
+    host,
+    mounted,
+    root,
+    click,
+    hashes,
+    buttons: () => [...root().querySelectorAll<HTMLButtonElement>('.md-switch button')],
+  }
+}
+
+test('a heading whose own words start as our prefix does is reached', async () => {
+  const { mounted, click } = await open('Start.\n\n## User content example\n\n[go](#user-content-example)')
+  await mounted
+  click('p a')
+  expect(scrolled).toEqual(['user-content-user-content-example'])
+})
+
+test('an image that loads after a click keeps the place the reader chose', async () => {
+  const { mounted, root, click } = await open('Start.\n\n![i](a.png)\n\n## First\n\n## Second\n\n[go](#second)', '#first')
+  const image = () => root().querySelector('img')!
+  const place = await mounted
+  Object.defineProperty(image(), 'complete', { value: false, configurable: true })
+  place()
+  click('p a')
+  scrolled.length = 0
+  image().dispatchEvent(new (window as unknown as typeof globalThis).Event('load'))
+  expect(scrolled).toEqual(['user-content-second'])
+})
+
+test('a page that comes back renders the file whose parser it ended', async () => {
+  silent = 1
+  const { mounted, root } = await open('Start.\n\n# Title')
+  window.dispatchEvent(new window.Event('pagehide'))
+  await mounted
+  expect(root().querySelector('article')).toBe(null)
+  const back = new window.Event('pageshow')
+  Object.defineProperty(back, 'persisted', { value: true })
+  window.dispatchEvent(back)
+  await Bun.sleep(10)
+  expect(root().querySelector('article h1')?.textContent).toBe('Title')
+})
+
+test('a file too slow to parse can be asked for again, with longer to do it', async () => {
+  silent = 1
+  const { mounted, root, buttons } = await open('Start.\n\n# Title')
+  await mounted
+  expect(root().querySelector('.md-note')?.textContent).toContain('too long')
+  expect(buttons()[0]!.disabled).toBe(false)
+  buttons()[0]!.click()
+  await Bun.sleep(10)
+  expect(root().querySelector('article h1')?.textContent).toBe('Title')
+  expect(root().querySelector('.md-note')).toBe(null)
+}, 15_000)

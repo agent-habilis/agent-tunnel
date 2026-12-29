@@ -4,7 +4,7 @@
  * Everything is in a shadow root, so the page's styles and ids and ours do
  * not meet.
  */
-import { isRaw, targetId } from '../utils/markdown/address/index.ts'
+import { findTarget, isRaw, targetIds } from '../utils/markdown/address/index.ts'
 import { drawDiagrams } from './diagrams.ts'
 import { drawAlerts } from '../utils/markdown/alerts/index.ts'
 import { HOST_TAG, SOURCE_ID } from '../utils/markdown/assets/index.ts'
@@ -17,7 +17,7 @@ import { addHeadingAnchors } from '../utils/markdown/headings/index.ts'
 import { highlighted } from '../utils/markdown/highlight/index.ts'
 import { RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
 import { rewriteLinks } from '../utils/markdown/links/index.ts'
-import { parseApart, type Parser } from '../utils/markdown/parse-apart/index.ts'
+import { PARSE_LIMIT_MS, PARSE_RETRY_MS, parseApart, type Parser } from '../utils/markdown/parse-apart/index.ts'
 import type { Parsed } from '../utils/markdown/parse/index.ts'
 import { sanitize } from '../utils/markdown/sanitize/index.ts'
 import { siteRequest } from '../utils/route/index.ts'
@@ -65,16 +65,18 @@ async function extras({ html, frontMatter }: Parsed, source: string): Promise<Ex
 
 const RELOAD = 'A part of the page did not load. Reload to try again.'
 const TOO_SLOW = 'This file takes too long to render. It shows as text.'
+const TRY_LONGER = `${TOO_SLOW} Press Rendered to give it longer.`
 const NOT_RENDERED = 'This file could not be rendered. Reload to try again.'
 
 /** A new worker of the parser, of the realm this module runs in. */
 const spawn = () => new Worker(new URL(MARKDOWN_PARTS.parser, import.meta.url), { type: 'module' }) as Parser
 
-function note(before: Element, text: string): void {
+function note(before: Element, text: string): HTMLElement {
   const line = before.ownerDocument.createElement('p')
   line.className = 'md-note'
   line.textContent = text
   before.before(line)
+  return line
 }
 
 /** The front matter as a table above the file; as its source, if it cannot be one. */
@@ -193,7 +195,13 @@ function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL, signal: AbortS
 
 /** Draw the file into `options.host`. Returns what scrolls to its place, once the host is in the page. */
 export async function mount(options: Options): Promise<() => void> {
-  const { host, source, url, setHash } = options
+  const { host, source } = options
+  // With the fragment of the reader's last choice: what is scrolled to again is that.
+  const url = new URL(options.url.href)
+  const setHash = (hash: string) => {
+    url.hash = hash
+    options.setHash(hash)
+  }
   const doc = host.ownerDocument
   const view = doc.defaultView!
   const root = host.attachShadow({ mode: 'open' })
@@ -246,11 +254,20 @@ export async function mount(options: Options): Promise<() => void> {
   host.addEventListener(FILE_LAYER_DROPPED, () => mine.abort())
   view.addEventListener('pagehide', leave, { signal: mine.signal })
 
+  let limit = PARSE_LIMIT_MS
+  let slow: HTMLElement | null = null
   const read = async () => {
     stop = new AbortController()
+    slow?.remove()
     try {
-      const parsed = await parseApart(source, spawn, stop.signal)
+      const parsed = await parseApart(source, spawn, stop.signal, limit)
       if (parsed === 'cancelled') return
+      if (parsed === 'slow' && limit === PARSE_LIMIT_MS) {
+        limit = PARSE_RETRY_MS
+        wanted = false
+        slow = note(raw, TRY_LONGER)
+        return
+      }
       if (typeof parsed === 'string') return giveUp(parsed === 'failed' ? NOT_RENDERED : TOO_SLOW)
       ready = { parsed, loaded: await extras(parsed, source) }
     } catch (error) {
@@ -289,11 +306,22 @@ export async function mount(options: Options): Promise<() => void> {
     buttons[1]!.setAttribute('aria-pressed', String(asRaw))
   }
 
-  buttons[0]!.addEventListener('click', () => {
-    setHash('')
+  const render = () => {
     wanted = true
     void prepare().then(() => wanted && ready && show(false))
+  }
+  buttons[0]!.addEventListener('click', () => {
+    setHash('')
+    render()
   })
+  // Back from the browser's own cache: leaving the page ended a parser still at work.
+  view.addEventListener(
+    'pageshow',
+    (event) => {
+      if ((event as PageTransitionEvent).persisted && wanted && !rendered) render()
+    },
+    { signal: mine.signal },
+  )
   buttons[1]!.addEventListener('click', () => {
     show(true)
     setHash('#~raw')
@@ -335,7 +363,7 @@ export async function mount(options: Options): Promise<() => void> {
     }
     scrollToPlace(root, url.hash)
     // Images above the heading move it: again when they are in.
-    if (targetId(url.hash) === null) return
+    if (targetIds(url.hash).length === 0) return
     for (const image of root.querySelectorAll('img')) {
       if (!image.complete) image.addEventListener('load', () => scrollToPlace(root, url.hash), { once: true })
     }
@@ -357,8 +385,7 @@ export async function mount(options: Options): Promise<() => void> {
 
 /** Show the place a fragment names, opening the sections around it. */
 function scrollToPlace(root: ShadowRoot, hash: string): void {
-  const id = targetId(hash)
-  const target = id === null ? null : root.getElementById(id)
+  const target = findTarget(root, hash)
   if (!target) return
   for (let section = target.closest('details'); section; section = section.parentElement?.closest('details') ?? null) {
     section.open = true
