@@ -1,5 +1,5 @@
 import type { Page } from "../lib/chrome";
-import type { Scenario } from "../lib/scenario";
+import type { Context, Scenario } from "../lib/scenario";
 import { SAMPLE_SITE } from "../lib/scenario";
 import { cpSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,6 +31,103 @@ const seen = (page: Page) =>
       stray: [doc, window.parent.document].flatMap((d) => [...d.querySelectorAll('[id^="md-diagram"], [id^="dmd-diagram"], [id^="imd-diagram"]')]).length,
     }))(${ROOT})`,
   );
+
+/** Which of +, − and 1:1 of the first diagram are off. */
+const off = (page: Page) =>
+  inFrame<boolean[]>(
+    page,
+    `[...${ROOT}.querySelectorAll('.md-diagram')][0].querySelectorAll('.md-zoom > button:not(.md-copy)').values().map((b) => b.getAttribute('aria-disabled') === 'true').toArray()`,
+  );
+const press = (page: Page, i: number) =>
+  inFrame(page, `${ROOT}.querySelector('.md-diagram').querySelectorAll('.md-zoom > button:not(.md-copy)')[${i}].click()`);
+
+type State = { width: number; scrolled: number; left: number; page: number; x: number; y: number };
+
+/** The first diagram and its place on the screen. */
+const state = async (page: Page): Promise<State> => ({
+  ...(await inFrame<Omit<State, "page">>(
+    page,
+    `((root) => {
+      const viewport = root.querySelector('.md-viewport')
+      const rect = viewport.getBoundingClientRect()
+      const frame = win.frameElement.getBoundingClientRect()
+      return { width: viewport.querySelector('img').getBoundingClientRect().width, scrolled: root.host.scrollTop, left: viewport.scrollLeft, x: frame.left + rect.left + rect.width / 2, y: frame.top + rect.top + rect.height / 2 }
+    })(${ROOT})`,
+  )),
+  page: await page.evaluate<number>("visualViewport.scale"),
+});
+
+const touch = (page: Page, type: "touchStart" | "touchMove" | "touchEnd", points: [number, number][]) =>
+  page.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+
+/** 2 fingers around the middle, from `from` to `to` apart; the second lands after the first and leaves before it. */
+async function pinch(page: Page, { x, y }: State, from: number, to: number) {
+  await touch(page, "touchStart", [[x - from / 2, y]]);
+  await touch(page, "touchStart", [
+    [x - from / 2, y],
+    [x + from / 2, y],
+  ]);
+  for (let step = 1; step <= 8; step++) {
+    const apart = from + ((to - from) * step) / 8;
+    await touch(page, "touchMove", [
+      [x - apart / 2, y],
+      [x + apart / 2, y],
+    ]);
+    await Bun.sleep(30);
+  }
+  await touch(page, "touchMove", [[x - to / 2, y]]);
+  await touch(page, "touchEnd", []);
+  await Bun.sleep(200);
+}
+
+async function buttonsAndFingers(ctx: Context, page: Page) {
+  ctx.log("the buttons say what they can do, and 2 fingers zoom the diagram");
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
+  await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  // From the folder's own page: the file's own page is what the last step left.
+  await inFrame(
+    page,
+    "void win.location.assign(new URL('/share/_site/' + location.pathname.split('/')[2] + '/' + win.location.pathname.split('/')[4] + '/', location.origin))",
+  );
+  await h1Is(page, "agent-tunnel fixture");
+  await inFrame(
+    page,
+    `(() => { const a = doc.createElement('a'); a.href = 'markdown/mermaid.md'; doc.body.append(a); a.click() })()`,
+  );
+  await until("it draws", async () => (await seen(page)).images > 3, 40_000);
+  assertEqual(await off(page), [false, true, true], "at the fitted size, only + is on");
+  await press(page, 0);
+  assertEqual(await off(page), [false, false, false], "zoomed in, all are on");
+  for (let i = 0; i < 6; i++) await press(page, 0);
+  assertEqual(await off(page), [true, false, false], "at the largest, + is off");
+  await press(page, 2);
+  assertEqual(await off(page), [false, true, true], "fitted again");
+  const { data } = (await page.send("Page.captureScreenshot")) as { data: string };
+  writeFileSync(join(ctx.folder("shot", {}), "phone.png"), Buffer.from(data, "base64"));
+
+  const before = await state(page);
+  await pinch(page, before, 60, 240);
+  const after = await state(page);
+  assert(after.width > before.width * 2.5, `2 fingers grow the diagram (${before.width} to ${after.width})`);
+  assertEqual(after.page, 1, "and not the page");
+  assert(after.left > 0, `around the point between them (scrolled ${after.left})`);
+  assertEqual(await off(page), [false, false, false], "the buttons follow");
+  await pinch(page, after, 240, 20);
+  assertEqual(await off(page), [false, true, true], "2 fingers come back to the fitted size");
+
+  const still = await state(page);
+  await touch(page, "touchStart", [[still.x, still.y]]);
+  for (let step = 1; step <= 8; step++) {
+    await touch(page, "touchMove", [[still.x, still.y - step * 30]]);
+    await Bun.sleep(30);
+  }
+  await touch(page, "touchEnd", []);
+  await until("1 finger scrolls the page", async () => (await state(page)).scrolled > still.scrolled + 50);
+  await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await page.send("Emulation.clearDeviceMetricsOverride");
+  await inFrame(page, "win.history.back()");
+  await h1Is(page, "agent-tunnel fixture");
+}
 
 export default {
   name: "folder-markdown-diagrams",
@@ -71,6 +168,7 @@ export default {
         page,
         `((box) => {
           const [zoomIn, , fit] = box.querySelectorAll('.md-zoom > button:not(.md-copy)')
+          zoomIn.scrollIntoView({ block: 'center' })
           const image = box.querySelector('img')
           const width = image.getBoundingClientRect().width
           zoomIn.click()
@@ -96,6 +194,8 @@ export default {
         await h1Is(page, "agent-tunnel fixture");
       }
     }
+
+    await buttonsAndFingers(ctx, page);
 
     ctx.log("diagrams past the limits");
     await inFrame(

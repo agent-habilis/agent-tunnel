@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 
-import { commaColor, standalone, tooSlow } from './index.ts'
+import { clampZoom, commaColor, standalone, tooSlow, ZOOM_MAX } from './index.ts'
 
 const view = new Window() as unknown as typeof globalThis & globalThis.Window
 
@@ -28,4 +28,8 @@ test('a slow layout is bounded, others are not by this', () => {
   expect(tooSlow(['---', 'config:', '  layout: swimlane', '---', 'flowchart LR', ...lines(100)].join('\n'))).toBe(true)
   expect(tooSlow(['venn-beta', ...lines(10)].join('\n'))).toBe(false)
   expect(tooSlow(['flowchart LR', ...lines(100)].join('\n'))).toBe(false)
+})
+
+test('a zoom stays between the fitted size and the largest', () => {
+  expect([clampZoom(0.2), clampZoom(1.0000001), clampZoom(2), clampZoom(99)]).toEqual([1, 1, 2, ZOOM_MAX])
 })

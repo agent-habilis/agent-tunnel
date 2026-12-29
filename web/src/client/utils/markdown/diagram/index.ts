@@ -49,3 +49,11 @@ export function tooSlow(source: string): boolean {
   const statements = source.split(/[\n;]/).filter((line) => line.trim() !== '').length
   return SLOW.some(({ kind, max }) => statements > max && kind.test(source))
 }
+
+export const ZOOM_MAX = 8
+
+/** A zoom between the fitted size and the largest; `1` when a step back lands next to it. */
+export function clampZoom(zoom: number): number {
+  const clamped = Math.min(ZOOM_MAX, Math.max(1, zoom))
+  return clamped < 1.001 ? 1 : clamped
+}

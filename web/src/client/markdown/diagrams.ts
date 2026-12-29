@@ -3,7 +3,15 @@
  * reaches the page as pixels, never as elements, and its styles, links and
  * fonts stay inside them.
  */
-import { commaColor, DIAGRAMS_MAX, SOURCE_MAX, standalone, tooSlow } from '../utils/markdown/diagram/index.ts'
+import {
+  clampZoom,
+  commaColor,
+  DIAGRAMS_MAX,
+  SOURCE_MAX,
+  standalone,
+  tooSlow,
+  ZOOM_MAX,
+} from '../utils/markdown/diagram/index.ts'
 
 type Part = typeof import('./parts/diagrams.ts')
 
@@ -103,50 +111,121 @@ async function drawOne(box: Element, block: Element, source: string, { host, loa
   block.setAttribute('hidden', '')
 }
 
-const ZOOM_MAX = 8
+/** A point of the drawing, as a share of its width and height, and where on screen to put it. */
+type Anchor = { fx: number; fy: number; x: number; y: number }
 
-/** `image` in a box that zooms with buttons or a pinch of a trackpad, and pans as a scroll or a drag. */
+/**
+ * `image` in a box that zooms with buttons, 2 fingers or a pinch of a
+ * trackpad, and pans as a scroll or a drag.
+ */
 function zoomable(box: Element, image: HTMLImageElement, width: number, signal: AbortSignal): void {
   const doc = box.ownerDocument
+  const view = doc.defaultView!
   const viewport = doc.createElement('div')
   viewport.className = 'md-viewport'
   viewport.append(image)
   const controls = doc.createElement('div')
   controls.className = 'md-zoom'
+  const button = (className: string, name: string, text: string, press: () => void) => {
+    const element = doc.createElement('button')
+    element.type = 'button'
+    element.className = className
+    element.textContent = text
+    element.setAttribute('aria-label', name)
+    element.addEventListener(
+      'click',
+      () => {
+        // Off, and still focused: the focus does not jump away when a button turns off.
+        if (element.getAttribute('aria-disabled') !== 'true') press()
+      },
+      { signal },
+    )
+    controls.append(element)
+    return element
+  }
   let zoom = 1
-  const set = (next: number) => {
-    const to = Math.min(ZOOM_MAX, Math.max(1, next))
+  const anchorAt = (x: number, y: number): Anchor => {
+    const rect = image.getBoundingClientRect()
+    return { fx: (x - rect.left) / rect.width, fy: (y - rect.top) / rect.height, x, y }
+  }
+  const middle = (): Anchor => {
+    const rect = viewport.getBoundingClientRect()
+    return anchorAt(rect.left + rect.width / 2, rect.top + rect.height / 2)
+  }
+  const set = (next: number, anchor: Anchor) => {
+    const to = clampZoom(next)
     // The box keeps its height while the drawing grows in it.
     if (zoom === 1 && to > 1) viewport.style.height = `${viewport.offsetHeight}px`
     zoom = to
     if (zoom === 1) viewport.style.height = ''
     viewport.toggleAttribute('data-zoomed', zoom > 1)
     image.style.width = `calc(min(100%, ${width}px) * ${zoom})`
+    // The anchor's point of the drawing goes back under the pointer or the fingers.
+    const rect = image.getBoundingClientRect()
+    viewport.scrollBy(rect.left + anchor.fx * rect.width - anchor.x, rect.top + anchor.fy * rect.height - anchor.y)
+    plus.setAttribute('aria-disabled', String(zoom >= ZOOM_MAX))
+    minus.setAttribute('aria-disabled', String(zoom <= 1))
+    fit.setAttribute('aria-disabled', String(zoom <= 1))
   }
-  for (const [label, name, to] of [
-    ['+', 'Zoom in', () => zoom * 1.5],
-    ['−', 'Zoom out', () => zoom / 1.5],
-    ['1:1', 'Fit', () => 1],
-  ] as const) {
-    const button = doc.createElement('button')
-    button.type = 'button'
-    button.textContent = label
-    button.setAttribute('aria-label', name)
-    button.addEventListener('click', () => set(to()), { signal })
-    controls.append(button)
+  const plus = button('md-icon md-plus', 'Zoom in', '', () => set(zoom * 1.5, middle()))
+  const minus = button('md-icon md-minus', 'Zoom out', '', () => set(zoom / 1.5, middle()))
+  const fit = button('md-fit', 'Fit', '1:1', () => set(1, middle()))
+  set(1, { fx: 0, fy: 0, x: 0, y: 0 })
+
+  // At most 1 change for each frame, however many events a gesture sends.
+  let next: { zoom: number; anchor: Anchor } | null = null
+  const soon = (to: number, anchor: Anchor) => {
+    if (!next) {
+      view.requestAnimationFrame(() => {
+        const { zoom: wanted, anchor: at } = next!
+        next = null
+        set(wanted, at)
+      })
+    }
+    next = { zoom: to, anchor }
   }
-  set(1)
   viewport.addEventListener(
     'wheel',
     (event) => {
       // A pinch on a trackpad comes as a wheel with Control; a plain wheel scrolls.
       if (!event.ctrlKey) return
       event.preventDefault()
-      set(zoom * Math.exp(-event.deltaY / 100))
+      soon((next?.zoom ?? zoom) * Math.exp(-event.deltaY / 100), anchorAt(event.clientX, event.clientY))
     },
     { passive: false, signal },
   )
-  // A finger pans by the browser's own scroll; a mouse drags.
+
+  // 2 fingers zoom and move the drawing; 1 is the browser's own scroll.
+  let pinch: { ids: string; apart: number; zoom: number; fx: number; fy: number } | null = null
+  const fingers = (event: TouchEvent) => {
+    const [a, b] = event.targetTouches
+    if (!a || !b) {
+      pinch = null
+      return
+    }
+    // Not the page's zoom. A scroll already under way can not be stopped.
+    if (event.cancelable) event.preventDefault()
+    const apart = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+    const x = (a.clientX + b.clientX) / 2
+    const y = (a.clientY + b.clientY) / 2
+    const ids = `${a.identifier} ${b.identifier}`
+    // Other fingers, or the first 2: from here, so nothing jumps.
+    if (pinch?.ids !== ids) {
+      const { fx, fy } = anchorAt(x, y)
+      pinch = { ids, apart: apart || 1, zoom, fx, fy }
+      return
+    }
+    soon((pinch.zoom * apart) / pinch.apart, { fx: pinch.fx, fy: pinch.fy, x, y })
+  }
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) {
+    viewport.addEventListener(type, fingers, { passive: false, signal })
+  }
+  // Safari zooms the page by its own gesture events, whatever `touch-action` says.
+  for (const type of ['gesturestart', 'gesturechange']) {
+    viewport.addEventListener(type, (event) => event.preventDefault(), { signal })
+  }
+
+  // A mouse drags.
   viewport.addEventListener(
     'pointerdown',
     (down) => {
