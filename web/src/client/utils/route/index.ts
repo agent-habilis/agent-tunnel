@@ -134,3 +134,13 @@ export function legacyPath(pathname: string): string | null {
   if (pathname === '/app/share' || pathname === '/app/share/') return HOME_PATH
   return pathname.startsWith('/app/') ? `${SHARE_PREFIX}${pathname.slice('/app/'.length)}` : null
 }
+
+/** The last name of a path, decoded; as written where a `%` of it is no escape. */
+export function fileName(path: string): string {
+  const name = path.split('?', 1)[0]!.split('/').at(-1) ?? ''
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
+}

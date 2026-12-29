@@ -15,7 +15,6 @@ import {
   sameBytes,
   type Keeping,
 } from './utils/kept/index.ts'
-import { OWN_DIRECTORY } from './utils/markdown/assets/index.ts'
 import { isMarkdown } from './utils/markdown/kind/index.ts'
 import {
   isForgetRequest,
@@ -26,7 +25,7 @@ import {
   type WorkerSignal,
 } from './utils/messages.ts'
 import { contentType } from './utils/mime.ts'
-import { frameUrlFor, isShellOf, siteLocation, siteRequest, type SiteRequest } from './utils/route/index.ts'
+import { fileName, frameUrlFor, isShellOf, siteLocation, siteRequest, type SiteRequest } from './utils/route/index.ts'
 
 declare const self: ServiceWorkerGlobalScope
 /** The files of this build's Markdown renderer, from the build. */
@@ -55,7 +54,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin) return
   // Ours, though a frame's page asks: the renderer of its Markdown.
-  if (url.pathname.startsWith(OWN_DIRECTORY) && MARKDOWN_FILES.includes(url.pathname)) return
+  if (MARKDOWN_FILES.includes(url.pathname)) return
   const site = siteRequest(url)
   if (site) {
     if (event.request.destination === 'document') {
@@ -89,16 +88,13 @@ async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
   const response = await viaShell(request, site)
   // A form post, or a request for a part of the file, gets what the server says.
   if (request.method !== 'GET' || request.headers.has('range')) return response
-  return (await markdownAnswer(fileName(site), response)) ?? response
-}
-
-function fileName({ path }: SiteRequest): string {
-  return safeDecode(path.split('?', 1)[0]!.split('/').at(-1) ?? '')
+  return (await markdownAnswer(fileName(site.path), response)) ?? response
 }
 
 /** The page that shows `response` rendered, or `null` where the file itself is the answer. */
 async function markdownAnswer(name: string, response: Response): Promise<Response | null> {
-  if (!response.ok || !isMarkdown(name, response.headers.get('content-type'))) return null
+  // 200 only: a 206 is a part of the file.
+  if (response.status !== 200 || !isMarkdown(name, response.headers.get('content-type'))) return null
   // A download stays one.
   if (/^\s*attachment/i.test(response.headers.get('content-disposition') ?? '')) return null
   // Counted as it is read: an answer that came compressed says no length.
@@ -121,7 +117,7 @@ async function answer(event: FetchEvent, site: SiteRequest): Promise<Response> {
   const url = new URL(request.url)
   const opened = request.mode === 'navigate' && request.method === 'GET'
   const file = url.pathname.split('/').at(-1) ?? ''
-  const name = safeDecode(file)
+  const name = fileName(url.pathname)
   // An image needs nothing from the tunnel to show: its <img> asks for the file.
   if (opened && file !== '' && pageKind(contentType(name)) === 'image') return htmlPage(imagePage(name, file))
   const response = await kept(event, site, opened)
@@ -136,31 +132,21 @@ async function answer(event: FetchEvent, site: SiteRequest): Promise<Response> {
 }
 
 /**
- * What a rendered file may do: run our renderer, and show images and media
+ * What a rendered file may do: run the files of our renderer, and show images
  * from anywhere. Nothing else, whatever got past the sanitizer.
  */
 function markdownPolicy(): Record<string, string> {
-  const own = `${self.location.origin}${OWN_DIRECTORY}`
+  const scripts = MARKDOWN_FILES.map((file) => `${self.location.origin}${file}`).join(' ')
   return {
     'content-security-policy': [
       "default-src 'none'",
-      `script-src ${own}`,
-      `font-src ${own}`,
+      `script-src ${scripts}`,
       "style-src 'unsafe-inline'",
-      "img-src 'self' data: blob: https: http:",
-      "media-src 'self' data: blob: https: http:",
+      "img-src 'self' data: https: http:",
       "base-uri 'none'",
       "form-action 'none'",
       "object-src 'none'",
     ].join('; '),
-  }
-}
-
-function safeDecode(text: string): string {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
   }
 }
 
