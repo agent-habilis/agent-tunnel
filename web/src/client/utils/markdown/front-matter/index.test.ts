@@ -21,3 +21,10 @@ test('a value that holds itself ends', () => {
   loop['loop'] = loop
   expect(table(loop)).toContain('…')
 })
+
+test('aliases repeat neither cells nor text without end', () => {
+  const keys = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`k${i}`, 'x'.repeat(1000)]))
+  const drawn = frontMatterTable({ a: Array(3000).fill(keys) }, doc)!
+  expect(drawn.querySelectorAll('th, td').length).toBeLessThan(4100)
+  expect(drawn.textContent!.length).toBeLessThanOrEqual(512 * 1024)
+})
