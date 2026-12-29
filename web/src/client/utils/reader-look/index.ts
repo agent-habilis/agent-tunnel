@@ -1,3 +1,5 @@
+import { shellLinkFor } from '../route/index.ts'
+
 /**
  * Safari offers Reader for what it finds when it looks at a page, which it does
  * once, a while after the address of the top page changes. No markup of a
@@ -9,23 +11,64 @@ export const LOOK_MS = 2000
 /** The event of a frame's window: the shell's address names another file now. */
 export const FILE_MOVED = 'agent-tunnel-moved'
 
-type Shell = Window & { agentTunnelMovedAt?: number }
+type Shell = Window & { agentTunnelMovedAt?: number; agentTunnelMovedTo?: string }
+
+/**
+ * The shell that `view` is in, where Safari looks at it: `null` in another
+ * browser, which has no Reader, and for a page that has no shell or is kept
+ * apart from it.
+ */
+function shellOf(view: Window): Shell | null {
+  // Safari alone has it.
+  if (!('GestureEvent' in view)) return null
+  try {
+    const shell = view.top as Shell | null
+    // A file in a frame of a shared page is not what the shell's address names.
+    return shell && shell !== view && view.parent === shell && shell.location.href ? shell : null
+  } catch {
+    return null
+  }
+}
 
 /** The shell changed the address that the reader, and Safari, see. */
 export function noteMove(shell: Window): void {
   ;(shell as Shell).agentTunnelMovedAt = shell.performance.now()
+  ;(shell as Shell).agentTunnelMovedTo = shell.location.href
 }
 
-/** What is left of Safari's look in the shell of `view`, in ms: 0 for a browser that is not Safari. */
+/** The address of `shell` at its last noted move. */
+export function movedTo(shell: Window): string | undefined {
+  return (shell as Shell).agentTunnelMovedTo
+}
+
+/**
+ * A file's own page starts. The shell's address names it from now, not from
+ * the page's load, which a slow image holds back.
+ */
+export function moveAtStart(view: Window, url: URL): void {
+  const shell = shellOf(view)
+  const link = shell && shellLinkFor(url)
+  if (!shell || !link || link === shell.location.pathname + shell.location.search + shell.location.hash) return
+  shell.history.replaceState(null, '', link)
+  noteMove(shell)
+}
+
+/** The whole shell of `view` came back from the browser's cache: Safari looks again. */
+export function noteShown(view: Window): void {
+  const shell = shellOf(view)
+  if (shell) noteMove(shell)
+}
+
+/** Whether the shell's address is the one of the file at `url`: not of a file that loads in its place. */
+export function isNamed(view: Window, url: URL): boolean {
+  const shell = shellOf(view)
+  const link = shellLinkFor(url)
+  return !shell || !link || link.split('#')[0] === shell.location.pathname + shell.location.search
+}
+
+/** What is left of Safari's look in the shell of `view`, in ms. */
 export function lookLeft(view: Window): number {
-  // Safari alone has it, and Reader.
-  if (!('GestureEvent' in view)) return 0
-  try {
-    const shell = view.top as Shell | null
-    if (!shell || shell === view) return 0
-    // A shell that changed nothing yet was looked at from its load: 0 on its clock.
-    return Math.max(0, (shell.agentTunnelMovedAt ?? 0) + LOOK_MS - shell.performance.now())
-  } catch {
-    return 0
-  }
+  const shell = shellOf(view)
+  // A shell that changed nothing yet was looked at from its load: 0 on its clock.
+  return shell ? Math.max(0, (shell.agentTunnelMovedAt ?? 0) + LOOK_MS - shell.performance.now()) : 0
 }

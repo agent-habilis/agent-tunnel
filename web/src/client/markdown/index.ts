@@ -17,7 +17,7 @@ import { frontMatterTable } from '../utils/markdown/front-matter/index.ts'
 import { addHeadingAnchors } from '../utils/markdown/headings/index.ts'
 import { highlighted } from '../utils/markdown/highlight/index.ts'
 import { shellSign } from '../utils/loading-sign/index.ts'
-import { FILE_MOVED, lookLeft, noteMove } from '../utils/reader-look/index.ts'
+import { FILE_MOVED, isNamed, lookLeft, moveAtStart, noteShown } from '../utils/reader-look/index.ts'
 import { RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
 import { tooDeep } from '../utils/markdown/too-heavy/index.ts'
 import { rewriteLinks } from '../utils/markdown/links/index.ts'
@@ -261,6 +261,7 @@ export async function mount(options: Options): Promise<() => void> {
   const { host, source } = options
   // With the fragment of the reader's last choice: what is scrolled to again is that.
   const url = new URL(options.url.href)
+  if (!host.hasAttribute('data-layer')) moveAtStart(host.ownerDocument.defaultView!, url)
   const setHash = (hash: string) => {
     url.hash = hash
     options.setHash(hash)
@@ -373,16 +374,24 @@ export async function mount(options: Options): Promise<() => void> {
       article.inert = true
     } else article.setAttribute('data-held', '')
     article.hidden = false
-    signSoon()
-    await looked()
-    await unsign()
+    // A move's other listeners go first: a layer that Back covers drops the ring.
+    await after(0)
+    // The file being left: what loads in its place has the ring, and covers this one.
+    while (!isNamed(view, url) && !covered() && !mine.signal.aborted) await after(100)
+    if (!covered()) {
+      signSoon()
+      await looked()
+      await unsign()
+    }
     if (mine.signal.aborted) return
     staged = null
     article.removeAttribute('data-staged')
     article.removeAttribute('data-held')
     article.inert = false
     show(!wanted)
-    if (!root.activeElement && !host.hasAttribute('data-hidden')) focused?.focus({ preventScroll: true })
+    // Not from the layer over this page, which has the focus by now.
+    const elsewhere = doc.activeElement && doc.activeElement !== doc.body && doc.activeElement !== host
+    if (!root.activeElement && !elsewhere && !covered()) focused?.focus({ preventScroll: true })
   }
 
   /** Draw what the article holds, then let it be seen. */
@@ -410,11 +419,6 @@ export async function mount(options: Options): Promise<() => void> {
       })
       .catch((error: unknown) => console.error(error))
     await Promise.race([drawn, deadline()])
-    // A file's own page: the shell changes its address at the load, which a small file can be drawn before.
-    if (!host.hasAttribute('data-layer') && doc.readyState !== 'complete') {
-      const loaded = new Promise<void>((resolve) => view.addEventListener('load', () => view.setTimeout(resolve), { once: true }))
-      await Promise.race([loaded, deadline()])
-    }
     await looked()
     await unsign()
     // Dropped while it was drawn: what scrolls may show another file by now.
@@ -481,27 +485,21 @@ export async function mount(options: Options): Promise<() => void> {
   const unseen = () => {
     if (host.hasAttribute('data-hidden')) return
     // Covered and back within a hold: its ring went with the cover.
-    if (staged) return signSoon()
+    if (staged) return isNamed(view, url) ? signSoon() : undefined
     if (rendered && !rendered.hidden && lookLeft(view) > 0) staged = hold(rendered)
   }
   const uncovered = new view.MutationObserver(unseen)
   uncovered.observe(host, { attributeFilter: ['data-hidden'] })
   mine.signal.addEventListener('abort', () => uncovered.disconnect())
   view.addEventListener(FILE_MOVED, unseen, { signal: mine.signal })
-  view.top?.addEventListener(
-    'pageshow',
-    (event) => {
-      if (!(event as PageTransitionEvent).persisted) return
-      noteMove(view.top!)
-      unseen()
-    },
-    { signal: mine.signal },
-  )
   // Back from the browser's own cache: leaving the page ended a parser still at work.
   view.addEventListener(
     'pageshow',
     (event) => {
-      if ((event as PageTransitionEvent).persisted && wanted && !rendered) render()
+      if (!(event as PageTransitionEvent).persisted) return
+      noteShown(view)
+      if (wanted && !rendered) render()
+      else unseen()
     },
     { signal: mine.signal },
   )
