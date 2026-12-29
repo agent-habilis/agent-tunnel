@@ -126,6 +126,8 @@ async function drawOne(box: Element, block: Element, source: string, { host, loa
 const CORNER = 8
 /** How long a press of + or − takes to reach its size. */
 const GLIDE_MS = 200
+/** The least change of width that a zoomed drawing's box takes a new height for: more than a scrollbar. */
+const RESIZE_MIN = 20
 
 /** A point of the drawing, as a share of its width and height, and where on screen to put it. */
 type Anchor = { fx: number; fy: number; x: number; y: number }
@@ -252,7 +254,9 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
   // The point of the drawing the reader has in the middle, and the scroll it was read at. A change of
   // width lays out before the page hears of it, so it can not be read then.
   let held = { fx: 0.5, fy: 0.5, left: 0, top: 0 }
+  /** The width of the box as last heard of, and the one its kept height was set at. */
   let wide = 0
+  let sized = 0
   const hold = () => {
     const { fx, fy } = middle()
     held = { fx, fy, left: viewport.scrollLeft, top: viewport.scrollTop }
@@ -261,7 +265,10 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     arrive()
     const to = clampZoom(next)
     // The box keeps its height while the drawing grows in it.
-    if (zoom === 1 && to > 1) viewport.style.height = `${viewport.getBoundingClientRect().height}px`
+    if (zoom === 1 && to > 1) {
+      sized = box.clientWidth
+      viewport.style.height = `${viewport.getBoundingClientRect().height}px`
+    }
     zoom = to
     if (zoom === 1) viewport.style.height = ''
     viewport.toggleAttribute('data-zoomed', zoom > 1)
@@ -316,8 +323,13 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     if (first) return
     arrive()
     if (zoom === 1) return
-    const fitted = (Math.min(viewport.offsetWidth, width) * image.naturalHeight) / image.naturalWidth
-    viewport.style.height = `${fitted + parseFloat(view.getComputedStyle(viewport).paddingBottom)}px`
+    // Not for the width of a scrollbar: the height can bring the page's own scrollbar in, which takes
+    // the box narrower, and the smaller height for that takes it out again, a step each frame.
+    if (Math.abs(now - sized) >= RESIZE_MIN) {
+      sized = now
+      const fitted = (Math.min(viewport.offsetWidth, width) * image.naturalHeight) / image.naturalWidth
+      viewport.style.height = `${fitted + parseFloat(view.getComputedStyle(viewport).paddingBottom)}px`
+    }
     // Not noted again: a wider box may show the drawing whole, and the way back still has the place.
     set(zoom, { fx: held.fx, fy: held.fy, x: 0, y: 0 }, true)
   })

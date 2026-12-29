@@ -463,6 +463,31 @@ async function unfolded(page: Page) {
   await size(951, 669);
   await size(466, 678);
   await until("the place is in the middle again", async () => Math.abs((await share()) - moved) < 0.005);
+  // A page's scrollbar that comes or goes: a new height for it could bring it back, without end.
+  const narrowed = (by: number) =>
+    onShort<{ before: string; after: string; drift: number }>(
+      page,
+      `box.style.width = ''
+      return new Promise((resolve) => {
+        const frames = (then) => win.requestAnimationFrame(() => win.requestAnimationFrame(then))
+        const share = () => {
+          const at = image.getBoundingClientRect()
+          return (viewport.getBoundingClientRect().left + viewport.clientWidth / 2 - at.left) / at.width
+        }
+        frames(() => {
+          const before = viewport.style.height
+          const held = share()
+          box.style.width = (box.clientWidth - ${by}) + 'px'
+          frames(() => resolve({ before, after: viewport.style.height, drift: Math.abs(share() - held) }))
+        })
+      })`,
+    );
+  const bar = await narrowed(17);
+  assertEqual(bar.after, bar.before, "17 px narrower, the zoomed box keeps its height");
+  assert(bar.drift < 0.005, `and what was in its middle (off by ${bar.drift} of the drawing)`);
+  const fold = await narrowed(60);
+  assert(fold.after !== fold.before, `60 px narrower, it takes a new one (${fold.before})`);
+  await onShort(page, "box.style.width = ''");
   await inFrame(page, `${ROOT}.querySelectorAll('.md-diagram button.md-minus').forEach((minus) => { for (let i = 0; i < 8; i++) minus.click() })`);
   await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
 }
