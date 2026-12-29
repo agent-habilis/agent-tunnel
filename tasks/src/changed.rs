@@ -2,28 +2,18 @@
 
 use std::path::Path;
 
-use xshell::{Cmd, Shell, cmd};
+use xshell::Shell;
 
 use crate::plan::Plan;
-use crate::util::{output, repo_root};
-
-/// `git` reads the repository of its folder, and not one that a variable names:
-/// a git hook sets `GIT_DIR`.
-fn without_git_variables(mut git: Cmd<'_>) -> Cmd<'_> {
-    for (name, _) in std::env::vars_os() {
-        if name.to_str().is_some_and(|name| name.starts_with("GIT_")) {
-            git = git.env_remove(name);
-        }
-    }
-    git
-}
+use crate::util::{git, output, repo_root};
 
 /// The paths that differ from the merge base with `origin/main`: the committed,
 /// staged and unstaged changes (a rename counts as the delete and the add), then
 /// the untracked files that git does not ignore.
 fn files(sh: &Shell, root: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let _guard = sh.push_dir(root);
-    let base = without_git_variables(cmd!(sh, "git merge-base HEAD origin/main"))
+    let base = git(sh)
+        .args(["merge-base", "HEAD", "origin/main"])
         .quiet()
         .ignore_stderr()
         .read()
@@ -31,10 +21,12 @@ fn files(sh: &Shell, root: &Path) -> Result<Vec<String>, Box<dyn std::error::Err
             format!("cannot find the merge base with origin/main ({error}); fetch it first")
         })?;
     let base = base.trim();
-    let tracked = without_git_variables(cmd!(sh, "git diff --name-only --no-renames -z {base}"))
+    let tracked = git(sh)
+        .args(["diff", "--name-only", "--no-renames", "-z", base])
         .quiet()
         .read()?;
-    let untracked = without_git_variables(cmd!(sh, "git ls-files --others --exclude-standard -z"))
+    let untracked = git(sh)
+        .args(["ls-files", "--others", "--exclude-standard", "-z"])
         .quiet()
         .read()?;
     Ok(tracked
@@ -61,7 +53,8 @@ pub(crate) fn plan(sh: &Shell) -> Result<Plan, Box<dyn std::error::Error>> {
 mod tests {
     use xshell::{Shell, cmd};
 
-    use super::{files, without_git_variables};
+    use super::files;
+    use crate::util::without_git_variables;
 
     #[test]
     fn a_git_dir_of_the_caller_stays_unchanged() {
@@ -92,22 +85,26 @@ mod tests {
 
         let me = std::env::current_exe().expect("this test binary");
         let git_dir = other.join(".git");
-        let child = cmd!(
-            sh,
-            "{me} --exact changed::tests::each_kind_of_change_is_listed"
-        )
-        .env("GIT_DIR", git_dir)
-        .quiet()
-        .ignore_status()
-        .output()
-        .expect("the test binary runs");
+        // Each reader of this repository, under the variables of another one.
+        let readers = [
+            "changed::tests::each_kind_of_change_is_listed",
+            "guard::tests::the_repository_fits_the_rules",
+            "naming::tests::the_listing_is_of_this_repository",
+        ];
+        let child = cmd!(sh, "{me} --exact {readers...}")
+            .env("GIT_DIR", git_dir)
+            .env("GIT_WORK_TREE", &other)
+            .quiet()
+            .ignore_status()
+            .output()
+            .expect("the test binary runs");
 
         let after = state();
         sh.remove_path(&other).expect("removed");
         assert_eq!(after, before);
-        assert!(child.status.success());
         let out = String::from_utf8_lossy(&child.stdout);
-        assert!(out.contains("1 passed"), "{out}");
+        assert!(child.status.success(), "{out}");
+        assert!(out.contains("3 passed"), "{out}");
     }
 
     #[test]

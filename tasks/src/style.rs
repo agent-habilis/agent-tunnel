@@ -6,7 +6,7 @@
 use xshell::{Shell, cmd};
 
 use crate::TaskOutcome;
-use crate::util::repo_root;
+use crate::util::{repo_root, without_git_variables};
 
 /// The scripts, each in `scripts/<name>/<name>.ts` beside `<name>.test.ts`.
 const SCRIPTS: &[&str] = &[
@@ -23,11 +23,15 @@ pub(crate) fn run(sh: &Shell, tests: bool, rules: bool) -> TaskOutcome {
     for name in SCRIPTS {
         if tests {
             let test = format!("scripts/{name}/{name}.test.ts");
-            cmd!(sh, "bun test {test}").quiet().run()?;
+            without_git_variables(cmd!(sh, "bun test {test}"))
+                .quiet()
+                .run()?;
         }
         if rules {
             let script = format!("scripts/{name}/{name}.ts");
-            cmd!(sh, "bun {script}").quiet().run()?;
+            without_git_variables(cmd!(sh, "bun {script}"))
+                .quiet()
+                .run()?;
         }
     }
     Ok(())

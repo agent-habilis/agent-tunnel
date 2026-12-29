@@ -58,3 +58,32 @@ BEGIN { print "child <" ENVIRON["CARGO_PKG_NAME"] "> <" ENVIRON["CARGO_MANIFEST_
         "{stdout:?}"
     );
 }
+
+/// The style check lists the files of this repository with `git`.
+#[test]
+fn a_style_script_sees_no_git_variable() {
+    let scratch = Scratch::new();
+    let bun = scratch.0.join("bun");
+    let script = r#"#!/usr/bin/awk -f
+BEGIN { print "child <" ENVIRON["GIT_DIR"] "> <" ENVIRON["GIT_WORK_TREE"] ">"; exit }
+"#;
+    fs::write(&bun, script).expect("the bun");
+    fs::set_permissions(&bun, fs::Permissions::from_mode(0o755)).expect("executable");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_tasks"))
+        .arg("style")
+        .env("PATH", &scratch.0)
+        .env("GIT_DIR", &scratch.0)
+        .env("GIT_WORK_TREE", &scratch.0)
+        .output()
+        .expect("the runner starts");
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(stdout.contains("child <> <>"), "{stdout:?}, {stderr}");
+    assert!(
+        stdout.lines().all(|line| line == "child <> <>"),
+        "{stdout:?}"
+    );
+}

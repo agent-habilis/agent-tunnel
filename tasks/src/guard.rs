@@ -9,7 +9,7 @@ use xshell::{Shell, cmd};
 
 use crate::TaskOutcome;
 use crate::plan::{Plan, Step};
-use crate::util::repo_root;
+use crate::util::{git, repo_root};
 
 /// What makes a Rust source compile the text of another file.
 const INCLUDES: [&str; 4] = ["#[path", "include!", "include_str!", "include_bytes!"];
@@ -89,12 +89,18 @@ fn argument(rest: &str) -> &str {
 /// The names of the Markdown files that `plan.rs` gives no step.
 fn prose(sh: &Shell) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let _guard = sh.push_dir(repo_root());
-    let listed = cmd!(
-        sh,
-        "git ls-files -z --cached --others --exclude-standard -- *.md"
-    )
-    .quiet()
-    .read()?;
+    let listed = git(sh)
+        .args([
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "*.md",
+        ])
+        .quiet()
+        .read()?;
     Ok(listed
         .split('\0')
         .filter(|path| !path.is_empty() && Plan::of(&[(*path).to_owned()]) == Plan::default())
@@ -155,12 +161,20 @@ fn path_dependencies(sh: &Shell) -> Result<Vec<(String, String)>, Box<dyn std::e
 /// The sources that `reaches_across` reads, tracked or new.
 fn sources(sh: &Shell) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let _guard = sh.push_dir(repo_root());
-    let listed = cmd!(
-        sh,
-        "git ls-files -z --cached --others --exclude-standard -- crates web/src e2e"
-    )
-    .quiet()
-    .read()?;
+    let listed = git(sh)
+        .args([
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "crates",
+            "web/src",
+            "e2e",
+        ])
+        .quiet()
+        .read()?;
     Ok(listed
         .split('\0')
         .filter(|path| !path.is_empty())
@@ -204,7 +218,7 @@ mod tests {
 
     use xshell::Shell;
 
-    use super::{covers, path_dependencies, reaches_across, run, sources, text_of};
+    use super::{covers, path_dependencies, prose, reaches_across, run, sources, text_of};
 
     fn names() -> Vec<String> {
         ["README.md", "pipe.md"].map(str::to_owned).to_vec()
@@ -289,6 +303,11 @@ mod tests {
         run(&sh).expect("no hit and no missing rule");
         // Not 0 of each, which would pass with no check.
         assert!(sources(&sh).expect("git answers").len() > 50);
+        assert!(
+            prose(&sh)
+                .expect("git answers")
+                .contains(&"README.md".to_owned())
+        );
         assert!(path_dependencies(&sh).expect("cargo answers").len() >= 2);
     }
 
