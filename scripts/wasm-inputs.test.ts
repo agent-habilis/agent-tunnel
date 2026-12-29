@@ -115,7 +115,7 @@ test('a file of dist/ that goes away during the read makes the glue stale', asyn
   const failWith = (code: string) =>
     spyOn(fs, 'readFileSync').mockImplementation(((file: string, encoding?: 'utf8') => {
       if (file.endsWith(GLUE_JS)) throw Object.assign(new Error(code), { code })
-      return read(file, encoding)
+      return read(file, encoding as 'utf8')
     }) as typeof fs.readFileSync)
   const gone = failWith('ENOENT')
   try {
