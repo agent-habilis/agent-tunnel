@@ -518,50 +518,66 @@ details[open] > summary {
   cursor: grab;
 }
 
-/* The controls of system.css: .btn--sm and .icon-btn--sm, with its sizes for a pointer and a finger. */
+/* 1 capsule for + and −, as `.segmented` of system.css, its halves with the icon of .icon-btn--sm. */
 .md-zoom {
   --control-sm: 24px;
+  --half: 28px;
   --hit: 28px;
   --control-text: 0.8125rem;
   display: flex;
-  align-items: center;
   justify-content: flex-end;
-  gap: var(--space-2);
   margin: var(--space-2) 0 16px;
 }
 
 @media (pointer: coarse) {
   .md-zoom {
     --control-sm: 32px;
+    --half: 44px;
     --hit: 44px;
     --control-text: 0.882rem;
-    gap: var(--space-3);
   }
 }
 
-.md-zoom > button {
+.md-stepper {
+  position: relative;
+  display: inline-flex;
+  box-sizing: border-box;
+  height: var(--control-sm);
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--fill3);
+}
+
+/* Between the halves. */
+.md-stepper::after {
+  content: '';
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+.md-stepper > button {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  height: var(--control-sm);
-  padding: 0 var(--space-3);
+  width: var(--half);
+  height: calc(var(--control-sm) - 4px);
+  padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--fill3);
+  background: none;
   color: var(--text-strong);
   font: var(--weight-strong) var(--control-text) / 1 var(--font-sans);
-  white-space: nowrap;
   cursor: pointer;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-.md-zoom > .md-icon {
-  width: var(--control-sm);
-  padding: 0;
-  border-radius: 50%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .md-icon::before {
@@ -581,34 +597,35 @@ details[open] > summary {
 }
 
 /* A touch area of its own size, though it draws smaller. */
-.md-zoom > button::after {
+.md-stepper > button::after {
   content: '';
   position: absolute;
   top: 50%;
   left: 50%;
-  width: max(100%, var(--hit));
-  height: max(100%, var(--hit));
+  width: 100%;
+  height: var(--hit);
   transform: translate(-50%, -50%);
 }
 
 @media (hover: hover) {
-  .md-zoom > button:hover {
+  .md-stepper > button:hover {
     background: var(--fill2);
   }
 }
 
-.md-zoom > button:active {
+.md-stepper > button:active {
   background: var(--fill);
   transform: scale(0.97);
 }
 
-.md-zoom > button:focus-visible {
+.md-stepper > button:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
-.md-zoom > button[aria-disabled='true'] {
-  background: var(--fill4);
+.md-stepper > button[aria-disabled='true'] {
+  /* Its icon only: the capsule stays as it is. */
+  background: none;
   color: var(--text-faint);
   cursor: default;
   transform: none;

@@ -40,6 +40,36 @@ const seen = (page: Page) =>
     }))(${ROOT})`,
   );
 
+type Half = { left: number; right: number; width: number; background: string };
+
+/** The zoom control of the first diagram, as it shows. */
+const row = (page: Page) =>
+  inFrame<{
+    group: [string, string, number];
+    capsule: { width: number; height: number; background: string };
+    plus: Half;
+    minus: Half;
+    fromRight: number;
+  }>(
+    page,
+    `((box) => {
+      const group = box.querySelector('.md-stepper')
+      const capsule = group.getBoundingClientRect()
+      const half = (button) => {
+        const rect = button.getBoundingClientRect()
+        return { left: rect.left, right: rect.right, width: rect.width, background: win.getComputedStyle(button).backgroundColor }
+      }
+      const [plus, minus] = group.querySelectorAll('button')
+      return {
+        group: [group.getAttribute('role'), group.getAttribute('aria-label'), group.querySelectorAll('button').length],
+        capsule: { width: capsule.width, height: capsule.height, background: win.getComputedStyle(group).backgroundColor },
+        plus: half(plus),
+        minus: half(minus),
+        fromRight: Math.round(box.getBoundingClientRect().right - capsule.right),
+      }
+    })(${ROOT}.querySelector('.md-diagram'))`,
+  );
+
 /** For each code box: whether it holds a drawing, and whether it has a Copy button. */
 const boxes = (page: Page) =>
   inFrame<[boolean, boolean][]>(
@@ -54,14 +84,14 @@ async function copiesAsCode(page: Page, asCode: number) {
   assertEqual(all.filter(([drawn]) => !drawn).length, asCode, "as many show as code");
 }
 
-/** Which of +, − and 1:1 of the first diagram are off. */
+/** Which of + and − of the first diagram are off. */
 const off = (page: Page) =>
   inFrame<boolean[]>(
     page,
-    `[...${ROOT}.querySelectorAll('.md-diagram')][0].querySelectorAll('.md-zoom > button').values().map((b) => b.getAttribute('aria-disabled') === 'true').toArray()`,
+    `[...${ROOT}.querySelectorAll('.md-diagram')][0].querySelectorAll('.md-stepper > button').values().map((b) => b.getAttribute('aria-disabled') === 'true').toArray()`,
   );
 const press = (page: Page, i: number) =>
-  inFrame(page, `${ROOT}.querySelector('.md-diagram').querySelectorAll('.md-zoom > button')[${i}].click()`);
+  inFrame(page, `${ROOT}.querySelector('.md-diagram').querySelectorAll('.md-stepper > button')[${i}].click()`);
 
 type State = { width: number; scrolled: number; left: number; page: number; x: number; y: number };
 
@@ -103,7 +133,7 @@ async function pinch(page: Page, { x, y }: State, from: number, to: number) {
 }
 
 type Step = { off: number; width: number; left: number; height: number };
-type Walk = { up: Step[]; down: Step[]; edges: boolean[]; fit: Step };
+type Walk = { up: Step[]; down: Step[]; edges: boolean[] };
 
 /** + to the largest zoom and − back, on 1 diagram: where its drawing is after each press. */
 const walk = (page: Page, at: string) =>
@@ -113,7 +143,7 @@ const walk = (page: Page, at: string) =>
       const box = [...root.querySelectorAll('.md-diagram')][${at}]
       const viewport = box.querySelector('.md-viewport')
       const image = viewport.querySelector('img')
-      const [plus, minus, fit] = box.querySelectorAll('.md-zoom > button')
+      const [plus, minus] = box.querySelectorAll('.md-stepper > button')
       viewport.scrollIntoView({ block: 'center' })
       const step = () => {
         const around = viewport.getBoundingClientRect()
@@ -129,7 +159,7 @@ const walk = (page: Page, at: string) =>
         }
         return taken
       }
-      fit.click()
+      press(minus)
       const up = [step(), ...press(plus)]
       const middle = viewport.scrollLeft
       const around = viewport.getBoundingClientRect()
@@ -138,15 +168,12 @@ const walk = (page: Page, at: string) =>
       viewport.scrollLeft = viewport.scrollWidth
       const end = image.getBoundingClientRect().right <= around.right + 1
       viewport.scrollLeft = middle
-      const down = press(minus)
-      press(plus)
-      fit.click()
-      return { up, down, edges: [start, end], fit: step() }
+      return { up, down: press(minus), edges: [start, end] }
     })(${ROOT})`,
   );
 
 async function centred(ctx: Context, page: Page, what: string, at: string) {
-  const { up, down, edges, fit } = await walk(page, at);
+  const { up, down, edges } = await walk(page, at);
   const steps = [...up, ...down];
   ctx.log(
     `${what}: off centre by ${steps.map((step) => step.off).join(" ")} px; widths ${steps.map((step) => step.width).join(" ")}`,
@@ -155,7 +182,7 @@ async function centred(ctx: Context, page: Page, what: string, at: string) {
   for (const step of steps)
     assert(Math.abs(step.off) <= 2, `${what}: it stays in the middle (off by ${step.off} px at ${step.width} px wide)`);
   assertEqual(edges, [true, true], `${what}: at the largest, a scroll reaches both edges`);
-  assertEqual(fit, up[0]!, `${what}: 1:1 is where it started`);
+  assertEqual(down.at(-1)!, up[0]!, `${what}: − comes back to where it started`);
   assertEqual([...new Set(steps.map((step) => step.height))], [up[0]!.height], `${what}: the page keeps its height`);
 }
 
@@ -174,13 +201,25 @@ async function buttonsAndFingers(ctx: Context, page: Page) {
     `(() => { const a = doc.createElement('a'); a.href = 'markdown/mermaid.md'; doc.body.append(a); a.click() })()`,
   );
   await until("it draws", async () => (await seen(page)).images > 3, 40_000);
-  assertEqual(await off(page), [false, true, true], "at the fitted size, only + is on");
+  assertEqual(await off(page), [false, true], "at the fitted size, only + is on");
   await press(page, 0);
-  assertEqual(await off(page), [false, false, false], "zoomed in, all are on");
+  assertEqual(await off(page), [false, false], "zoomed in, both are on");
   for (let i = 0; i < 6; i++) await press(page, 0);
-  assertEqual(await off(page), [true, false, false], "at the largest, + is off");
-  await press(page, 2);
-  assertEqual(await off(page), [false, true, true], "fitted again");
+  assertEqual(await off(page), [true, false], "at the largest, + is off");
+  const largest = await row(page);
+  assertEqual(largest.plus.background, "rgba(0, 0, 0, 0)", "the half that is off dims its icon only");
+  for (let i = 0; i < 7; i++) await press(page, 1);
+  assertEqual(await off(page), [false, true], "fitted again");
+  const fitted = await row(page);
+  assertEqual(fitted.group, ["group", "Zoom", 2], "1 control of 2 buttons");
+  assertEqual(fitted.capsule, largest.capsule, "the capsule stays as it is");
+  assertEqual(
+    [fitted.capsule.height, fitted.plus.width, fitted.minus.width],
+    [32, 44, 44],
+    "as tall as before, a finger's width",
+  );
+  assert(fitted.plus.right <= fitted.minus.left, "the 2 do not overlap");
+  assertEqual(fitted.fromRight, 0, "at the right");
   const { data } = (await page.send("Page.captureScreenshot")) as { data: string };
   writeFileSync(join(ctx.folder("shot", {}), "phone.png"), Buffer.from(data, "base64"));
 
@@ -190,9 +229,14 @@ async function buttonsAndFingers(ctx: Context, page: Page) {
   assert(after.width > before.width * 2.5, `2 fingers grow the diagram (${before.width} to ${after.width})`);
   assertEqual(after.page, 1, "and not the page");
   assert(after.left > 0, `around the point between them (scrolled ${after.left})`);
-  assertEqual(await off(page), [false, false, false], "the buttons follow");
+  assertEqual(await off(page), [false, false], "the buttons follow");
   await pinch(page, after, 240, 20);
-  assertEqual(await off(page), [false, true, true], "2 fingers come back to the fitted size");
+  assertEqual(await off(page), [false, true], "2 fingers come back to the fitted size");
+  // A zoom between 2 steps: − lands on the fitted size, not beside it.
+  await pinch(page, await state(page), 100, 155);
+  await press(page, 1);
+  assertEqual(await off(page), [false, true], "− from a pinched zoom is the fitted size");
+  assertEqual((await state(page)).width, before.width, "exactly");
 
   const still = await state(page);
   await touch(page, "touchStart", [[still.x, still.y]]);
@@ -289,13 +333,13 @@ export default {
       const zoomed = await inFrame<boolean[]>(
         page,
         `((box) => {
-          const [zoomIn, , fit] = box.querySelectorAll('.md-zoom > button')
+          const [zoomIn, zoomOut] = box.querySelectorAll('.md-stepper > button')
           zoomIn.scrollIntoView({ block: 'center' })
           const image = box.querySelector('img')
           const width = image.getBoundingClientRect().width
           zoomIn.click()
           const grew = image.getBoundingClientRect().width > width * 1.4
-          fit.click()
+          zoomOut.click()
           return [grew, Math.abs(image.getBoundingClientRect().width - width) < 1]
         })(${ROOT}.querySelector('.md-diagram'))`,
       );

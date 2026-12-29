@@ -176,7 +176,7 @@ export default {
         `(async () => {
           const root = ${where}.shadowRoot
           await Promise.all([...root.querySelectorAll('.md img')].map((image) => image.decode().catch(() => {})))
-          const forbidden = 'script, iframe, form, svg, math, mtext, foreignObject, style, template, button:not(.md-copy, .md-zoom > button), ' +
+          const forbidden = 'script, iframe, form, svg, math, mtext, foreignObject, style, template, button:not(.md-copy, .md-stepper > button), ' +
             'input:not([type="checkbox"]), [onerror], [onload], [ontoggle], [style]:not(.md-viewport, .md-viewport > img), [data-code], a.md-copy, [target="_top"], ' +
             '[href*="script:" i], [srcset*="script:" i]'
           return {

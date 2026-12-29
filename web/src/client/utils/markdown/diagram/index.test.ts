@@ -31,5 +31,5 @@ test('a slow layout is bounded, others are not by this', () => {
 })
 
 test('a zoom stays between the fitted size and the largest', () => {
-  expect([clampZoom(0.2), clampZoom(1.0000001), clampZoom(2), clampZoom(99)]).toEqual([1, 1, 2, ZOOM_MAX])
+  expect([clampZoom(0.2), clampZoom(1.04), clampZoom(2), clampZoom(99)]).toEqual([1, 1, 2, ZOOM_MAX])
 })

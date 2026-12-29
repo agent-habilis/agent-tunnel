@@ -136,11 +136,15 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
   viewport.append(image)
   const controls = doc.createElement('div')
   controls.className = 'md-zoom'
-  const button = (className: string, name: string, text: string, press: () => void) => {
+  const stepper = doc.createElement('div')
+  stepper.className = 'md-stepper'
+  stepper.setAttribute('role', 'group')
+  stepper.setAttribute('aria-label', 'Zoom')
+  controls.append(stepper)
+  const button = (className: string, name: string, press: () => void) => {
     const element = doc.createElement('button')
     element.type = 'button'
     element.className = className
-    element.textContent = text
     element.setAttribute('aria-label', name)
     element.addEventListener(
       'click',
@@ -150,7 +154,7 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
       },
       { signal },
     )
-    controls.append(element)
+    stepper.append(element)
     return element
   }
   let zoom = 1
@@ -188,11 +192,9 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     viewport.scrollBy(rect.left + anchor.fx * rect.width - x, rect.top + anchor.fy * rect.height - y)
     plus.setAttribute('aria-disabled', String(zoom >= ZOOM_MAX))
     minus.setAttribute('aria-disabled', String(zoom <= 1))
-    fit.setAttribute('aria-disabled', String(zoom <= 1))
   }
-  const plus = button('md-icon md-plus', 'Zoom in', '', () => set(zoom * 1.5, middle(), true))
-  const minus = button('md-icon md-minus', 'Zoom out', '', () => set(zoom / 1.5, middle(), true))
-  const fit = button('md-fit', 'Fit', '1:1', () => set(1, middle(), true))
+  const plus = button('md-icon md-plus', 'Zoom in', () => set(zoom * 1.5, middle(), true))
+  const minus = button('md-icon md-minus', 'Zoom out', () => set(zoom / 1.5, middle(), true))
   set(1, { fx: 0, fy: 0, x: 0, y: 0 })
 
   // At most 1 change for each frame, however many events a gesture sends.
