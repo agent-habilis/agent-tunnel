@@ -1,3 +1,5 @@
+import type { Ring } from '../loading-sign/index.ts'
+
 /**
  * The files shown in place, over the page: 1 layer for each history entry, kept
  * once drawn. Back and Forward switch them in the same turn, with nothing to
@@ -31,10 +33,9 @@ export type Layers = {
 
 type Options = {
   build: (id: string, url: string) => Layer
-  /** What shows over the page while a layer takes long. */
-  sign: () => HTMLElement
+  /** The loading ring, over the page while a layer takes long. */
+  sign: Ring | null
   max?: number
-  slowMs?: number
   /** How long a load may keep clicks from the page. */
   limitMs?: number
   /** The reader clicked past a load of the entry `id`, which is dropped: the address is to be what it was. */
@@ -48,12 +49,10 @@ type Pending = {
   opened: boolean
   /** Past the limit: clicks pass. */
   free: boolean
-  sign: HTMLElement | null
-  timer: ReturnType<typeof setTimeout>
   limit: ReturnType<typeof setTimeout>
 }
 
-export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300, limitMs = 10_000, abandon }: Options): Layers {
+export function fileLayers(doc: Document, { build, sign, max = 10, limitMs = 10_000, abandon }: Options): Layers {
   /** The drawn layers, the longest unused first. */
   const kept = new Map<string, HTMLElement>()
   /** The ids of the entries of files, in the order of the history. */
@@ -109,13 +108,12 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300,
   /** Stop waiting for the layer that is being drawn, if any. */
   const settle = () => {
     if (!pending) return
-    clearTimeout(pending.timer)
     clearTimeout(pending.limit)
-    pending.sign?.remove()
     pending = null
   }
 
   const cancel = () => {
+    if (pending) sign?.drop()
     remove(pending?.layer.element)
     settle()
   }
@@ -180,18 +178,20 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300,
       opened,
       free: false,
       limit: setTimeout(() => (mine.free = true), limitMs),
-      sign: null,
-      timer: setTimeout(() => {
-        mine.sign = sign()
-        doc.body.append(mine.sign)
-      }, slowMs),
     }
     pending = mine
-    const done = () => {
+    sign?.start()
+    const show = () => {
       if (pending !== mine) return
       settle()
       kept.set(id, layer.element)
       reveal(id)
+    }
+    // Ready: it shows when the ring is gone, never under it.
+    const done = () => {
+      if (pending !== mine) return
+      if (sign) void sign.done().then(show)
+      else show()
     }
     void layer.ready.then(done, (error: unknown) => {
       console.error(error)

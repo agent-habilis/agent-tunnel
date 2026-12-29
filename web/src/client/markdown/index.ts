@@ -8,7 +8,7 @@ import { findTarget, isRaw, targetIds } from '../utils/markdown/address/index.ts
 import { drawDiagrams } from './diagrams.ts'
 import { drawMaths } from './maths.ts'
 import { drawAlerts } from '../utils/markdown/alerts/index.ts'
-import { HELD_MS, HOST_TAG, SOURCE_ID, WAIT_ID } from '../utils/markdown/assets/index.ts'
+import { HELD_MS, HOST_TAG, SOURCE_ID } from '../utils/markdown/assets/index.ts'
 import { FILE_LAYER_DROPPED, FILE_LAYER_LEFT } from '../utils/file-layers/index.ts'
 import { useDarkImages } from '../utils/markdown/color-mode/index.ts'
 import { hasShortcodes, replaceEmoji } from '../utils/markdown/emoji/index.ts'
@@ -16,7 +16,7 @@ import { fixFootnotes } from '../utils/markdown/footnotes/index.ts'
 import { frontMatterTable } from '../utils/markdown/front-matter/index.ts'
 import { addHeadingAnchors } from '../utils/markdown/headings/index.ts'
 import { highlighted } from '../utils/markdown/highlight/index.ts'
-import { loadingSign, SIGN_MS } from '../utils/loading-sign/index.ts'
+import { shellSign } from '../utils/loading-sign/index.ts'
 import { RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
 import { tooDeep } from '../utils/markdown/too-heavy/index.ts'
 import { rewriteLinks } from '../utils/markdown/links/index.ts'
@@ -41,8 +41,6 @@ export type Options = {
   setHash: (hash: string) => void
   /** What is left of `HELD_MS`, if the file has been waited for already. */
   heldMs?: number
-  /** The page shows its own loading sign for the first drawing. */
-  signed?: boolean
 }
 
 /** What a file needs beyond the parser, loaded only for a file that uses it. `null`: it did not load. */
@@ -278,7 +276,11 @@ export async function mount(options: Options): Promise<() => void> {
 
   // Leaving the file ends its parser at once.
   let stop = new AbortController()
-  const leave = () => stop.abort()
+  const leave = () => {
+    // Left while its Raw → Rendered runs: the ring goes with it.
+    if (staged && !host.hasAttribute('data-hidden')) shellSign(host.ownerDocument.defaultView!)?.drop()
+    stop.abort()
+  }
   host.addEventListener(FILE_LAYER_LEFT, leave)
   // What the window holds of this file, gone with its layer: it would keep the layer.
   const mine = new view.AbortController()
@@ -342,6 +344,7 @@ export async function mount(options: Options): Promise<() => void> {
       })
       .catch((error: unknown) => console.error(error))
     await Promise.race([drawn, deadline()])
+    await unsign()
     // Dropped while it was drawn: what scrolls may show another file by now.
     if (mine.signal.aborted) return
     staged = null
@@ -350,19 +353,14 @@ export async function mount(options: Options): Promise<() => void> {
     show(!wanted)
   }
 
-  /** The 1 loading sign, or the wait for it. A covered layer has the viewer's. */
-  let sign: HTMLElement | null = null
-  let signTimer: ReturnType<typeof setTimeout> | undefined
+  /** The shell's loading ring. A covered layer leaves it to the viewer, which shows that layer. */
+  const sign = shellSign(view)
+  const covered = () => host.hasAttribute('data-hidden')
   const signSoon = () => {
-    if (signTimer !== undefined || host.hasAttribute('data-hidden')) return
-    signTimer = setTimeout(() => root.append((sign = loadingSign(doc))), SIGN_MS)
+    if (!covered()) sign?.start()
   }
-  const unsign = () => {
-    clearTimeout(signTimer)
-    signTimer = undefined
-    sign?.remove()
-    sign = null
-  }
+  /** Resolves once the ring is gone: what is drawn shows then, never under it. */
+  const unsign = () => (covered() ? undefined : sign?.done())
 
   const show = (asRaw: boolean) => {
     wanted = !asRaw
@@ -414,7 +412,8 @@ export async function mount(options: Options): Promise<() => void> {
     { signal: mine.signal },
   )
   buttons[1]!.addEventListener('click', () => {
-    unsign()
+    sign?.drop()
+    page.style.visibility = ''
     show(true)
     setHash('#~raw')
   })
@@ -478,13 +477,13 @@ export async function mount(options: Options): Promise<() => void> {
   // Started after the parser's own limit, which is as long: its note is in first.
   const atLimit = (limitReached ??= after(options.heldMs ?? HELD_MS))
   const shown = Promise.race([first, atLimit.then(() => staged)])
-  if (!options.signed) signSoon()
+  signSoon()
   try {
     await shown
   } finally {
     // Still at the parser, or the drawing threw: the source, not the switch alone.
+    await unsign()
     if (!rendered || staged) raw.hidden = false
-    unsign()
     page.style.visibility = ''
   }
   return place
@@ -508,25 +507,22 @@ export async function mountOwnPage(document: Document): Promise<void> {
   const host = document.createElement(HOST_TAG)
   // In the page from the start: what is drawn in it is measured.
   source.replaceWith(host)
-  const wait = document.getElementById(WAIT_ID)
   try {
     const place = await mount({
       // From the start of the load: the wait for this module counts.
       heldMs: Math.max(0, HELD_MS - view.performance.now()),
-      signed: wait !== null,
       host,
       source: source.textContent ?? '',
       url: new URL(view.location.href),
       setHash: (hash) =>
         view.history.replaceState(view.history.state, '', `${view.location.pathname}${view.location.search}${hash}`),
     })
-    wait?.remove()
     place()
   } catch (error) {
     // As if the renderer had not loaded: the text, not a blank page.
     console.error(error)
     host.replaceWith(source)
-    wait?.remove()
+    shellSign(view)?.drop()
     document.documentElement.classList.add('unrendered')
   }
 }

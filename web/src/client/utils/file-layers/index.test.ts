@@ -7,11 +7,16 @@ function setup(max = 10, options: { limitMs?: number; abandon?: (id: string) => 
   const doc = new Window().document as unknown as Document
   const built: string[] = []
   const finish = new Map<string, () => void>()
+  const ring: string[] = []
+  const sign = {
+    start: () => void ring.push('start'),
+    done: async () => void ring.push('done'),
+    drop: () => void ring.push('drop'),
+  }
   const layers = fileLayers(doc, {
     max,
-    slowMs: 1,
     ...options,
-    sign: () => doc.createElement('progress'),
+    sign,
     build(id) {
       built.push(id)
       const element = doc.createElement('div')
@@ -25,7 +30,7 @@ function setup(max = 10, options: { limitMs?: number; abandon?: (id: string) => 
   }
   const shown = () => doc.getElementById(FILE_LAYER)?.dataset['of'] ?? null
   const inPage = () => [...doc.querySelectorAll('div')].map((element) => element.dataset['of'])
-  return { doc, layers, built, ready, shown, inPage, finish }
+  return { doc, layers, built, ready, shown, inPage, finish, ring }
 }
 
 test('what shows stays until the next is drawn', async () => {
@@ -89,13 +94,30 @@ test('only so many are kept, and a dropped one is built again', async () => {
   expect([shown(), built]).toEqual(['a', ['a', 'b', 'c', 'a']])
 })
 
-test('a slow layer shows a sign, and it goes with the layer', async () => {
-  const { doc, layers, ready } = setup()
+test('a load starts the ring, and ends it as it shows or is left', async () => {
+  const { layers, ready, ring } = setup()
   layers.open('a', 'a')
-  await Bun.sleep(10)
-  expect(doc.querySelector('progress')).not.toBe(null)
+  expect(ring).toEqual(['start'])
   await ready('a')
-  expect(doc.querySelector('progress')).toBe(null)
+  expect(ring).toEqual(['start', 'done'])
+  layers.open('b', 'b')
+  layers.hide()
+  expect(ring).toEqual(['start', 'done', 'start', 'drop'])
+})
+
+test('what is ready waits for the ring to go', async () => {
+  const doc = new Window().document as unknown as Document
+  const gone = Promise.withResolvers<void>()
+  const layers = fileLayers(doc, {
+    sign: { start: () => {}, done: () => gone.promise, drop: () => {} },
+    build: () => ({ element: doc.createElement('div'), ready: Promise.resolve() }),
+  })
+  layers.open('a', 'a')
+  await Bun.sleep(0)
+  expect(doc.getElementById(FILE_LAYER)).toBe(null)
+  gone.resolve()
+  await Bun.sleep(0)
+  expect(doc.getElementById(FILE_LAYER)).not.toBe(null)
 })
 
 test('the focus goes into the layer, and back to the link that opened it', async () => {

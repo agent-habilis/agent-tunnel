@@ -122,7 +122,7 @@ export default {
     await until("it is waited for, with a sign", () =>
       inFrame<boolean>(
         page,
-        `((host, sign) => !!host && !!sign && win.getComputedStyle(sign).visibility === 'visible' && win.getComputedStyle(host.shadowRoot.querySelector('.md-page')).visibility === 'hidden')(doc.querySelector('agent-tunnel-md'), doc.getElementById('agent-tunnel-wait'))`,
+        `((host, sign) => !!host && !!sign && sign.classList.contains('on') && win.getComputedStyle(host.shadowRoot.querySelector('.md-page')).visibility === 'hidden')(doc.querySelector('agent-tunnel-md'), win.top.document.querySelector('#wait'))`,
       ),
     );
     await until("it shows as text", async () => (await inFrame<View>(page, VIEW))?.note != null, 15_000);

@@ -161,7 +161,7 @@ export default {
     const own = () =>
       inFrame<{ source: string; sign: string; ms: number } | null>(
         page,
-        `((pre, sign) => pre && sign && { source: win.getComputedStyle(pre).visibility, sign: sign.getClientRects().length ? win.getComputedStyle(sign).visibility : 'hidden', ms: win.performance.now() })(doc.getElementById('agent-tunnel-source'), doc.getElementById('agent-tunnel-wait'))`,
+        `((pre, sign) => pre && sign && { source: win.getComputedStyle(pre).visibility, sign: sign.classList.contains('on') ? 'visible' : 'hidden', ms: win.performance.now() })(doc.getElementById('agent-tunnel-source'), win.top.document.querySelector('#wait'))`,
       );
     // Its own clock starts when the page comes, however late that is.
     await until("the sign shows", async () => (await own())?.sign === "visible", 30_000);

@@ -19,13 +19,17 @@ export const HOST_TAG = 'agent-tunnel-md'
 /** How long a file may be kept unseen while its renderer loads and draws it: 1 clock for both. */
 export const HELD_MS = 5000
 
-/** The loading sign that a file's own page has before its renderer runs. */
-export const WAIT_ID = 'agent-tunnel-wait'
-
 /**
- * Inline in a file's own page: if the renderer does not load, the source shows
- * at once. The page's policy lets this script run by its hash, and no other.
+ * Inline in a file's own page: it starts the shell's loading ring before the
+ * renderer is in, ends it if the file is left, and if the renderer does not
+ * load, shows the source at once. At the limit of a renderer still loading,
+ * the style sheet shows the source, and the ring is gone by then: its fade
+ * before it. The page's policy lets
+ * this script run by its hash, and no other.
  */
 export const FALLBACK_SCRIPT =
-  "addEventListener('error',(e)=>{if(e.target.type==='module')document.documentElement.className='unrendered'},true)"
-export const FALLBACK_HASH = 'sha256-gkOqofidAn/cptkTQ31v+3UvLtOUEZPMxmhLv7Q9gxM='
+  'const w=()=>{try{return top.agentTunnelWait}catch{}};w()?.start();' +
+  "addEventListener('pagehide',()=>w()?.drop());" +
+  "addEventListener('error',(e)=>{if(e.target.type==='module'){document.documentElement.className='unrendered';w()?.drop()}},true);" +
+  "setTimeout(()=>document.getElementById('agent-tunnel-source')&&w()?.done(),4850)"
+export const FALLBACK_HASH = 'sha256-VxBvXt/eoGHA8gV7tZQ5S6f7y8Rf+FDnH96VEp8prCE='

@@ -5,7 +5,7 @@ import { h1Is, inFrame } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
 
 /** The loading signs of the shell's own page. */
-const SIGNS = "document.querySelectorAll('body > [role=progressbar]').length";
+const SIGNS = "document.querySelectorAll('#wait.on').length";
 
 const markdown = (body: BodyInit, more: Record<string, string> = {}) =>
   new Response(body, { headers: { "content-type": "text/markdown; charset=utf-8", ...more } });

@@ -12,10 +12,10 @@ import { endProgress, showError, startProgress } from './components/toast/index.
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { goesWell, pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
 import { fileLayers, type Layer, type Layers } from './utils/file-layers/index.ts'
-import { loadingSign, SIGN_MS } from './utils/loading-sign/index.ts'
+import { loadingSign, shellSign, type Ring } from './utils/loading-sign/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
-import { FILES_META, HOST_TAG, MARKDOWN_ENTRY } from './utils/markdown/assets/index.ts'
+import { FILES_META, HOST_TAG, MARKDOWN_ENTRY, SOURCE_ID } from './utils/markdown/assets/index.ts'
 import { downloadName, isDownload, isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
@@ -110,9 +110,13 @@ export function startViewer(frame: HTMLIFrameElement): void {
   if (started || !route) return
   started = true
   siteFrame = frame
+  const element = document.querySelector('#wait')
+  if (element) ring = loadingSign(element)
+  // Where a page in the frame finds it.
+  Object.assign(window, { agentTunnelWait: ring })
   const frameId = tabFrameId(route.hash)
   if (isMarkdownName(fileName(route.path))) {
-    unsign = signUntilLoaded(frame)
+    signUntilLoaded(frame)
     const folder = new URL('.', new URL(route.path, location.origin)).pathname
     first = { path: route.path, folder: sitePath(route.hash, frameId, folder) }
   }
@@ -131,48 +135,45 @@ export function startViewer(frame: HTMLIFrameElement): void {
   })
   void run(frame, route.hash, route.path, frameId).catch((error: unknown) => {
     console.error(error)
-    unsign()
+    ring?.drop()
     setStatus({ state: 'disconnected' })
   })
 }
 
 /**
- * A link to a Markdown file shows black until the tunnel brings it: a sign
- * says so once that takes a moment. The file's page has its own after. Returns
- * what takes it away: a file saved, not shown, loads nothing in the frame.
+ * A link to a Markdown file shows black until the tunnel brings it: the ring
+ * says so once that takes a moment. The file's page takes it over, and ends it
+ * once drawn. A page that is no file of ours ends it as it loads.
  */
-function signUntilLoaded(frame: HTMLIFrameElement): () => void {
-  const sign = loadingSign(document)
-  const timer = setTimeout(() => document.body.append(sign), SIGN_MS)
+function signUntilLoaded(frame: HTMLIFrameElement): void {
+  ring?.start()
   const loaded = () => {
     // Not the empty page the frame starts with.
-    if (frame.getAttribute('src')) remove()
-  }
-  const remove = () => {
+    if (!frame.getAttribute('src')) return
     frame.removeEventListener('load', loaded)
-    clearTimeout(timer)
-    sign.remove()
+    const ours = frame.contentDocument?.querySelector(`${HOST_TAG}, #${SOURCE_ID}`)
+    if (!ours) void ring?.done()
   }
   frame.addEventListener('load', loaded)
-  return remove
 }
 
-/** Takes the sign of a link's first load away. */
-let unsign = (): void => {}
+/** The shell's loading ring, which the pages in the frame use too. */
+let ring: Ring | null = null
 /** The Markdown file a link asked for, and its folder's frame URL, until the file's first answer. */
 let first: { path: string; folder: string } | null = null
 
 /**
- * The first answer for the frame: the sign goes. For a file that is saved, not
+ * The first answer for the frame. For a file that is saved, not
  * shown, returns what leaves its folder behind it, once the file is all sent.
  */
 function firstAnswer(request: FetchRequest, head: [string, string][]): (() => void) | null {
-  unsign()
   if (!first || request.path.split('?', 1)[0] !== first.path) return null
   const { folder } = first
   first = null
   const disposition = head.find(([name]) => name.toLowerCase() === 'content-disposition')?.[1]
   if (!isDownload(disposition ?? null)) return null
+  // No page loads for it, to end the ring.
+  void ring?.done()
   return () => {
     if (siteFrame) siteFrame.src = folder
   }
@@ -542,7 +543,7 @@ function openFilesInPlace(view: Window, sync: () => void): void {
       view.history.replaceState(before.state, '', before.url)
       sync()
     },
-    sign: () => loadingSign(doc),
+    sign: shellSign(view),
   })
   doc.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return

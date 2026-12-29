@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 
 import { FILE_LAYER_DROPPED } from '../utils/file-layers/index.ts'
-import { HOST_TAG, SOURCE_ID, WAIT_ID } from '../utils/markdown/assets/index.ts'
+import { HOST_TAG, SOURCE_ID } from '../utils/markdown/assets/index.ts'
 import { PARSER_VERSION } from '../utils/markdown/parse-apart/index.ts'
 import { parse } from '../utils/markdown/parse/index.ts'
 
@@ -139,14 +139,13 @@ test('a file dropped while it is drawn does not scroll: what scrolls may show an
 function ownPage(source: string): Document {
   const document = window.document as unknown as Document
   document.documentElement.className = ''
-  document.body.innerHTML = `<span id="${WAIT_ID}"></span><pre id="${SOURCE_ID}">${source}</pre>`
+  document.body.innerHTML = `<pre id="${SOURCE_ID}">${source}</pre>`
   return document
 }
 
 const shownAsText = (document: Document) => ({
   source: document.getElementById(SOURCE_ID)?.textContent,
   host: document.querySelector(HOST_TAG),
-  sign: document.getElementById(WAIT_ID),
   shows: document.documentElement.classList.contains('unrendered'),
 })
 
@@ -156,7 +155,7 @@ test('a renderer that throws at once leaves the text of the page', async () => {
   try {
     const document = ownPage('plain')
     await mountOwnPage(document)
-    expect(shownAsText(document)).toEqual({ source: 'plain', host: null, sign: null, shows: true })
+    expect(shownAsText(document)).toEqual({ source: 'plain', host: null, shows: true })
   } finally {
     Object.assign(window, { CSSStyleSheet: sheets })
   }
@@ -175,7 +174,7 @@ test('a renderer that throws later leaves the text of the page', async () => {
   try {
     const document = ownPage('Start.\n\n# Title')
     await mountOwnPage(document)
-    expect(shownAsText(document)).toEqual({ source: 'Start.\n\n# Title', host: null, sign: null, shows: true })
+    expect(shownAsText(document)).toEqual({ source: 'Start.\n\n# Title', host: null, shows: true })
   } finally {
     elements.scrollIntoView = real
     window.performance.now = now
@@ -196,22 +195,29 @@ async function withImagesPending(run: () => Promise<void>) {
   }
 }
 
-test('1 loading sign for a file being drawn, and none once the reader chose Raw', () =>
+test('the ring is on while a file is drawn, and goes at once for Raw', () =>
   withImagesPending(async () => {
-    const { mounted, root, click } = await open('![i](a.png)', '#~raw')
-    await mounted
-    const signs = () => root().querySelectorAll('[role="progressbar"]').length
-    click('.md-switch button')
-    await Bun.sleep(400)
-    expect(signs()).toBe(1)
-    click('.md-switch button + button')
-    expect(signs()).toBe(0)
-    click('.md-switch button')
-    click('.md-switch button')
-    await Bun.sleep(400)
-    expect(signs()).toBe(1)
-    await Bun.sleep(700)
-    expect(signs()).toBe(0)
+    const calls: string[] = []
+    const shell = window as unknown as { agentTunnelWait?: unknown }
+    shell.agentTunnelWait = {
+      start: () => void calls.push('start'),
+      done: async () => void calls.push('done'),
+      drop: () => void calls.push('drop'),
+    }
+    try {
+      const { mounted, click } = await open('![i](a.png)', '#~raw')
+      await mounted
+      click('.md-switch button')
+      await Bun.sleep(10)
+      expect(calls).toEqual(['start'])
+      click('.md-switch button + button')
+      expect(calls).toEqual(['start', 'drop'])
+      click('.md-switch button')
+      await Bun.sleep(1100)
+      expect(calls.at(-1)).toBe('done')
+    } finally {
+      delete shell.agentTunnelWait
+    }
   }))
 
 test('a file still being drawn keeps the place kept before, not its own', () =>

@@ -139,6 +139,8 @@ export default {
     ctx.log("a link that can not connect yet shows a sign, not only black");
     await provider.stop();
     await linked.reload();
-    await until("the loading sign", () => linked.evaluate<boolean>("!!document.querySelector('body > [role=progressbar]')"));
+    await until("the loading sign", () =>
+      linked.evaluate<boolean>("getComputedStyle(document.querySelector('#wait')).opacity === '1'"),
+    );
   },
 } satisfies Scenario;
