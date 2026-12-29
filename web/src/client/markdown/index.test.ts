@@ -25,7 +25,7 @@ class Parser {
   terminate() {}
 }
 
-const GLOBALS = { window, MARKDOWN_TOKENS: '', MARKDOWN_PARTS: {}, Worker: Parser }
+const GLOBALS = { window, MARKDOWN_TOKENS: '', MARKDOWN_GROUP: '', MARKDOWN_PARTS: {}, Worker: Parser }
 const before = new Map<string, unknown>()
 let mount: typeof import('./index.ts').mount
 let mountOwnPage: typeof import('./index.ts').mountOwnPage

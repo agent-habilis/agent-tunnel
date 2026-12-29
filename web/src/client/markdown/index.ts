@@ -28,6 +28,8 @@ import css from './markdown.css' with { type: 'text' }
 
 /** The custom properties of system.css, from the build. */
 declare const MARKDOWN_TOKENS: string
+/** The rules of system.css's button group, from the build. */
+declare const MARKDOWN_GROUP: string
 /** Where the parser and the parts that only some files need are served, from the build. */
 declare const MARKDOWN_PARTS: { parser: string; emoji: string; yaml: string; highlight: string; diagrams: string; maths: string }
 
@@ -237,7 +239,7 @@ export async function mount(options: Options): Promise<() => void> {
 
   // A constructed sheet of the page's window: a `style-src` of the page does not stop it.
   const sheet = new view.CSSStyleSheet()
-  sheet.replaceSync(`:host{${MARKDOWN_TOKENS}}\n${css}`)
+  sheet.replaceSync(`:host{${MARKDOWN_TOKENS}}\n${MARKDOWN_GROUP}\n${css}`)
   root.adoptedStyleSheets = [sheet]
 
   const create = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string) => {

@@ -16,6 +16,7 @@ import zlib from 'node:zlib'
 
 import { isRelease } from '../../../scripts/wasm-inputs.ts'
 
+import { rulesFor } from './css-rules/index.ts'
 import { NO_CACHE, SAMPLE_MANIFEST, SAMPLE_PREFIX, writeAssets, type Asset, type Assets } from './assets/index.ts'
 import { MARKDOWN_ENTRY, OWN_DIRECTORY } from '../client/utils/markdown/assets/index.ts'
 import { HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
@@ -77,6 +78,14 @@ async function designTokens(): Promise<string> {
     .filter((line) => line.startsWith('--'))
   if (!tokens?.length) throw new Error('no design tokens in system.css')
   return tokens.join(';')
+}
+
+/** The button group of system.css, for the Markdown file's shadow root, which can not take the whole sheet. */
+async function buttonGroup(): Promise<string> {
+  const css = await Bun.file(path.join(WEB, 'vendor', 'visage', 'system.css')).text()
+  const rules = rulesFor(css, '.btn-group')
+  if (!rules) throw new Error('no button group in system.css')
+  return rules
 }
 
 type Built = { path: string; code: string }
@@ -157,6 +166,7 @@ async function markdown(): Promise<Assets> {
   const [entry] = await markdownBundle('index.ts', 'markdown.[ext]', {
     define: {
       MARKDOWN_TOKENS: JSON.stringify(await designTokens()),
+      MARKDOWN_GROUP: JSON.stringify(await buttonGroup()),
       MARKDOWN_PARTS: JSON.stringify(parts),
     },
   })
