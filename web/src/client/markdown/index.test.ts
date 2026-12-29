@@ -233,3 +233,22 @@ test('a file still being drawn keeps the place kept before, not its own', () =>
     expect(kept()).toEqual([])
     await mounted
   }))
+
+test('the text is 1 element for each line where Safari has Reader, and 1 elsewhere', async () => {
+  const source = 'one\n\ntwo\nthree'
+  const lines = async () => {
+    const { mounted, root } = await open(source, '#~raw')
+    await mounted
+    const items = [...root().querySelectorAll('.md-raw > li')].map((item) => item.textContent)
+    expect(root().querySelector('.md-raw')!.textContent).toBe(source)
+    return items
+  }
+  expect(await lines()).toEqual([source])
+  const safari = window as unknown as { GestureEvent?: unknown }
+  safari.GestureEvent = class {}
+  try {
+    expect(await lines()).toEqual(['one\n', '\n', 'two\n', 'three'])
+  } finally {
+    delete safari.GestureEvent
+  }
+})

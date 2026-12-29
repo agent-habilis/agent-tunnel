@@ -99,14 +99,18 @@ const TRY_LONGER = `${TOO_SLOW} Press Rendered to give it longer.`
 const NOT_RENDERED = 'This file could not be rendered. Reload to try again.'
 
 /**
- * The file's text as the file has it: 1 list item for each line, which keeps its newline. In 1
- * element, or in blocks or spans of any other kind, a long file is an article to Safari, which
- * then offers Reader for it. A list whose role is presentation reads as plain text.
+ * The file's text as the file has it, in a list whose role is presentation, which reads as plain
+ * text. In Safari, 1 item for each line, which keeps its newline: in 1 element, in several lines
+ * to an item, or in blocks or spans of any other kind, a long file is an article to it, and it
+ * offers Reader. Elsewhere 1 item: a long file of 1 element for each line holds the page's thread.
  */
 function rawText(create: (tag: 'ul' | 'li', className: string) => HTMLElement, source: string): HTMLElement {
   const list = create('ul', 'md-raw')
   list.setAttribute('role', 'presentation')
-  for (const line of source.split(/(?<=\n)/)) list.appendChild(create('li', '')).textContent = line
+  // Safari alone has it, and Reader.
+  const view = list.ownerDocument.defaultView
+  const parts = view && 'GestureEvent' in view ? source.split(/(?<=\n)/) : [source]
+  for (const part of parts) list.appendChild(create('li', '')).textContent = part
   return list
 }
 
