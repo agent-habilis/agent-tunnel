@@ -137,3 +137,20 @@ test('a layer that is removed says so', () => {
   layers.hide()
   expect(dropped).toBe(1)
 })
+
+test('a dropped layer keeps none of the links that were in it', async () => {
+  const { doc, layers, ready } = setup(2)
+  let id = 'a'
+  layers.open(id, id)
+  await ready(id)
+  for (const next of ['b', 'c', 'd', 'e', 'f']) {
+    // A link of the file that shows, in its shadow root, as a rendered one has it.
+    const link = doc.createElement('a')
+    const layer = doc.getElementById(FILE_LAYER)!
+    ;(layer.shadowRoot ?? layer.attachShadow({ mode: 'open' })).append(link)
+    layers.open(next, next, link)
+    await ready(next)
+  }
+  // 2 layers are kept: of the links that opened 5 files, 1 is still in one.
+  expect(layers.held()).toBe(1)
+})

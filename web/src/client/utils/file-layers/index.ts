@@ -23,6 +23,8 @@ export type Layers = {
   restore: (id: string, url: string) => void
   /** The entry is the page's own: no layer shows. */
   hide: () => void
+  /** How many links are kept, to give the focus back to. */
+  held: () => number
 }
 
 type Options = {
@@ -45,7 +47,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   let pending: Pending | null = null
   /** The entry whose layer shows. */
   let shown: string | null = null
-  /** By entry: the link that opened it, in the layer or page under it. */
+  /** By entry: the link that opened it, in the layer or page under it, while that is there. */
   const openers = new Map<string, HTMLElement>()
 
   /** Back to the link that left the entry `id`; `false` if it is gone. */
@@ -64,6 +66,12 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     leave(element)
     tell(element, FILE_LAYER_DROPPED)
     element?.remove()
+    // A link held in it would keep all of it.
+    for (const [id, opener] of openers) {
+      let node: Node | null = opener
+      while (node && node !== element) node = node.parentNode ?? (node as ShadowRoot).host ?? null
+      if (element && node === element) openers.delete(id)
+    }
   }
 
   const cover = (element: HTMLElement, covered: boolean) => {
@@ -144,6 +152,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   }
 
   return {
+    held: () => openers.size,
     open(id, url, opener) {
       const ahead = trail.splice(at === null ? 0 : trail.indexOf(at) + 1)
       for (const gone of ahead) {
