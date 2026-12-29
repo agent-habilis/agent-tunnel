@@ -484,16 +484,27 @@ async function unfolded(page: Page) {
   const size = async (width: number, height: number) => {
     await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
     await until(`the page is ${width} wide`, () =>
-      inFrame<boolean>(page, `win.innerWidth === ${width} && new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(() => r(true))))`),
+      inFrame<boolean>(
+        page,
+        `win.innerWidth === ${width} && new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(() => r(true))))`,
+      ),
     );
   };
   const fitted: number[][] = [];
-  for (const [width, height] of [[951, 669], [466, 678]] as const) {
+  for (const [width, height] of [
+    [951, 669],
+    [466, 678],
+  ] as const) {
     await size(width, height);
     fitted.push((await middles(page)).map((each) => each.height));
   }
   await inFrame(page, `${ROOT}.querySelectorAll('.md-diagram button.md-plus').forEach((plus) => plus.click())`);
-  for (const [i, [width, height]] of ([[951, 669], [466, 678]] as const).entries()) {
+  for (const [i, [width, height]] of (
+    [
+      [951, 669],
+      [466, 678],
+    ] as const
+  ).entries()) {
     await size(width, height);
     await until(`at ${width}, each zoomed drawing is in the middle of a box of its fitted height`, async () =>
       (await middles(page)).every((each, at) => each.off <= 1.5 && Math.abs(each.height - fitted[i]![at]!) <= 1),
@@ -508,7 +519,12 @@ async function unfolded(page: Page) {
       return (around.left + viewport.clientWidth / 2 - at.left) / at.width`,
     );
   await onShort(page, "plus.click(); plus.click(); viewport.scrollLeft = viewport.scrollWidth * 0.55");
-  await until("the move is noted", () => onShort<boolean>(page, "return new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(() => r(true))))"));
+  await until("the move is noted", () =>
+    onShort<boolean>(
+      page,
+      "return new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(() => r(true))))",
+    ),
+  );
   const moved = await share();
   assert(Math.abs(moved - 0.5) > 0.02, `the reader is off the middle (${moved})`);
   await size(951, 669);
@@ -518,7 +534,10 @@ async function unfolded(page: Page) {
   assert(fold.after !== fold.before, `60 px narrower, the zoomed box takes a new height (${fold.before})`);
   await besideABar(page);
   await onShort(page, "box.style.width = ''");
-  await inFrame(page, `${ROOT}.querySelectorAll('.md-diagram button.md-minus').forEach((minus) => { for (let i = 0; i < 8; i++) minus.click() })`);
+  await inFrame(
+    page,
+    `${ROOT}.querySelectorAll('.md-diagram button.md-minus').forEach((minus) => { for (let i = 0; i < 8; i++) minus.click() })`,
+  );
   await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
 }
 
@@ -728,7 +747,11 @@ export default {
     await inFrame(page, "void win.location.assign(new URL('markdown/mermaid.md', win.location.href))");
     await until(
       "it draws on its own page",
-      () => inFrame<boolean>(page, `!doc.getElementById('agent-tunnel-file') && ${ROOT}?.querySelectorAll('.md-viewport > img').length > 3`),
+      () =>
+        inFrame<boolean>(
+          page,
+          `!doc.getElementById('agent-tunnel-file') && ${ROOT}?.querySelectorAll('.md-viewport > img').length > 3`,
+        ),
       40_000,
     );
     await besideABar(page);
