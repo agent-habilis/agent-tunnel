@@ -63,7 +63,7 @@ export default {
     await view(tab, "(root.querySelectorAll('.md-switch button')[0].click(), true)");
     await shows(tab, "First");
     await view(tab, "(root.querySelector('a[href=\"#far-away\"]').click(), true)");
-    const atHeading = "Math.abs(root.getElementById('user-content-far-away').getBoundingClientRect().top) < 100";
+    const atHeading = "Math.abs(root.getElementById('user-content-far-away')?.getBoundingClientRect().top) < 100";
     await until("the heading link scrolls", () => view<boolean>(tab, atHeading));
     await tab.reload();
     await until("a reload opens at the heading", () => view<boolean>(tab, atHeading));

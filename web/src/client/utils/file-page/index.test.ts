@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { FALLBACK_HASH, FALLBACK_SCRIPT } from '../markdown/assets/index.ts'
 import { imagePage, pageKind, textPage } from './index.ts'
 
 test('images and text get a page; other files open as they are', () => {
@@ -35,4 +36,8 @@ test('text is escaped, and JSON that parses is indented', () => {
   expect(textPage('a.txt', 'text/plain', '<script>x</script>')).toContain('<pre>&#60;script&#62;x&#60;/script&#62;</pre>')
   expect(textPage('d.json', 'application/json', '{"a":[1,2]}')).toContain('<pre>{\n  &#34;a&#34;: [\n    1,\n    2\n  ]\n}</pre>')
   expect(textPage('d.json', 'application/json', '{bad')).toContain('<pre>{bad</pre>')
+})
+
+test('the hash that lets a file page run its own script is that of the script', () => {
+  expect(FALLBACK_HASH).toBe(`sha256-${new Bun.CryptoHasher('sha256').update(FALLBACK_SCRIPT).digest('base64')}`)
 })

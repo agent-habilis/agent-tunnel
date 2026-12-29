@@ -119,10 +119,10 @@ export default {
     ctx.log("the file's own page");
     await gap();
     await inFrame(page, "void win.location.assign(new URL('hostile.md', win.location.href))");
-    await until("the source shows while it parses", () =>
+    await until("it is waited for, with a sign", () =>
       inFrame<boolean>(
         page,
-        `((pre) => !!pre && win.getComputedStyle(pre).visibility === 'visible')(doc.querySelector('pre#agent-tunnel-source'))`,
+        `((host) => !!host && win.getComputedStyle(host.shadowRoot.querySelector('.md-page')).visibility === 'hidden')(doc.querySelector('agent-tunnel-md'))`,
       ),
     );
     await until("it shows as text", async () => (await inFrame<View>(page, VIEW))?.note != null, 15_000);

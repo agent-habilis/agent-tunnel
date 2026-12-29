@@ -33,6 +33,18 @@
   visibility: hidden !important;
 }
 
+/* Being drawn: unseen and of no height, and as wide as it will be, which the diagrams measure. */
+.md[data-staged] {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+/* A diagram still to come when the file shows: a quiet box, not its source. */
+.md-code[data-drawing] > pre > code {
+  visibility: hidden;
+}
+
 * {
   box-sizing: border-box;
 }

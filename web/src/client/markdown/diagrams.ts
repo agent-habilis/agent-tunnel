@@ -34,7 +34,9 @@ const WAIT_MS = 30_000
 let queue: Promise<void> = Promise.resolve()
 let ids = 0
 
-export function drawDiagrams(root: ParentNode, options: Options): void {
+/** Resolves once each diagram that is not in a closed section is drawn, or has its note. */
+export async function drawDiagrams(root: ParentNode, options: Options): Promise<void> {
+  const open: Promise<void>[] = []
   const blocks = [...root.querySelectorAll('pre > code.language-mermaid')]
   blocks.forEach((code, i) => {
     const block = code.parentElement!
@@ -43,6 +45,8 @@ export function drawDiagrams(root: ParentNode, options: Options): void {
     if (i >= DIAGRAMS_MAX) return give(`Only the first ${DIAGRAMS_MAX} diagrams of a file are drawn.`)
     const source = block.textContent ?? ''
     if (source.length > SOURCE_MAX || tooSlow(source)) return give('This diagram is too big to draw.')
+    // Unseen until it is drawn, or says why it is not.
+    box.setAttribute('data-drawing', '')
     const later = () =>
       (queue = queue.then(async () => {
         await new Promise((resolve) => setTimeout(resolve, 0))
@@ -62,10 +66,12 @@ export function drawDiagrams(root: ParentNode, options: Options): void {
               .slice(0, 200)}`,
           )
         }
+        box.removeAttribute('data-drawing')
         options.grew()
       }))
-    whenOpen(box, later, options.signal)
+    whenOpen(box, () => open.push(later()), options.signal)
   })
+  await Promise.all(open)
 }
 
 /** Run `then` once each section around `element` is open. */

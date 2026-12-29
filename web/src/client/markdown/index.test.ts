@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 
+import { FILE_LAYER_DROPPED } from '../utils/file-layers/index.ts'
 import { PARSER_VERSION } from '../utils/markdown/parse-apart/index.ts'
 import { parse } from '../utils/markdown/parse/index.ts'
 
@@ -113,3 +114,21 @@ test('nodes nested too deep are not drawn, though the parser passed their text',
   expect(root().querySelector('.md-note')?.textContent).toContain('too long')
   expect(buttons()[0]!.disabled).toBe(true)
 })
+
+test('a file dropped while it is drawn does not scroll: what scrolls may show another by then', async () => {
+  const images = window.HTMLImageElement.prototype
+  const real = Object.getOwnPropertyDescriptor(images, 'complete')
+  Object.defineProperty(images, 'complete', { get: () => false, configurable: true })
+  try {
+    // The image has no size: the file is kept unseen for it.
+    const { host, mounted, root } = await open('![i](a.png)\n\n## First', '#first')
+    await Bun.sleep(20)
+    expect(root().querySelector('article[data-staged]')).not.toBe(null)
+    host.dispatchEvent(new window.Event(FILE_LAYER_DROPPED) as unknown as Event)
+    await mounted
+    expect(scrolled).toEqual([])
+  } finally {
+    if (real) Object.defineProperty(images, 'complete', real)
+    else delete (images as unknown as Record<string, unknown>).complete
+  }
+}, 15_000)

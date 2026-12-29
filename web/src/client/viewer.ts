@@ -12,6 +12,7 @@ import { endProgress, showError, startProgress } from './components/toast/index.
 import { agentLabel, VIEWER_HEADER } from './utils/agent/index.ts'
 import { goesWell, pathText, pingText, SAMPLE_MS, type BarModel } from './utils/bar/index.ts'
 import { fileLayers, type Layer, type Layers } from './utils/file-layers/index.ts'
+import { loadingSign } from './utils/loading-sign/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { FILES_META, HOST_TAG, MARKDOWN_ENTRY } from './utils/markdown/assets/index.ts'
@@ -461,19 +462,6 @@ function fileLayer(view: Window, src: string, id: string, sync: () => void, pass
   )
   element.append(text)
   return { element, ready: fillText(view, src, text) }
-}
-
-/** A small ring at the top, for a file that takes long: the page under it stays. */
-function loadingSign(doc: Document): HTMLElement {
-  const sign = doc.createElement('span')
-  sign.setAttribute('role', 'progressbar')
-  sign.setAttribute('aria-label', 'Loading')
-  sign.setAttribute(
-    'style',
-    'position:fixed;top:max(16px, env(safe-area-inset-top));left:calc(50% - 12px);z-index:2147483647;width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:3px solid rgb(120 120 128 / 0.5);border-top-color:#fff;pointer-events:none',
-  )
-  sign.animate?.([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 800, iterations: Infinity })
-  return sign
 }
 
 /**

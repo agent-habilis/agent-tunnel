@@ -8,7 +8,7 @@
  * gets: an `<img>`, a `fetch`, a download.
  */
 
-import { MARKDOWN_ENTRY, SOURCE_ID } from '../markdown/assets/index.ts'
+import { FALLBACK_SCRIPT, HELD_MS, MARKDOWN_ENTRY, SOURCE_ID, WAIT_ID } from '../markdown/assets/index.ts'
 
 /** Text bigger than this opens as the browser shows it: a page would hold all of it in memory twice. */
 export const TEXT_PAGE_MAX_BYTES = 2 * 1024 * 1024
@@ -68,16 +68,25 @@ function page(title: string, bodyClass: string, body: string): string {
 }
 
 /**
- * The page of a Markdown file: its source as text, and the renderer. If the
- * renderer does not load, the text is what shows.
+ * Until the renderer runs: the source unseen, so it is not seen before the
+ * drawing takes its place, and a sign once that takes a moment. At the limit,
+ * or if the renderer does not load, the text is what shows.
  */
+const UNRENDERED_STYLE =
+  `#${SOURCE_ID}{visibility:hidden;animation:reveal 0s ${HELD_MS}ms forwards}` +
+  `#${WAIT_ID}{position:fixed;top:max(16px,env(safe-area-inset-top));left:calc(50% - 12px);width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:3px solid rgb(120 120 128 / 0.5);border-top-color:#fff;visibility:hidden;` +
+  `animation:reveal 0s .3s forwards,conceal 0s ${HELD_MS}ms forwards,spin .8s linear infinite}` +
+  `.unrendered #${SOURCE_ID}{visibility:visible;animation:none}.unrendered #${WAIT_ID}{display:none}` +
+  '@keyframes reveal{to{visibility:visible}}@keyframes conceal{to{visibility:hidden}}@keyframes spin{to{transform:rotate(360deg)}}'
+
+/** The page of a Markdown file: its source as text, and the renderer. */
 export function markdownPage(name: string, text: string): string {
   // The parser drops 1 line break right after `<pre>`.
   return page(
     name,
     'text',
-    // Unseen for 1 s, so no load or Back flashes it; then it shows, if no renderer came.
-    `<style>#${SOURCE_ID}{visibility:hidden;animation:reveal 0s 1s forwards}@keyframes reveal{to{visibility:visible}}</style>` +
+    `<style>${UNRENDERED_STYLE}</style><script>${FALLBACK_SCRIPT}</script>` +
+      `<span id="${WAIT_ID}" role="progressbar" aria-label="Loading"></span>` +
       `<pre id="${SOURCE_ID}">\n${escape(text)}</pre><script type="module" src="${MARKDOWN_ENTRY}"></script>`,
   )
 }

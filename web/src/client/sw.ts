@@ -4,6 +4,7 @@
  * page holds. See `messages.ts` for the protocol.
  */
 import { imagePage, markdownPage, pageKind, TEXT_PAGE_MAX_BYTES, textPage } from './utils/file-page/index.ts'
+import { FALLBACK_HASH } from './utils/markdown/assets/index.ts'
 import {
   forget,
   forgetCount,
@@ -140,7 +141,7 @@ function markdownPolicy(): Record<string, string> {
   return {
     'content-security-policy': [
       "default-src 'none'",
-      `script-src ${scripts}`,
+      `script-src ${scripts} '${FALLBACK_HASH}'`,
       // The parser.
       `worker-src ${scripts}`,
       "style-src 'unsafe-inline'",

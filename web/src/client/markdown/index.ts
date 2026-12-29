@@ -8,7 +8,7 @@ import { findTarget, isRaw, targetIds } from '../utils/markdown/address/index.ts
 import { drawDiagrams } from './diagrams.ts'
 import { drawMaths } from './maths.ts'
 import { drawAlerts } from '../utils/markdown/alerts/index.ts'
-import { HOST_TAG, SOURCE_ID } from '../utils/markdown/assets/index.ts'
+import { HELD_MS, HOST_TAG, SOURCE_ID, WAIT_ID } from '../utils/markdown/assets/index.ts'
 import { FILE_LAYER_DROPPED, FILE_LAYER_LEFT } from '../utils/file-layers/index.ts'
 import { useDarkImages } from '../utils/markdown/color-mode/index.ts'
 import { hasShortcodes, replaceEmoji } from '../utils/markdown/emoji/index.ts'
@@ -16,6 +16,7 @@ import { fixFootnotes } from '../utils/markdown/footnotes/index.ts'
 import { frontMatterTable } from '../utils/markdown/front-matter/index.ts'
 import { addHeadingAnchors } from '../utils/markdown/headings/index.ts'
 import { highlighted } from '../utils/markdown/highlight/index.ts'
+import { loadingSign } from '../utils/loading-sign/index.ts'
 import { RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
 import { tooDeep } from '../utils/markdown/too-heavy/index.ts'
 import { rewriteLinks } from '../utils/markdown/links/index.ts'
@@ -38,6 +39,10 @@ export type Options = {
   url: URL
   /** The reader chose a view or a heading: put `hash` in the address, with no new history entry. */
   setHash: (hash: string) => void
+  /** What is left of `HELD_MS`, if the file has been waited for already. */
+  heldMs?: number
+  /** The page shows its own loading sign for the first drawing. */
+  signed?: boolean
 }
 
 /** What a file needs beyond the parser, loaded only for a file that uses it. `null`: it did not load. */
@@ -48,6 +53,30 @@ type Extras = {
 }
 
 const LANGUAGE = 'code[class^="language-"]'
+
+/** Within `HELD_MS`, how long an image with no size is waited for. */
+const IMAGE_MS = 1000
+/** When the wait is long enough to say so. */
+const SIGN_MS = 300
+
+const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** The images that move what is below them once they are in, or `IMAGE_MS`. */
+async function sized(article: HTMLElement): Promise<void> {
+  const images = [...article.querySelectorAll('img')].filter(
+    (image) =>
+      !(image.hasAttribute('width') && image.hasAttribute('height')) && !image.complete && !image.closest('details:not([open])'),
+  )
+  if (images.length === 0) return
+  const each = images.map(
+    (image) =>
+      new Promise((resolve) => {
+        image.addEventListener('load', resolve, { once: true })
+        image.addEventListener('error', resolve, { once: true })
+      }),
+  )
+  await Promise.race([Promise.all(each), after(IMAGE_MS)])
+}
 
 // Each by its full address, at run time: a part that does not load costs only itself.
 const load = <T>(part: string): Promise<T | null> =>
@@ -284,6 +313,56 @@ export async function mount(options: Options): Promise<() => void> {
     if (!ready) await (reading ??= read().finally(() => (reading = null)))
   }
 
+  /** Counted once for the file, from when it is first to be seen rendered. */
+  let limitReached: Promise<void> | undefined
+  const deadline = () => (limitReached ??= after(HELD_MS))
+  /** While the article is being drawn, unseen. */
+  let staged: Promise<void> | null = null
+
+  /** Draw what the article holds, then let it be seen. */
+  const settle = async (article: HTMLElement) => {
+    const drawn = Promise.all([
+      drawMaths(article, {
+        load: () => load<typeof import('./parts/maths.ts')>(MARKDOWN_PARTS.maths),
+        signal: mine.signal,
+        note,
+        grew,
+      }),
+      drawDiagrams(article, {
+        host,
+        load: () => load<typeof import('./parts/diagrams.ts')>(MARKDOWN_PARTS.diagrams),
+        signal: mine.signal,
+        note,
+        grew,
+      }),
+      sized(article),
+    ])
+      .then(() => {
+        // A font is asked for when its text is laid out.
+        void article.offsetHeight
+        return doc.fonts?.ready
+      })
+      .catch((error: unknown) => console.error(error))
+    await Promise.race([drawn, deadline()])
+    // Dropped while it was drawn: what scrolls may show another file by now.
+    if (mine.signal.aborted) return
+    staged = null
+    article.removeAttribute('data-staged')
+    article.inert = false
+    show(!wanted)
+  }
+
+  /** The loading sign, while `work` takes long. A covered layer has the viewer's. */
+  const signed = async (work: Promise<unknown>) => {
+    if (host.hasAttribute('data-hidden')) return void (await work)
+    const sign = loadingSign(doc)
+    const timer = setTimeout(() => root.append(sign), SIGN_MS)
+    await work.finally(() => {
+      clearTimeout(timer)
+      sign.remove()
+    })
+  }
+
   const show = (asRaw: boolean) => {
     wanted = !asRaw
     if (!asRaw && !rendered) {
@@ -293,36 +372,32 @@ export async function mount(options: Options): Promise<() => void> {
           giveUp(TOO_SLOW)
           return show(true)
         }
+        rendered.setAttribute('data-staged', '')
+        rendered.inert = true
         page.append(rendered)
         keptTop = keepPlace(root, host, url, mine.signal)
-        void drawMaths(rendered, {
-          load: () => load<typeof import('./parts/maths.ts')>(MARKDOWN_PARTS.maths),
-          signal: mine.signal,
-          note,
-          grew,
-        })
-        drawDiagrams(rendered, {
-          host,
-          load: () => load<typeof import('./parts/diagrams.ts')>(MARKDOWN_PARTS.diagrams),
-          signal: mine.signal,
-          note,
-          grew,
-        })
+        staged = settle(rendered)
       } catch (error) {
         console.error(error)
         asRaw = true
         buttons[0]!.disabled = true
       }
     }
-    raw.hidden = !asRaw
-    if (rendered) rendered.hidden = asRaw
+    // While the article is being drawn, what was on screen stays.
+    if (asRaw || !staged) raw.hidden = !asRaw
+    if (rendered && !staged) rendered.hidden = asRaw
     buttons[0]!.setAttribute('aria-pressed', String(!asRaw))
     buttons[1]!.setAttribute('aria-pressed', String(asRaw))
   }
 
   const render = () => {
     wanted = true
-    void prepare().then(() => wanted && ready && show(false))
+    void signed(
+      prepare().then(() => {
+        if (wanted && ready) show(false)
+        return staged
+      }),
+    )
   }
   buttons[0]!.addEventListener('click', () => {
     setHash('')
@@ -385,15 +460,25 @@ export async function mount(options: Options): Promise<() => void> {
 
   // A file too big to render at once shows raw; the switch still renders it.
   const asRaw = isRaw(url.hash) || source.length > RENDERED_MAX_LENGTH
-  // The source shows while the parts of the rendered view load.
   show(true)
   if (asRaw) return place
   wanted = true
   raw.hidden = true
-  await prepare()
-  if (wanted && ready) show(false)
-  else raw.hidden = false
-  if (host.isConnected) place()
+  // Nothing of the file is seen before it is drawn, or the limit.
+  page.style.visibility = 'hidden'
+  const first = prepare().then(async () => {
+    if (wanted && ready) show(false)
+    else raw.hidden = false
+    await staged
+    if (host.isConnected && !mine.signal.aborted) place()
+  })
+  // Started after the parser's own limit, which is as long: its note is in first.
+  const atLimit = (limitReached ??= after(options.heldMs ?? HELD_MS))
+  const shown = Promise.race([first, atLimit.then(() => staged)])
+  await (options.signed ? shown : signed(shown))
+  // Still at the parser: the source, as long as that takes.
+  if (!rendered) raw.hidden = false
+  page.style.visibility = ''
   return place
 }
 
@@ -412,13 +497,19 @@ async function mountOwnPage(): Promise<void> {
   const source = document.getElementById(SOURCE_ID)
   if (!source) return
   const host = document.createElement(HOST_TAG)
+  // In the page from the start: what is drawn in it is measured.
+  source.replaceWith(host)
+  const wait = document.getElementById(WAIT_ID)
   const place = await mount({
+    // From the start of the load: the wait for this module counts.
+    heldMs: Math.max(0, HELD_MS - performance.now()),
+    signed: wait !== null,
     host,
     source: source.textContent ?? '',
     url: new URL(location.href),
     setHash: (hash) => history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`),
   })
-  source.replaceWith(host)
+  wait?.remove()
   place()
 }
 
