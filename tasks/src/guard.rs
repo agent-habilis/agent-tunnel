@@ -1,6 +1,7 @@
 //! What `plan.rs` takes for granted: no part of the repository reads a source
 //! of another part as data, and each path dependency has a rule.
 
+use std::io::ErrorKind;
 use std::path::Path;
 
 use serde_json::Value;
@@ -10,32 +11,85 @@ use crate::TaskOutcome;
 use crate::plan::{Plan, Step};
 use crate::util::repo_root;
 
+/// What makes a Rust source compile the text of another file.
+const INCLUDES: [&str; 4] = ["#[path", "include!", "include_str!", "include_bytes!"];
+
 /// Whether the source at `file` names a source of another part in a string.
-/// Coarse, with no parser: a person decides what a hit means.
-fn reaches_across(file: &str, text: &str) -> bool {
+/// Coarse, with no parser: a person decides what a hit means. `prose` are the
+/// names of the Markdown files that select no step.
+fn reaches_across(file: &str, text: &str, prose: &[String]) -> bool {
     let extension = Path::new(file)
         .extension()
         .and_then(|one| one.to_str())
         .unwrap_or_default();
-    let mut code = text.lines().map(str::trim).filter(|line| {
-        !["//", "/*", "* "]
-            .iter()
-            .any(|start| line.starts_with(start))
-    });
+    let code: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            !["//", "/*", "* "]
+                .iter()
+                .any(|start| line.starts_with(start))
+        })
+        .collect();
     match extension {
-        "rs" => code.any(|line| {
-            line.split('"').skip(1).step_by(2).any(|string| {
+        "rs" => {
+            let strings = code
+                .iter()
+                .flat_map(|line| line.split('"').skip(1).step_by(2));
+            strings.into_iter().any(|string| {
                 string.contains("/web/")
                     || string.contains("/e2e/")
                     || Path::new(string).extension().is_some_and(|one| one == "md")
+            }) || includes_a_source_above(&code.join(" "))
+        }
+        "ts" | "tsx" => code.iter().any(|line| {
+            ['\'', '"', '`'].iter().any(|quote| {
+                line.contains(&format!(".rs{quote}"))
+                    || prose.iter().any(|name| {
+                        // A path to it, or the bare name.
+                        line.contains(&format!("../{name}{quote}"))
+                            || line.contains(&format!("{quote}{name}{quote}"))
+                    })
             })
         }),
-        "ts" | "tsx" => code.any(|line| {
-            [".rs'", ".rs\"", ".rs`"]
-                .iter()
-                .any(|end| line.contains(end))
-        }),
         _ => false,
+    }
+}
+
+/// An include or a `#[path` of a Rust source that is above this one: that of
+/// another crate. The string can be on the next line.
+fn includes_a_source_above(code: &str) -> bool {
+    INCLUDES
+        .iter()
+        .flat_map(|marker| code.match_indices(marker))
+        .filter_map(|(at, _)| code[at..].split('"').nth(1))
+        .any(|path| {
+            path.contains("..") && Path::new(path).extension().is_some_and(|one| one == "rs")
+        })
+}
+
+/// The names of the Markdown files that `plan.rs` gives no step.
+fn prose(sh: &Shell) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let _guard = sh.push_dir(repo_root());
+    let listed = cmd!(
+        sh,
+        "git ls-files -z --cached --others --exclude-standard -- *.md"
+    )
+    .quiet()
+    .read()?;
+    Ok(listed
+        .split('\0')
+        .filter(|path| !path.is_empty() && Plan::of(&[(*path).to_owned()]) == Plan::default())
+        .filter_map(|path| path.rsplit('/').next().map(str::to_owned))
+        .collect())
+}
+
+/// The text of a source; a file that git lists and that is deleted has none.
+fn text_of(path: &Path) -> Result<String, Box<dyn std::error::Error>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(format!("cannot read {}: {error}", path.display()).into()),
     }
 }
 
@@ -99,10 +153,15 @@ fn sources(sh: &Shell) -> Result<Vec<String>, Box<dyn std::error::Error>> {
 /// Fail before `--changed` trusts a plan that the repository no longer fits.
 pub(crate) fn run(sh: &Shell) -> TaskOutcome {
     let mut broken = Vec::new();
-    for file in sources(sh)? {
-        // A deleted file that git still lists has no text.
-        let text = std::fs::read_to_string(repo_root().join(&file)).unwrap_or_default();
-        if reaches_across(&file, &text) {
+    let prose = prose(sh)?;
+    // Only these have a form that `reaches_across` reads. An image is not read.
+    let code = |file: &String| {
+        Path::new(file)
+            .extension()
+            .is_some_and(|one| one == "rs" || one == "ts" || one == "tsx")
+    };
+    for file in sources(sh)?.into_iter().filter(code) {
+        if reaches_across(&file, &text_of(&repo_root().join(&file))?, &prose) {
             broken.push(format!("{file} names a source of another part"));
         }
     }
@@ -123,9 +182,15 @@ pub(crate) fn run(sh: &Shell) -> TaskOutcome {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use xshell::Shell;
 
-    use super::{covers, path_dependencies, reaches_across, run, sources};
+    use super::{covers, path_dependencies, reaches_across, run, sources, text_of};
+
+    fn names() -> Vec<String> {
+        ["README.md", "pipe.md"].map(str::to_owned).to_vec()
+    }
 
     const RUST: &str = "crates/agent-tunnel/src/man.rs";
     const TS: &str = "web/src/server/build.ts";
@@ -137,10 +202,10 @@ mod tests {
             "let a = root.join(\"x/e2e/run.ts\");",
             "#[doc = include_str!(\"../README.md\")]",
         ] {
-            assert!(reaches_across(RUST, line), "{line}");
+            assert!(reaches_across(RUST, line, &names()), "{line}");
         }
         for line in ["read('../../crates/a/src/lib.rs')", "const A = `${B}/a.rs`"] {
-            assert!(reaches_across(TS, line), "{line}");
+            assert!(reaches_across(TS, line, &names()), "{line}");
         }
     }
 
@@ -151,14 +216,48 @@ mod tests {
             "// \"/web/\"",
             "let web = 1; // /web/",
         ] {
-            assert!(!reaches_across(RUST, line), "{line}");
+            assert!(!reaches_across(RUST, line, &names()), "{line}");
         }
         for line in [
             " * rules as `crates/a/src/mime.rs`, so",
             "import a from './a.ts'",
         ] {
-            assert!(!reaches_across(TS, line), "{line}");
+            assert!(!reaches_across(TS, line, &names()), "{line}");
         }
+    }
+
+    #[test]
+    fn a_read_of_the_source_of_another_folder_is_a_hit() {
+        for text in [
+            "#[path = \"../../agent-tunnel-proto/src/head.rs\"]",
+            "include!(\"../other.rs\");",
+            "const A: &str = include_str!(\n    \"../../x/src/lib.rs\"\n);",
+        ] {
+            assert!(reaches_across(RUST, text, &names()), "{text}");
+        }
+        for text in [
+            "#[path = \"tests/a.rs\"]",
+            "include_str!(\"../../fixtures/a.json\")",
+        ] {
+            assert!(!reaches_across(RUST, text, &names()), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_typescript_string_that_names_prose_with_no_step_is_a_hit() {
+        for line in ["read('../../README.md')", "join(ROOT, \"pipe.md\")"] {
+            assert!(reaches_across(TS, line, &names()), "{line}");
+        }
+        for line in ["answers.set('/notes.md', 1)", "open('f.md')"] {
+            assert!(!reaches_across(TS, line, &names()), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_source_that_cannot_be_read_is_an_error_unless_deleted() {
+        assert!(text_of(Path::new("a-file-that-is-deleted.rs")).is_ok());
+        // A folder cannot be read as a file.
+        assert!(text_of(&std::env::temp_dir()).is_err());
     }
 
     #[test]

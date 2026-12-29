@@ -174,6 +174,10 @@ mod tests {
             "deny.toml",
             "crates/new/src/lib.rs",
             "a-new-folder/file",
+            "Cargo.toml",
+            "Dockerfile",
+            ".github/x.yml",
+            "scripts/x.ts",
             ".changeset/config.json",
             "crates/agent-tunnel-wasm/Cargo.lock",
             "crates/agent-tunnel/Cargo.toml",
@@ -194,6 +198,25 @@ mod tests {
             "e2e/README.md",
         ] {
             assert!(plan(&[path]).full, "{path}");
+        }
+    }
+
+    #[test]
+    fn the_browser_client_reaches_the_glue_and_no_native_crate() {
+        let got = plan(&["crates/agent-tunnel-wasm/src/x.rs"]);
+        assert!(
+            got.runs(Step::Wasm) && got.runs(Step::Web) && got.runs(Step::Style),
+            "{got:?}"
+        );
+        assert!(!got.full && got.crates.is_empty(), "{got:?}");
+    }
+
+    #[test]
+    fn an_e2e_source_and_an_image_select_the_web_app_only() {
+        for path in ["e2e/run.ts", "web/src/static/icons/a.svg"] {
+            let got = plan(&[path]);
+            assert!(got.runs(Step::Web) && !got.full, "{path}: {got:?}");
+            assert!(!got.runs(Step::Wasm) && !got.runs(Step::Style), "{path}");
         }
     }
 
