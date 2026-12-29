@@ -4,14 +4,18 @@
  * glue in `crates/agent-tunnel-wasm/dist/`.
  *
  * `--debug` builds the dev profile: faster to compile, larger to load.
+ * `--if-stale` does nothing when `dist/` was built from the present sources.
  */
 import path from 'node:path'
 import zlib from 'node:zlib'
 
+import { isStale, stamp } from './wasm-inputs.ts'
 import { ROOT, WASM_BINDGEN, WASM_TARGET, fail, run, wasmBindgenInstalled, wasmEnv } from './tools.ts'
 
 const CRATE = path.join(ROOT, 'crates', 'agent-tunnel-wasm')
 const release = !process.argv.includes('--debug')
+
+if (process.argv.includes('--if-stale') && !isStale(ROOT)) process.exit(0)
 
 if (!(await wasmBindgenInstalled())) {
   fail(['error: the pinned wasm-bindgen is not in .tools/', '       bun scripts/setup.ts'])
@@ -38,5 +42,8 @@ await Bun.write(
   }),
 )
 await Bun.write(`${binary}.gz`, Bun.gzipSync(bytes, { level: 9 }))
+
+// Last: a build that stopped part way leaves a stale stamp.
+stamp(ROOT)
 
 console.log(`built ${path.join(CRATE, 'dist')}`)

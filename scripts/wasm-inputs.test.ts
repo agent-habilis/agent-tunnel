@@ -1,0 +1,44 @@
+import { afterAll, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+import { isStale, stamp } from './wasm-inputs.ts'
+
+const work = mkdtempSync(path.join(tmpdir(), 'wasm-inputs-'))
+afterAll(() => rmSync(work, { recursive: true, force: true }))
+
+function write(root: string, file: string, text: string) {
+  mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+  writeFileSync(path.join(root, file), text)
+}
+
+/** A tree whose glue was just built. */
+function built(): string {
+  const root = mkdtempSync(path.join(work, 'repo-'))
+  write(root, 'crates/agent-tunnel-wasm/src/lib.rs', 'fn a() {}')
+  write(root, 'crates/agent-tunnel-proto/src/lib.rs', 'fn b() {}')
+  write(root, 'crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.d.ts', '')
+  stamp(root)
+  return root
+}
+
+test('glue built from these sources is fresh', () => {
+  expect(isStale(built())).toBe(false)
+})
+
+for (const source of [
+  'crates/agent-tunnel-wasm/src/lib.rs',
+  'crates/agent-tunnel-wasm/src/new.rs',
+  'crates/agent-tunnel-wasm/Cargo.lock',
+  'crates/agent-tunnel-proto/src/lib.rs',
+  'Cargo.toml',
+  'rust-toolchain.toml',
+  'scripts/build-wasm.ts',
+]) {
+  test(`an edit of ${source} makes the glue stale`, () => {
+    const root = built()
+    write(root, source, 'changed')
+    expect(isStale(root)).toBe(true)
+  })
+}

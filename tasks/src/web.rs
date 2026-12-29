@@ -14,17 +14,16 @@ pub(crate) fn fmt_check(sh: &Shell) -> TaskOutcome {
 /// project (the scripts, `web/`, `e2e/`), `bun lint`, `bun fmt --check`, and
 /// the `bun test` suites of `web/`.
 pub(crate) fn run(sh: &Shell) -> TaskOutcome {
-    // The pages import the wasm glue, so `bun check` needs it. A fresh
-    // checkout has none: build it, in the dev profile, which has the same
-    // types and compiles faster.
-    if !repo_root()
-        .join("crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.d.ts")
-        .exists()
-    {
-        crate::web_wasm::run(sh, true)?;
-    }
     bun_workspace(sh)?;
+    // The pages import the wasm glue, so `bun check` needs the glue of the
+    // present sources. Build a stale one in the dev profile, which has the
+    // same types and compiles faster.
+    crate::web_wasm::refresh(sh)?;
     let _guard = sh.push_dir(repo_root());
+    output::status("Testing", "the staleness rule of the wasm glue");
+    cmd!(sh, "bun test scripts/wasm-inputs.test.ts")
+        .quiet()
+        .run()?;
     output::status("Checking", "TypeScript types");
     cmd!(sh, "bun scripts/typecheck.ts").quiet().run()?;
     output::status("Checking", "TypeScript lints");

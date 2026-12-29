@@ -1,0 +1,46 @@
+/**
+ * Whether the wasm glue in `dist/` is older than its sources. `build-wasm.ts`
+ * stamps each build with the hash of its inputs: an mtime would call the glue
+ * fresh after a checkout of another commit.
+ */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+
+const WASM = 'crates/agent-tunnel-wasm'
+const GLUE = `${WASM}/dist/agent_tunnel_wasm.d.ts`
+const STAMP = `${WASM}/dist/inputs.sha256`
+
+/** Every file that the build reads, as globs from the repository root. */
+const INPUTS = [
+  `${WASM}/src/**/*`,
+  `${WASM}/Cargo.toml`,
+  `${WASM}/Cargo.lock`,
+  'crates/agent-tunnel-proto/src/**/*',
+  'crates/agent-tunnel-proto/Cargo.toml',
+  // The wire crate inherits its dependencies from the root.
+  'Cargo.toml',
+  'rust-toolchain.toml',
+  '.cargo/config.toml',
+  'scripts/build-wasm.ts',
+  'scripts/tools.ts',
+]
+
+function inputsHash(root: string): string {
+  const files = INPUTS.flatMap((glob) => [...new Bun.Glob(glob).scanSync({ cwd: root, dot: true })]).sort()
+  const hash = new Bun.CryptoHasher('sha256')
+  for (const file of files) {
+    const bytes = readFileSync(path.join(root, file))
+    hash.update(`${file}\0${bytes.length}\0`)
+    hash.update(bytes)
+  }
+  return hash.digest('hex')
+}
+
+export function isStale(root: string): boolean {
+  if (!existsSync(path.join(root, GLUE)) || !existsSync(path.join(root, STAMP))) return true
+  return readFileSync(path.join(root, STAMP), 'utf8') !== inputsHash(root)
+}
+
+export function stamp(root: string) {
+  writeFileSync(path.join(root, STAMP), inputsHash(root))
+}

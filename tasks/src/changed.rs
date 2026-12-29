@@ -9,6 +9,7 @@ use crate::util::{output, repo_root};
 /// the committed, staged and unstaged changes (a rename counts as the delete
 /// and the add), then the untracked files that git does not ignore.
 pub(crate) fn plan(sh: &Shell) -> Result<Plan, Box<dyn std::error::Error>> {
+    crate::guard::run(sh)?;
     let _guard = sh.push_dir(repo_root());
     let base = cmd!(sh, "git merge-base HEAD origin/main")
         .quiet()

@@ -17,6 +17,7 @@ mod dev;
 mod doc;
 mod e2e;
 mod fmt;
+mod guard;
 mod install;
 mod kani;
 mod lint;

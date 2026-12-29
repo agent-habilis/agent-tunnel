@@ -93,6 +93,13 @@ impl Plan {
     }
 
     fn add(&mut self, path: &str) {
+        // A manifest or a lockfile changes what every step builds with, and
+        // only the full gate audits a lockfile.
+        let name = Path::new(path).file_name().unwrap_or_default();
+        if name == "Cargo.toml" || name == "Cargo.lock" {
+            self.full = true;
+            return;
+        }
         match path {
             // Both sides read these: the server's listing and the browser's
             // are 1 page.
@@ -157,11 +164,7 @@ fn is_markdown(path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Component, Path, PathBuf};
-    use std::process::Command;
-
     use super::{PROTO, Plan, Step, TUNNEL};
-    use crate::util::repo_root;
 
     fn plan(paths: &[&str]) -> Plan {
         Plan::of(
@@ -228,6 +231,17 @@ mod tests {
     }
 
     #[test]
+    fn each_manifest_and_lockfile_selects_the_whole_gate() {
+        for path in [
+            "crates/agent-tunnel-wasm/Cargo.lock",
+            "crates/agent-tunnel-wasm/Cargo.toml",
+            "crates/agent-tunnel/Cargo.toml",
+        ] {
+            assert!(plan(&[path]).full, "{path}");
+        }
+    }
+
+    #[test]
     fn prose_selects_no_step_of_its_own() {
         let got = plan(&["README.md", "docs/pipe.md", ".changeset/a_change.md"]);
         assert_eq!(got, Plan::default());
@@ -236,72 +250,5 @@ mod tests {
     #[test]
     fn the_manual_is_part_of_the_binary() {
         assert!(plan(&["docs/manual.txt"]).crates.contains(TUNNEL));
-    }
-
-    /// `path` with its `.` and `..` resolved, without a look at the disk.
-    fn normalize(path: &Path) -> PathBuf {
-        let mut out = PathBuf::new();
-        for part in path.components() {
-            if part == Component::ParentDir {
-                out.pop();
-            } else if part != Component::CurDir {
-                out.push(part);
-            }
-        }
-        out
-    }
-
-    /// The files that a source reads from outside its folder: its quoted
-    /// relative paths that go up.
-    fn reads(file: &str) -> Vec<String> {
-        let extension = Path::new(file).extension().unwrap_or_default();
-        // A manifest path dependency is cargo's to follow, not a read.
-        if !["rs", "ts", "tsx", "css"]
-            .iter()
-            .any(|one| extension == *one)
-        {
-            return Vec::new();
-        }
-        let folder = Path::new(file).parent().expect("a file has a folder");
-        let text = std::fs::read_to_string(repo_root().join(file)).unwrap_or_default();
-        text.lines()
-            .filter(|line| extension != "rs" || line.contains("include_"))
-            .flat_map(|line| line.split(['"', '\'']))
-            .filter(|part| part.starts_with("../"))
-            .map(|part| normalize(&folder.join(part)).to_string_lossy().into_owned())
-            .collect()
-    }
-
-    /// Whether the plan of `target` runs the checks of `reader`.
-    fn covers(reader: &str, target: &str) -> bool {
-        let got = plan(&[target]);
-        if reader.starts_with("crates/agent-tunnel-wasm/") {
-            got.runs(Step::Wasm)
-        } else if reader.starts_with("crates/agent-tunnel-proto/") {
-            got.full || got.crates.contains(PROTO)
-        } else if reader.starts_with("crates/") {
-            got.full || got.crates.contains(TUNNEL)
-        } else {
-            got.runs(Step::Web) || target.starts_with("web/")
-        }
-    }
-
-    /// The hole that a path rule can have: a source reads a file of another
-    /// folder, and an edit of that file does not select the reader.
-    #[test]
-    fn each_file_that_a_source_reads_from_outside_selects_its_reader() {
-        let listed = Command::new("git")
-            .args(["ls-files", "--", "crates", "web/src"])
-            .current_dir(repo_root())
-            .output()
-            .expect("git lists the files");
-        let mut count = 0;
-        for file in String::from_utf8_lossy(&listed.stdout).lines() {
-            for target in reads(file) {
-                assert!(covers(file, &target), "{file} reads {target}");
-                count += 1;
-            }
-        }
-        assert!(count > 5, "the scan found only {count} reads");
     }
 }

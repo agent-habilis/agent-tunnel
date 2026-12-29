@@ -3981,6 +3981,7 @@ dependencies = [
  "anstream",
  "anstyle",
  "clap",
+ "serde_json",
  "xshell",
 ]
 

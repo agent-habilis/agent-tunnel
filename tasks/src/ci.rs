@@ -16,7 +16,9 @@ pub(crate) fn run(sh: &Shell, plan: &Plan) -> TaskOutcome {
 
     let bun = has_bun(sh);
     if !bun {
-        output::skip("the style rules and the web app (bun is not installed)");
+        output::skip(
+            "the style rules, the Bun format check and the web app (bun is not installed)",
+        );
     }
     if bun && (plan.runs(Step::Style) || plan.runs(Step::StyleTests)) {
         output::status("Checking", "style rules without a lint");
