@@ -198,20 +198,26 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
       width: `${viewport.clientWidth}px`,
       height: `${viewport.clientHeight}px`,
     })
+    // Laid out at the smaller of the 2 sizes, and scaled from there: a copy of a tall drawing at the
+    // largest zoom is very large for a phone to draw. A little soft on the way, sharp at the end.
+    const base = from.width < to.width ? from : to
+    const at = (rect: DOMRect) => `translate(${rect.left - to.left}px, ${rect.top - to.top}px) scale(${rect.width / base.width})`
     Object.assign(copy.style, {
       left: `${to.left - left}px`,
       top: `${to.top - top}px`,
-      width: `${to.width}px`,
-      height: `${to.height}px`,
+      width: `${base.width}px`,
+      height: `${base.height}px`,
+      // Where it stays once the animation is over, until it is taken away.
+      transform: at(to),
     })
+    // First: should it throw, the image itself still shows.
+    const run = copy.animate([{ transform: at(from) }, { transform: at(to) }], { duration: GLIDE_MS, easing: 'ease-out' })
     glider.hidden = false
     viewport.setAttribute('data-gliding', '')
-    const run = copy.animate(
-      [{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` }, { transform: 'none' }],
-      { duration: GLIDE_MS, easing: 'ease-out' },
-    )
     gliding = run
-    run.onfinish = arrive
+    run.onfinish = () => {
+      if (gliding === run) arrive()
+    }
   }
   // The reader's own input goes on from the drawing itself. Not a `scroll` event: Safari sends one
   // for the scroll of the press itself, a pixel off what it first read back.
