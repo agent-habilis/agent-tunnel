@@ -2,7 +2,10 @@
 
 use std::ffi::OsString;
 use std::future::{self, Future};
+use std::io;
 use std::path::Path;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use agent_tunnel::pipe::{Link, Local, PipeError, PipeHost, guest, pump};
@@ -11,8 +14,11 @@ use agent_tunnel_proto::{PIPE_ALPN, PipeHello, PipeMode, PipeReply, encode_head,
 use anyhow::{Context as _, Result};
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::presets;
 use habilis_network_iroh_webrtc_transport::iroh::{Endpoint, RelayMode};
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream, duplex, empty, sink};
+use tokio::io::{
+    AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, DuplexStream, duplex, empty, sink,
+};
 use tokio::sync::oneshot;
+use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout};
 
 /// Far more than loopback needs, and less than the idle timeout of 30 s: a
@@ -28,6 +34,54 @@ async fn links(mode: PipeMode) -> Result<(Link, Link)> {
 
 fn forever() -> impl Future<Output = ()> {
     future::pending()
+}
+
+/// An output that says when the pipe blocks on it, or is done with it.
+struct Watched<Inner> {
+    output: Inner,
+    reached: Option<oneshot::Sender<()>>,
+}
+
+impl<Inner> Watched<Inner> {
+    fn new(output: Inner) -> (Self, impl Future<Output = ()>) {
+        let (reached, told) = oneshot::channel();
+        let watched = Self {
+            output,
+            reached: Some(reached),
+        };
+        (watched, async {
+            told.await.ok();
+        })
+    }
+
+    fn tell(&mut self) {
+        if let Some(reached) = self.reached.take() {
+            reached.send(()).ok();
+        }
+    }
+}
+
+impl<Inner: AsyncWrite + Unpin> AsyncWrite for Watched<Inner> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let written = Pin::new(&mut self.output).poll_write(context, bytes);
+        if written.is_pending() {
+            self.tell();
+        }
+        written
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.output).poll_flush(context)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.tell();
+        Pin::new(&mut self.output).poll_shutdown(context)
+    }
 }
 
 fn command(line: &str, mode: PipeMode) -> Result<Local, PipeError> {
@@ -64,7 +118,7 @@ async fn send(
 #[tokio::test]
 async fn megabytes_arrive_byte_for_byte() -> Result<()> {
     let bytes: Vec<u8> = (0..8_000_000u32).map(|i| (i % 251) as u8).collect();
-    let input = std::io::Cursor::new(bytes.clone());
+    let input = io::Cursor::new(bytes.clone());
     let (sent, got, received) = send(Ok(Local::new(input, sink()))).await?;
     sent?;
     got?;
@@ -121,7 +175,7 @@ async fn the_sender_waits_until_the_receiver_wrote_it_all() -> Result<()> {
         Ok(Local::new(empty(), output)),
         forever(),
     ));
-    let input = std::io::Cursor::new(b"hello".to_vec());
+    let input = io::Cursor::new(b"hello".to_vec());
     let mut sending = tokio::spawn(pump::run(ours, Ok(Local::new(input, sink())), forever()));
     assert!(
         timeout(Duration::from_secs(1), &mut sending).await.is_err(),
@@ -337,7 +391,7 @@ async fn only_the_first_guest_with_the_ticket_gets_the_pipe() -> Result<()> {
         matches!(late, Err(PipeError::Taken)),
         "a ticket works once, got {late:?}"
     );
-    let input = std::io::Cursor::new(b"x".to_vec());
+    let input = io::Cursor::new(b"x".to_vec());
     let (sent, got) = timeout(SOON, async {
         tokio::join!(
             pump::run(ours, Ok(Local::new(input, sink())), forever()),
@@ -375,26 +429,35 @@ async fn a_failure_counts_though_the_peer_reads_no_more() -> Result<()> {
     Ok(())
 }
 
+async fn fail_before_the_pump_looks() -> Result<()> {
+    let (ours, theirs) = links(PipeMode::TwoWay).await?;
+    let local = command("sleep 5 & exit 7", PipeMode::TwoWay);
+    let peer = command("exit 0", PipeMode::TwoWay);
+    let joined = tokio::spawn(pump::run(theirs, peer, forever()));
+    // The command failed, and the peer reads no more.
+    sleep(Duration::from_millis(300)).await;
+    let host = timeout(SOON, pump::run(ours, local, forever())).await?;
+    assert!(
+        matches!(host, Err(PipeError::CommandFailed(7))),
+        "the command failed first, got {host:?}"
+    );
+    let joined = timeout(SOON, joined).await??;
+    assert!(
+        matches!(joined, Err(PipeError::PeerCommandFailed(7))),
+        "and the peer learns it, got {joined:?}"
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_failure_before_the_pump_looks_counts_too() -> Result<()> {
     // Which of the 2 the pump sees first is up to chance.
+    let mut tries = JoinSet::new();
     for _ in 0..8 {
-        let (ours, theirs) = links(PipeMode::TwoWay).await?;
-        let local = command("sleep 5 & exit 7", PipeMode::TwoWay);
-        let peer = command("exit 0", PipeMode::TwoWay);
-        let joined = tokio::spawn(pump::run(theirs, peer, forever()));
-        // The command failed, and the peer reads no more.
-        sleep(Duration::from_millis(300)).await;
-        let host = timeout(SOON, pump::run(ours, local, forever())).await?;
-        assert!(
-            matches!(host, Err(PipeError::CommandFailed(7))),
-            "the command failed first, got {host:?}"
-        );
-        let joined = timeout(SOON, joined).await??;
-        assert!(
-            matches!(joined, Err(PipeError::PeerCommandFailed(7))),
-            "and the peer learns it, got {joined:?}"
-        );
+        tries.spawn(fail_before_the_pump_looks());
+    }
+    while let Some(tried) = tries.join_next().await {
+        tried??;
     }
     Ok(())
 }
@@ -405,11 +468,9 @@ async fn a_peer_that_leaves_ends_the_wait_for_a_command() -> Result<()> {
     // Both directions end at once, and the command goes on.
     let local = command("exec sleep 60 >&-", PipeMode::TwoWay);
     let host = pump::run(ours, local, forever());
-    let joined = pump::run(
-        theirs,
-        Ok(Local::new(empty(), sink())),
-        sleep(Duration::from_secs(1)),
-    );
+    // The peer leaves when the direction of the host ended.
+    let (output, ended) = Watched::new(sink());
+    let joined = pump::run(theirs, Ok(Local::new(empty(), output)), ended);
     let (host, _) = timeout(SOON, async { tokio::join!(host, joined) }).await?;
     assert!(
         matches!(host, Err(PipeError::PeerStopped)),
@@ -421,14 +482,12 @@ async fn a_peer_that_leaves_ends_the_wait_for_a_command() -> Result<()> {
 #[tokio::test]
 async fn a_peer_that_leaves_ends_a_write_that_blocks() -> Result<()> {
     let (ours, theirs) = links(PipeMode::OneWay).await?;
-    let input = std::io::Cursor::new(b"hello".to_vec());
-    let sender = pump::run(
-        ours,
-        Ok(Local::new(input, sink())),
-        sleep(Duration::from_secs(1)),
-    );
+    let input = io::Cursor::new(b"hello".to_vec());
     // The output takes 1 byte, and nobody reads it.
     let (output, _stdout) = duplex(1);
+    let (output, blocked) = Watched::new(output);
+    // The peer leaves when the write blocks.
+    let sender = pump::run(ours, Ok(Local::new(input, sink())), blocked);
     let receiver = pump::run(theirs, Ok(Local::new(empty(), output)), forever());
     let (_, got) = timeout(SOON, async { tokio::join!(sender, receiver) }).await?;
     assert!(matches!(got, Err(PipeError::PeerStopped)), "got {got:?}");
