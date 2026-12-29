@@ -362,6 +362,9 @@ export async function mount(options: Options): Promise<() => void> {
     }
   }
 
+  /** Ends the wait of a held file that another one's address is over: see `unseen`. */
+  let moved = () => {}
+
   /**
    * A drawn article, unseen again until Safari has looked at the new address. One
    * that was on screen only turns invisible: its height, and so the scroll, stay.
@@ -377,7 +380,11 @@ export async function mount(options: Options): Promise<() => void> {
     // A move's other listeners go first: a layer that Back covers drops the ring.
     await after(0)
     // The file being left: what loads in its place has the ring, and covers this one.
-    while (!isNamed(view, url) && !covered() && !mine.signal.aborted) await after(100)
+    while (!isNamed(view, url) && !covered() && !mine.signal.aborted) {
+      await new Promise<void>((resolve) => (moved = resolve))
+      // The event's other listeners go first here too.
+      await after(0)
+    }
     if (!covered()) {
       signSoon()
       await looked()
@@ -483,6 +490,7 @@ export async function mount(options: Options): Promise<() => void> {
   // A drawn file that Safari may look at: the address names another file now, or
   // this one is uncovered, or the whole shell came back from the browser's cache.
   const unseen = () => {
+    moved()
     if (host.hasAttribute('data-hidden')) return
     // Covered and back within a hold: its ring went with the cover.
     if (staged) return isNamed(view, url) ? signSoon() : undefined

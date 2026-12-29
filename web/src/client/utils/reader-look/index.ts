@@ -26,8 +26,9 @@ function shellOf(view: Window): Shell | null {
   if (!('GestureEvent' in view)) return null
   try {
     const shell = view.top as Shell | null
-    // A file in a frame of a shared page is not what the shell's address names.
-    return shell && shell !== view && view.parent === shell && shell.location.href ? shell : null
+    // The viewer alone has its ring there: a shared site's own page can be the top
+    // page of a tab. And a file in a frame of a shared page is not what the address names.
+    return shell && shell !== view && view.parent === shell && 'agentTunnelWait' in shell ? shell : null
   } catch {
     return null
   }
@@ -73,6 +74,7 @@ export function moveAtStart(view: Window, url: URL): void {
   const link = shell && addressFor(shell, view, url)
   if (!shell || !link) return
   shell.history.replaceState(null, '', link)
+  shell.document.title = view.document.title || 'agent-tunnel'
   noteMove(shell)
 }
 
