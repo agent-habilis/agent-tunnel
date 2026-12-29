@@ -20,7 +20,6 @@ use anyhow::{Context as _, Result};
 use brotli_decompressor::Decompressor;
 use flate2::read::GzDecoder;
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{Connection, presets};
-use habilis_network_iroh_webrtc_transport::iroh::protocol::ProtocolHandler as _;
 use habilis_network_iroh_webrtc_transport::iroh::{
     Endpoint, EndpointAddr, RelayMode, SecretKey, TransportAddr,
 };
@@ -141,10 +140,13 @@ async fn a_client_with_no_webrtc_path_gets_its_first_answer_at_once() -> Result<
     let connected = Instant::now();
     let (head, _) = get(&connection, "/").await?;
     let waited = connected.elapsed();
-    assert_eq!(head.status, 200, "the root is served");
+    assert_eq!(
+        head.status, 200,
+        "no wait for the path label stands before the answer"
+    );
     assert!(
         waited < Duration::from_secs(2),
-        "the first answer waited {waited:?}"
+        "the path label held the first answer back for {waited:?}"
     );
 
     connection.close(0u32.into(), b"done");
@@ -153,6 +155,8 @@ async fn a_client_with_no_webrtc_path_gets_its_first_answer_at_once() -> Result<
 
 #[tokio::test]
 async fn a_client_that_leaves_before_the_path_settles_ends_the_accept_at_once() -> Result<()> {
+    use habilis_network_iroh_webrtc_transport::iroh::protocol::ProtocolHandler as _;
+
     let dir = fixture()?;
     let server = Endpoint::builder(presets::Minimal)
         .relay_mode(RelayMode::Disabled)
