@@ -126,10 +126,15 @@ export default {
     ctx.log("at full speed");
     await page.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     for (const file of ["mermaid.md", "math.md"]) {
-      await page.goto(`${provider.link}markdown/${file}`);
+      // A tap: only the file's own time counts, not the shell's.
+      await page.goto(provider.link);
+      await h1Is(page, "agent-tunnel fixture");
+      const tapped = await now(page);
+      await tapTo(page, `markdown/${file}`);
       const seen = await watched(inTheFrame(page));
-      assert(seen[0]!.ms < LIMIT_MS, `${file} is seen within the limit (${seen[0]!.ms} ms)`);
-      const { got, want } = check(ctx, `${file}, full speed`, seen);
+      const waited = seen[0]!.ms - tapped;
+      assert(waited < LIMIT_MS, `${file} is seen within the limit (${waited} ms)`);
+      const { got, want } = check(ctx, `${file}, full speed`, seen, tapped);
       assertEqual(got, want, `${file}: it is seen as it stays`);
     }
 

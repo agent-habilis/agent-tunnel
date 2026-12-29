@@ -483,9 +483,9 @@ export async function mount(options: Options): Promise<() => void> {
   if (!options.signed) signSoon()
   try {
     await shown
-    // Still at the parser: the source, as long as that takes.
-    if (!rendered) raw.hidden = false
   } finally {
+    // Still at the parser, or the drawing threw: the source, not the switch alone.
+    if (!rendered || staged) raw.hidden = false
     unsign()
     page.style.visibility = ''
   }
