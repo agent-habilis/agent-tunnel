@@ -1,6 +1,6 @@
 import type { Scenario } from "../lib/scenario";
 import { floatingStatus, h1Is, inFrame, tap } from "../lib/viewer";
-import { assertEqual, until } from "../lib/wait";
+import { assert, assertEqual, until } from "../lib/wait";
 
 const HOME = `<!doctype html><html><head><meta charset="utf-8"></head><body><h1>Port</h1>
 <style>div { display: none !important } * { color: rgb(1, 2, 3) !important }</style>
@@ -60,6 +60,25 @@ export default {
     await floatingStatus(tab, "in a tab the site's link opened");
     await until("it renders there", () => inFrame<boolean>(tab, root("root.querySelector('.md h1')?.textContent === 'Doc'")));
     await tab.send("Page.close");
+    await page.front();
+
+    // With `window.open`, the new tab begins with a copy of this one's storage.
+    ctx.log("a tab the site's script opened has a frame of its own");
+    const frameId = "win.location.pathname.split('/')[4]";
+    const ours = await inFrame<string>(page, frameId);
+    await page.send("Runtime.evaluate", {
+      expression: "void document.querySelector('#site').contentWindow.open('doc.md')",
+      userGesture: true,
+    });
+    const opened = await chrome.openedPage("/doc.md");
+    await opened.front();
+    await floatingStatus(opened, "in a tab the site's script opened");
+    const theirs = await inFrame<string>(opened, frameId);
+    assert(theirs !== ours, `2 shells, 2 frames (${theirs} and ${ours})`);
+    await opened.reload();
+    await floatingStatus(opened, "after its refresh");
+    assertEqual(await inFrame<string>(opened, frameId), theirs, "and it keeps its own");
+    await opened.send("Page.close");
     await page.front();
     await tap(page, "#html");
     await h1Is(page, "Rendered by the server");

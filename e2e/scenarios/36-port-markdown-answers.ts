@@ -1,6 +1,11 @@
+import { readdirSync } from "node:fs";
+
 import type { Scenario } from "../lib/scenario";
 import { h1Is, inFrame } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
+
+/** The loading signs of the shell's own page. */
+const SIGNS = "document.querySelectorAll('body > [role=progressbar]').length";
 
 const markdown = (body: BodyInit, more: Record<string, string> = {}) =>
   new Response(body, { headers: { "content-type": "text/markdown; charset=utf-8", ...more } });
@@ -95,5 +100,24 @@ export default {
     ctx.log("a body that breaks off");
     await click("broken");
     await until("it says so", async () => (await layer())?.startsWith("The file did not open") === true);
+
+    // The frame never loads a page of it: the sign of a link's first load must not stay for it.
+    ctx.log("a link to an attachment");
+    const downloads = ctx.folder("downloads", {});
+    await page.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+    await page.goto(`${provider.link}saved.md`);
+    await h1Is(page, "Home");
+    await until("it is saved", async () => readdirSync(downloads).includes("saved.md"));
+    await Bun.sleep(1000);
+    assertEqual(readdirSync(downloads), ["saved.md"], "saved once");
+    assertEqual(await page.evaluate(SIGNS), 0, "no sign is left");
+
+    ctx.log("a viewer that can not start");
+    await page.send("Network.enable");
+    await page.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await page.send("Network.setBlockedURLs", { urls: ["*.wasm"] });
+    await page.goto(`${provider.link}docs/slow.md`);
+    await Bun.sleep(2000);
+    assertEqual(await page.evaluate(SIGNS), 0, "no sign spins for it");
   },
 } satisfies Scenario;

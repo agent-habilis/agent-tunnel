@@ -16,7 +16,7 @@ import {
   sameBytes,
   type Keeping,
 } from './utils/kept/index.ts'
-import { isDownload, isMarkdown } from './utils/markdown/kind/index.ts'
+import { isDownload, isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import {
   isForgetRequest,
   type FetchRequest,
@@ -89,19 +89,23 @@ self.addEventListener('fetch', (event) => {
  * shell around it: the server sends it to the shell link of the same path.
  * A Markdown file is sent there in either case: its own shell gives the tab a
  * tunnel and the floating status, and it works on when the listing's tab goes.
+ * One known by its name is sent at once, with nothing asked for first.
  */
 async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
+  const { request } = event
+  const whole = request.method === 'GET' && !request.headers.has('range')
+  // A fragment the address has is kept over a redirect.
+  const toShell = () => Response.redirect(shellLinkFor(new URL(request.url))!, 302)
+  if (whole && isMarkdownName(fileName(site.path))) return toShell()
   // Straight from the tunnel, not from the kept pages: a kept copy checked
   // after would tell the shell, and this tab would keep the old file.
   if (!(await ownerOf(site.hash, site.frame))) return fetch(event.request)
-  const { request } = event
   const response = await viaShell(request, site)
   // A form post, or a request for a part of the file, gets what the server says.
-  if (request.method !== 'GET' || request.headers.has('range')) return response
+  if (!whole) return response
   if ((await markdownText(fileName(site.path), response)) === null) return response
   void response.body?.cancel()
-  // A fragment the address has is kept over a redirect.
-  return Response.redirect(shellLinkFor(new URL(request.url))!, 302)
+  return toShell()
 }
 
 /** The bytes of a `response` that shows rendered, or `null` where the file itself is the answer. */
@@ -140,6 +144,8 @@ async function answer(event: FetchEvent, site: SiteRequest): Promise<Response> {
   if (opened && file !== '' && pageKind(contentType(name)) === 'image') return htmlPage(imagePage(name, file))
   const response = await kept(event, site, opened)
   if (!opened) return response
+  // A file to save stays as it is: in a page of ours it would only show.
+  if (isDownload(response.headers.get('content-disposition'))) return response
   const page = await markdownAnswer(name, response)
   if (page) return page
   const type = response.headers.get('content-type')

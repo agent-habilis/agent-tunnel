@@ -71,12 +71,20 @@ function setStatus(patch: Partial<BarModel> = {}): void {
 /**
  * 1 frame id per tab, kept across a refresh: the history entries from before
  * the refresh name it, so Back after a refresh still finds this shell.
- * `sessionStorage` is per tab, so another tab gets its own id.
+ * `sessionStorage` is per tab, but a tab that a page opened with `window.open`
+ * begins with a copy of it. The copy of a page that is there says so, and that
+ * tab gets an id of its own.
  */
 function tabFrameId(hash: string): string {
   const key = `agent-tunnel-frame:${hash}`
-  const id = sessionStorage.getItem(key) ?? newFrameId()
+  const held = `${key}:held`
+  const id = (sessionStorage.getItem(held) ? null : sessionStorage.getItem(key)) ?? newFrameId()
+  const hold = () => sessionStorage.setItem(held, '1')
   sessionStorage.setItem(key, id)
+  hold()
+  addEventListener('pagehide', () => sessionStorage.removeItem(held))
+  // Back from the browser's own cache: the page is there again.
+  addEventListener('pageshow', hold)
   return id
 }
 
@@ -102,8 +110,12 @@ export function startViewer(frame: HTMLIFrameElement): void {
   if (started || !route) return
   started = true
   siteFrame = frame
-  if (isMarkdownName(fileName(route.path))) signUntilLoaded(frame)
   const frameId = tabFrameId(route.hash)
+  if (isMarkdownName(fileName(route.path))) {
+    unsign = signUntilLoaded(frame)
+    const folder = new URL('.', new URL(route.path, location.origin)).pathname
+    first = { path: route.path, folder: sitePath(route.hash, frameId, folder) }
+  }
   // Answered at once, even before the tunnel is up: the worker asks every
   // shell of a hash, and a slow answer holds up the requests of the other tabs.
   navigator.serviceWorker.addEventListener('message', (event) => {
@@ -119,25 +131,51 @@ export function startViewer(frame: HTMLIFrameElement): void {
   })
   void run(frame, route.hash, route.path, frameId).catch((error: unknown) => {
     console.error(error)
+    unsign()
     setStatus({ state: 'disconnected' })
   })
 }
 
 /**
  * A link to a Markdown file shows black until the tunnel brings it: a sign
- * says so once that takes a moment. The file's page has its own after.
+ * says so once that takes a moment. The file's page has its own after. Returns
+ * what takes it away: a file saved, not shown, loads nothing in the frame.
  */
-function signUntilLoaded(frame: HTMLIFrameElement): void {
+function signUntilLoaded(frame: HTMLIFrameElement): () => void {
   const sign = loadingSign(document)
   const timer = setTimeout(() => document.body.append(sign), SIGN_MS)
-  const done = () => {
+  const loaded = () => {
     // Not the empty page the frame starts with.
-    if (!frame.getAttribute('src')) return
-    frame.removeEventListener('load', done)
+    if (frame.getAttribute('src')) remove()
+  }
+  const remove = () => {
+    frame.removeEventListener('load', loaded)
     clearTimeout(timer)
     sign.remove()
   }
-  frame.addEventListener('load', done)
+  frame.addEventListener('load', loaded)
+  return remove
+}
+
+/** Takes the sign of a link's first load away. */
+let unsign = (): void => {}
+/** The Markdown file a link asked for, and its folder's frame URL, until the file's first answer. */
+let first: { path: string; folder: string } | null = null
+
+/**
+ * The first answer for the frame: the sign goes. For a file that is saved, not
+ * shown, returns what leaves its folder behind it, once the file is all sent.
+ */
+function firstAnswer(request: FetchRequest, head: [string, string][]): (() => void) | null {
+  unsign()
+  if (!first || request.path.split('?', 1)[0] !== first.path) return null
+  const { folder } = first
+  first = null
+  const disposition = head.find(([name]) => name.toLowerCase() === 'content-disposition')?.[1]
+  if (!isDownload(disposition ?? null)) return null
+  return () => {
+    if (siteFrame) siteFrame.src = folder
+  }
 }
 
 async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId: string): Promise<void> {
@@ -711,6 +749,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     }
     const head: [string, string][] = JSON.parse(response.headersJson)
     reply({ type: 'head', status: response.status, headers: head })
+    const saved = firstAnswer(request, head)
     // How the share reads its files, for the status: a file or listing reply says it.
     const mode = head.find(([name]) => name.toLowerCase() === MODE_HEADER)?.[1]
     if (mode === 'live' || mode === 'snapshot') setStatus({ live: mode === 'live' })
@@ -727,6 +766,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
       else remember(String(print))
     }
     if (!cancelled) reply({ type: 'end' })
+    saved?.()
   } catch (error) {
     if (compared && !cancelled) remember(null)
     reply({ type: 'error', message: String(error) })
