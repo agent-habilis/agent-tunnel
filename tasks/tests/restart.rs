@@ -5,8 +5,12 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, fs, process};
+
+/// The clock alone gives 2 tests of 1 run the same name on macOS.
+static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 /// A new folder, gone also after a panic.
 struct Scratch(PathBuf);
@@ -17,7 +21,9 @@ impl Scratch {
             .duration_since(UNIX_EPOCH)
             .expect("a time")
             .as_nanos();
-        let dir = env::temp_dir().join(format!("tasks-restart-{}-{nanos}", process::id()));
+        let next = NEXT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("tasks-restart-{}-{nanos}-{next}", process::id());
+        let dir = env::temp_dir().join(name);
         fs::create_dir(&dir).expect("a new scratch folder");
         Self(dir)
     }
