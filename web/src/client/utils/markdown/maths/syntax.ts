@@ -126,27 +126,68 @@ const inline: Construct = {
   },
 }
 
-/** A line that is only `$$`, after the marks of a quote or a list item. */
-const FENCE = /^([ \t]*(?:(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))[ \t]*)*)\$\$[ \t]*$/
+/** A quote's mark, and a list item's, as they start a container. */
+const QUOTE = /^ {0,3}> ?/
+const ITEM = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?! )| +|$)/
+/** A line that is only `$$`: with 4 spaces or more before it, it is code. */
+const FENCE = /^ {0,3}\$\$[ \t]*$/
+const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})/
+
+/** A quote, or a list item and the column its text starts at. */
+type Container = { id: number; column: number | null }
 
 /**
  * The lines a block of maths may open on: a `$$` of its own with another to
- * close it, later and no less deep in quotes. Without one it stays text, and
- * takes nothing with it. 1 pass, from the end.
+ * close it, later and in the same quote or list item. Without one it stays
+ * text, and takes nothing with it. Each line is read once.
  */
 export function openingLines(source: string): Set<number> {
   const lines = source.split(/\r\n?|\n/)
+  /** The containers open at the line, the outermost first. */
+  const open: Container[] = []
+  let ids = 0
+  /** The fence of the block of code the line is in. */
+  let code: string | null = null
+  /** The lines that are `$$`, and the container of each. */
+  const fences: { line: number; container: number }[] = []
+  for (const [at, written] of lines.entries()) {
+    let line = written.replaceAll('\t', '    ')
+    let kept = 0
+    for (; kept < open.length; kept++) {
+      const { column } = open[kept]!
+      if (column === null) {
+        const mark = QUOTE.exec(line)
+        if (!mark) break
+        line = line.slice(mark[0].length)
+      } else if (line.trim() !== '') {
+        if (line.length - line.trimStart().length < column) break
+        line = line.slice(column)
+      }
+    }
+    if (kept < open.length) code = null
+    open.length = kept
+    if (code === null) {
+      for (;;) {
+        const quote = QUOTE.exec(line)
+        const mark = quote ?? ITEM.exec(line)
+        if (!mark) break
+        open.push({ id: ++ids, column: quote ? null : mark[0].length })
+        line = line.slice(mark[0].length)
+      }
+    }
+    const fence = CODE_FENCE.exec(line)?.[1]
+    if (code !== null) {
+      if (fence && fence.startsWith(code) && line.trim() === fence) code = null
+    } else if (fence) code = fence
+    else if (FENCE.test(line)) fences.push({ line: at + 1, container: open.at(-1)?.id ?? 0 })
+  }
   const openings = new Set<number>()
-  /** The quote depths that a `$$` further down closes, the deepest last. */
-  const closed: number[] = []
-  for (let at = lines.length - 1; at >= 0; at--) {
-    const line = lines[at]!
-    const depth = /^[ \t]*(?:>[ \t]*)*/.exec(line)![0].split('>').length - 1
-    // A line less deep ends the quotes below it.
-    while (closed.length > 0 && closed.at(-1)! > depth) closed.pop()
-    if (!FENCE.test(line)) continue
-    if (closed.at(-1) === depth) openings.add(at + 1)
-    else closed.push(depth)
+  /** The containers that hold a `$$` further down. */
+  const closed = new Set<number>()
+  for (let i = fences.length - 1; i >= 0; i--) {
+    const { line, container } = fences[i]!
+    if (closed.has(container)) openings.add(line)
+    closed.add(container)
   }
   return openings
 }

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { parse } from '../parse/index.ts'
+import { openingLines } from './syntax.ts'
 
 const html = (source: string) => parse(source).html.trim()
 const inline = (tex: string) => `<code class="language-math-inline">${tex}</code>`
@@ -53,4 +54,24 @@ test('many unclosed ones cost no more than their length', () => {
     expect(parse(source).html).not.toContain('<pre')
   }
   expect(performance.now() - started).toBeLessThan(3000)
+})
+
+test('the closing one is in the same container, and not in a block of code', () => {
+  // A list item of its own, never closed: the `$$` after the list is another container's.
+  expect(html('- $$\n  a\n\n$$\nx\n$$')).toBe(`<ul>\n<li>$$\na</li>\n</ul>\n${block('x')}`)
+  expect(html('- $$\n- $$')).not.toContain('<pre')
+  // Indented as code, it closes nothing.
+  expect(html('$$\n\n    $$\n\n# After')).toContain('<h1>After</h1>')
+  expect(html('$$\n\n```\n$$\n```\n\n# After')).toBe('<p>$$</p>\n<pre><code>$$\n</code></pre>\n<h1>After</h1>')
+  expect(html('1. a\n\n   $$\n\n   x\n   $$')).toContain('<pre><code class="language-math">\nx</code></pre>')
+})
+
+test('the lines are read once, in lists, quotes and code too', () => {
+  const units = ['$$ a\n', '- $$\n', '> $$\n\n', '```\n$$\n```\n', '- a\n  $$\n']
+  for (const unit of units) {
+    const source = unit.repeat(50_000)
+    const started = performance.now()
+    openingLines(source)
+    expect(performance.now() - started).toBeLessThan(1000)
+  }
 })
