@@ -562,6 +562,10 @@ function fileLayer(view: Window, src: string, id: string, sync: () => void, pass
  */
 function openFilesInPlace(view: Window, sync: () => void): void {
   const doc = view.document
+  const at = () => view.location.pathname + view.location.search
+  // Loaded at an entry a link pushed: a reload, or a hot one, left this document the file's own page,
+  // with the page under it gone. That entry's URL, else null.
+  const ownFile = isInPlaceState(view.history.state) ? at() : null
   /** By entry: the history entry it was opened from. */
   const from = new Map<string, { state: unknown; url: string }>()
   const layers: Layers = fileLayers(doc, {
@@ -587,9 +591,13 @@ function openFilesInPlace(view: Window, sync: () => void): void {
     layers.open(state.layer, url.href, link)
     sync()
   })
-  // Back closes it, Forward opens it again: the same document all along.
+  // Back closes it, Forward opens it again: the same document all along. But from a file's own page no
+  // document is left for an entry under it: that one loads anew. Its own entry, and a place in it, are
+  // the page as it is.
   view.addEventListener('popstate', (event) => {
-    if (isInPlaceState(event.state)) layers.restore(event.state.layer, event.state.agentTunnelFile)
+    if (at() === ownFile) layers.hide()
+    else if (isInPlaceState(event.state)) layers.restore(event.state.layer, event.state.agentTunnelFile)
+    else if (ownFile !== null) view.location.reload()
     else layers.hide()
     sync()
   })
