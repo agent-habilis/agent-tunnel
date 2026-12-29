@@ -1,4 +1,5 @@
-import { afterAll, expect, test } from 'bun:test'
+import { afterAll, expect, spyOn, test } from 'bun:test'
+import * as fs from 'node:fs'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -104,6 +105,31 @@ test('a release accepts intact release glue only, with or without its sources', 
   expect(isRelease(root)).toBe(false)
   await stamped(root, () => {}, 'debug')
   expect(isRelease(root)).toBe(false)
+})
+
+test('a file of dist/ that goes away during the read makes the glue stale', async () => {
+  const root = built()
+  await stamped(root, () => write(root, GLUE_JS, ''))
+  expect(isStale(root)).toBe(false)
+  const read = fs.readFileSync
+  const failWith = (code: string) =>
+    spyOn(fs, 'readFileSync').mockImplementation(((file: string, encoding?: 'utf8') => {
+      if (file.endsWith(GLUE_JS)) throw Object.assign(new Error(code), { code })
+      return read(file, encoding)
+    }) as typeof fs.readFileSync)
+  const gone = failWith('ENOENT')
+  try {
+    expect(isStale(root)).toBe(true)
+    expect(isRelease(root)).toBe(false)
+  } finally {
+    gone.mockRestore()
+  }
+  const denied = failWith('EACCES')
+  try {
+    expect(() => isStale(root)).toThrow('EACCES')
+  } finally {
+    denied.mockRestore()
+  }
 })
 
 test('the build does not change the lockfile', () => {

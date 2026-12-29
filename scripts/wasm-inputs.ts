@@ -60,6 +60,16 @@ type Stamp = { profile: Profile; inputs: string; outputs: string }
 
 /** The stamp of `dist/`, if it has one and no output changed since. */
 function intact(root: string): Stamp | undefined {
+  try {
+    return readStamp(root)
+  } catch (error) {
+    // Read with no lock: a build in another process can remove a file of dist/ meanwhile.
+    if ((error as { code?: string }).code === 'ENOENT') return undefined
+    throw error
+  }
+}
+
+function readStamp(root: string): Stamp | undefined {
   if (!existsSync(path.join(root, GLUE)) || !existsSync(path.join(root, STAMP))) return undefined
   const [profile, inputs, outputs] = readFileSync(path.join(root, STAMP), 'utf8').split(' ')
   if ((profile !== 'debug' && profile !== 'release') || !inputs || outputs !== outputsHash(root)) return undefined
