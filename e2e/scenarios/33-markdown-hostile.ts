@@ -6,13 +6,25 @@ import { assert, assertEqual, until } from "../lib/wait";
 
 /** 64,000 characters that the parser works on for longer than its limit. */
 const HOSTILE = "*a".repeat(32_000);
+/** A definition used often: 64 KiB that would be hundreds of MiB of HTML. */
+const used = (definition: string) => `${definition}${"a".repeat(32_000)}\n\n${"[x]".repeat(11_000)}`;
+/** Files the parser answers at once, and whether the page draws them. */
+const AT_ONCE: Record<string, { text: string; drawn: boolean }> = {
+  title: { text: used('[x]: /u "'), drawn: false },
+  address: { text: used("> [x]: /"), drawn: false },
+  // A `/` closes no `div`, and an end tag closes its own name only.
+  slash: { text: "<div/>\n".repeat(120), drawn: false },
+  stray: { text: "<div></x>\n".repeat(120), drawn: false },
+  // An `a` does not nest, ended or not.
+  anchors: { text: "# Anchors\n\n" + '<a name="s">\n'.repeat(120), drawn: true },
+};
 
 /** What the file looks like now: in the layer over the page, or in the frame's own page. */
 const VIEW = `((host) => host?.shadowRoot && {
   raw: !host.shadowRoot.querySelector('.md-raw').hidden,
   note: host.shadowRoot.querySelector('.md-note')?.textContent ?? null,
   off: host.shadowRoot.querySelector('.md-switch button').disabled,
-})(doc.querySelector('agent-tunnel-md'))`;
+})(doc.getElementById('agent-tunnel-file') ?? doc.querySelector('agent-tunnel-md:not([data-layer])'))`;
 type View = { raw: boolean; note: string | null; off: boolean } | null;
 const GAVE_UP = { raw: true, note: "This file takes too long to render. It shows as text.", off: true };
 
@@ -22,6 +34,7 @@ export default {
   async run(ctx) {
     const dir = ctx.folder("site", { "index.html": '<!doctype html><h1>Home</h1><a id="md" href="hostile.md">file</a>' });
     writeFileSync(join(dir, "hostile.md"), HOSTILE);
+    for (const [name, { text }] of Object.entries(AT_ONCE)) writeFileSync(join(dir, `${name}.md`), text);
     const provider = await ctx.provider("provider", ["folder", dir]);
     const chrome = await ctx.chrome("viewer");
     const page = await chrome.page();
@@ -71,6 +84,20 @@ export default {
     assertEqual((await readBar(page))?.state, "connected", "the tunnel stays connected");
     await inFrame(page, "win.history.back()");
     await h1Is(page, "Home");
+
+    ctx.log("files that are heavy, though the parser is not slow");
+    for (const [name, { drawn }] of Object.entries(AT_ONCE)) {
+      await gap();
+      await inFrame(page, `(() => { const a = doc.createElement('a'); a.href = '${name}.md'; doc.body.append(a); a.click() })()`);
+      await until(`${name} shows`, async () => (await inFrame<View>(page, VIEW)) != null, 15_000);
+      await Bun.sleep(200);
+      assertEqual(await inFrame<View>(page, VIEW), drawn ? { raw: false, note: null, off: false } : GAVE_UP, `how ${name} shows`);
+      const worst = await gap();
+      assert(worst < 200, `no frame is late by 200 ms for ${name} (worst ${worst})`);
+      await inFrame(page, "win.history.back()");
+      await until(`${name} closes`, async () => (await inFrame<View>(page, VIEW)) == null);
+    }
+    assertEqual((await readBar(page))?.state, "connected", "the tunnel stays connected");
 
     ctx.log("the file's own page");
     await gap();
