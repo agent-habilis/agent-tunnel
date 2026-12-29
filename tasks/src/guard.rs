@@ -11,8 +11,15 @@ use crate::TaskOutcome;
 use crate::plan::{Plan, Step};
 use crate::util::{git, repo_root};
 
-/// What makes a Rust source compile the text of another file.
-const INCLUDES: [&str; 4] = ["#[path", "include!", "include_str!", "include_bytes!"];
+/// What makes a Rust source compile the text of another file, and `concat!`,
+/// which can build the path of a read at run time.
+const INCLUDES: [&str; 5] = [
+    "#[path",
+    "include!",
+    "include_str!",
+    "include_bytes!",
+    "concat!",
+];
 
 /// Whether the source at `file` names a source of another part in a string.
 /// Coarse, with no parser: a person decides what a hit means. `prose` are the
@@ -272,6 +279,7 @@ mod tests {
             "include!(concat!(\"../\", \"other\", \".rs\"));",
             "const A: &str = include_str!(\n    \"../../x/src/lib.rs\"\n);",
             "std::fs::read_to_string(\"../agent-tunnel/src/lib.rs\")",
+            "std::fs::read_to_string(concat!(\"../agent-tunnel/\", \"src/lib.rs\"))",
         ] {
             assert!(reaches_across(RUST, text, &names()), "{text}");
         }
