@@ -6,6 +6,7 @@ use std::error::Error;
 use std::ffi::OsStr;
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use xshell::{Shell, cmd};
 
@@ -19,7 +20,10 @@ const MAX_KIB: u64 = 20 << 20;
 /// The next one waits until the folder grew by this much.
 const STEP_KIB: u64 = 5 << 20;
 
-/// Past this size each start names it: the limit moves up with the folder, and only a person
+/// `du` reads each file of a folder, so a start this soon after a check does not measure.
+const CHECK_EVERY: Duration = Duration::from_mins(30);
+
+/// Past this size each check names it: the limit moves up with the folder, and only a person
 /// removes the dependencies.
 const WARN_KIB: u64 = 2 * MAX_KIB;
 
@@ -70,7 +74,7 @@ fn lock_target(sh: &Shell, claim: Claim) -> Outcome<File> {
     let target = target_folder(sh, &WORKSPACES[0])?;
     fs::create_dir_all(&target)?;
     let lock = File::create(target.join("tasks.lock"))?;
-    if matches!(claim, Claim::CleanFirst) {
+    if matches!(claim, Claim::CleanFirst) && check_is_due(&target)? {
         match lock.try_lock() {
             Ok(()) => {
                 clean_each(sh);
@@ -90,6 +94,21 @@ fn lock_target(sh: &Shell, claim: Claim) -> Outcome<File> {
         Err(TryLockError::Error(error)) => return Err(error.into()),
     }
     Ok(lock)
+}
+
+/// Whether the last check is old enough, and if so, notes this one. A time in the future comes
+/// from a clock that was wrong, so it counts as old.
+fn check_is_due(target: &Path) -> Outcome<bool> {
+    let record = target.join("tasks.checked");
+    let young = fs::metadata(&record)
+        .and_then(|record| record.modified())
+        .ok()
+        .and_then(|at| at.elapsed().ok())
+        .is_some_and(|age| age < CHECK_EVERY);
+    if !young {
+        File::create(&record)?.set_modified(SystemTime::now())?;
+    }
+    Ok(!young)
 }
 
 /// 1 cleanup that fails stops neither the other one nor the task, which uses the folders anyway.
