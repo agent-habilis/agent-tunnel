@@ -12,6 +12,6 @@ import { startServer } from './routes/index.ts'
 
 // web/dist, by the same path in the binary as on disk: `bun compile` keeps
 // the layout of the files it embeds.
-const DIST = path.join(import.meta.dir, '../../dist')
+const DIST = path.join(import.meta.dir, '..', '..', 'dist')
 
 startServer(await readAssets(DIST), Number(process.env['PORT'] ?? 3000))

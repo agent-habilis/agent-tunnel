@@ -21,9 +21,10 @@ function closure(script: string, seen = new Set<string>()): Set<string> {
   return seen
 }
 
-/** Each file that a script of a stage needs and that no COPY line above it brings in. */
-function missing(dockerfile: string): string[] {
-  const out: string[] = []
+/** The scripts that the stages run, and each file that one needs and no COPY line above it brings in. */
+function scan(dockerfile: string): { scripts: string[]; missing: string[] } {
+  const scripts: string[] = []
+  const missing: string[] = []
   let copied: string[] = []
   for (const line of dockerfile.replace(/\\\n/g, ' ').split('\n')) {
     const words = line.trim().split(/\s+/)
@@ -39,14 +40,19 @@ function missing(dockerfile: string): string[] {
     for (const [at, word] of words.entries()) {
       const script = words[at + 1]
       if (word !== 'bun' || !script || !/\.tsx?$/.test(script)) continue
+      scripts.push(script)
       for (const file of closure(script)) {
-        if (!copied.some((one) => one === '.' || file === one || file.startsWith(`${one}/`))) out.push(`${script} needs ${file}`)
+        if (!copied.some((one) => one === '.' || file === one || file.startsWith(`${one}/`)))
+          missing.push(`${script} needs ${file}`)
       }
     }
   }
-  return out
+  return { scripts, missing }
 }
 
 test('each script that the image runs has its imports in the image', () => {
-  expect(missing(readFileSync(path.join(ROOT, process.env['DOCKERFILE'] ?? 'Dockerfile'), 'utf8'))).toEqual([])
+  const { scripts, missing } = scan(readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8'))
+  // Not 0 scripts, which would pass with no check.
+  expect(scripts).toEqual(expect.arrayContaining(['scripts/setup.ts', 'scripts/build-wasm.ts', 'web/src/server/build.ts']))
+  expect(missing).toEqual([])
 })

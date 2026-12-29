@@ -20,10 +20,10 @@ pub(crate) fn run(sh: &Shell, plan: &Plan) -> TaskOutcome {
             "the style rules, the Bun format check and the web app (bun is not installed)",
         );
     }
-    if bun && (plan.runs(Step::Style) || plan.runs(Step::StyleTests)) {
+    if bun && plan.runs(Step::Style) {
         output::status("Checking", "style rules without a lint");
-        let tests = plan.runs(Step::StyleTests);
-        crate::style::run(sh, tests, plan.runs(Step::Style))?;
+        // Only the full gate can have a changed style script to test.
+        crate::style::run(sh, plan.full, true)?;
     }
     // The web step checks the formatting itself. `bun fmt` reads Markdown and
     // JSON too, so any edit can break it.

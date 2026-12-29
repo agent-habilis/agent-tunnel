@@ -184,8 +184,11 @@ The gate, in order:
 | Web             | `cargo task web`             | `bun check` on each project, `bun lint`, `bun fmt --check`, and `bun test` for `web/`                         |
 
 `cargo task ci --changed` runs only the steps that the diff against
-`origin/main` can change the result of (`tasks/src/plan.rs`). A path that no
-rule knows selects the whole gate. Run the whole gate before you push.
+`origin/main` can change the result of (`tasks/src/plan.rs`). Only Rust sources
+of `crates/`, the code and images of `web/` and `e2e/`, and Markdown at the root
+and in `docs/` select part of the gate. Each other path selects the whole gate.
+It stops if a source names a source of another part in a string
+(`tasks/src/guard.rs`). Run the whole gate before you push.
 
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 

@@ -19,8 +19,6 @@ pub(crate) enum Step {
     Web,
     /// The style rules of the Rust sources.
     Style,
-    /// The tests of the style scripts.
-    StyleTests,
 }
 
 impl Step {
@@ -29,7 +27,6 @@ impl Step {
             Self::Wasm => "the browser client",
             Self::Web => "the web app",
             Self::Style => "the style rules",
-            Self::StyleTests => "the style tests",
         }
     }
 }
@@ -92,64 +89,34 @@ impl Plan {
         plan
     }
 
+    /// Only a file that no other part can read as data gets a narrow run: a
+    /// Rust source of a crate, the code and images of the web app and e2e, and
+    /// prose. `guard.rs` checks that no part reads one of another.
     fn add(&mut self, path: &str) {
-        // A manifest or a lockfile changes what every step builds with, and
-        // only the full gate audits a lockfile.
-        let name = Path::new(path).file_name().unwrap_or_default();
-        if name == "Cargo.toml" || name == "Cargo.lock" {
-            self.full = true;
-            return;
-        }
-        match path {
-            // Both sides read these: the server's listing and the browser's
-            // are 1 page.
-            "crates/agent-tunnel/src/listing.css"
-            | "fixtures/listing-cases.json"
-            | "fixtures/encoding-cases.json" => {
-                self.native(&[TUNNEL]);
-                self.steps.insert(Step::Web);
-            }
-            // `agent-tunnel man` prints it (`include_str!`).
-            "docs/manual.txt" => self.native(&[TUNNEL]),
-            // They build the glue that the web app imports.
-            "scripts/build-wasm.ts" | "scripts/setup.ts" | "scripts/tools.ts" => {
+        let extension = Path::new(path)
+            .extension()
+            .and_then(|one| one.to_str())
+            .unwrap_or_default();
+        let parts: Vec<&str> = path.split('/').collect();
+        match (parts.as_slice(), extension) {
+            (["crates", "agent-tunnel", ..], "rs") => self.native(&[TUNNEL]),
+            // The browser client and, through its glue, the web app build on it.
+            (["crates", "agent-tunnel-proto", ..], "rs") => {
+                self.native(&[PROTO, TUNNEL]);
                 self.steps.extend([Step::Wasm, Step::Web]);
             }
-            "package.json" | "bun.lock" | "bunfig.toml" | "tsconfig.json" => {
-                self.steps
-                    .extend([Step::Web, Step::Style, Step::StyleTests]);
+            (["crates", "agent-tunnel-wasm", ..], "rs") => {
+                self.steps.extend([Step::Style, Step::Wasm, Step::Web]);
             }
-            "LICENSE" => {}
-            _ => self.add_tree(path),
-        }
-    }
-
-    /// A path that only its folder says something about.
-    fn add_tree(&mut self, path: &str) {
-        let top_level_prose = !path.contains('/') && is_markdown(path);
-        if path.starts_with("crates/agent-tunnel/") {
-            self.native(&[TUNNEL]);
-        } else if path.starts_with("crates/agent-tunnel-proto/") {
-            // The browser client and, through its glue, the web app build on it.
-            self.native(&[PROTO, TUNNEL]);
-            self.steps.extend([Step::Wasm, Step::Web]);
-        } else if path.starts_with("crates/agent-tunnel-wasm/") {
-            self.steps.extend([Step::Style, Step::Wasm, Step::Web]);
-        } else if ["web/", "e2e/", "fixtures/site/"]
-            .iter()
-            .any(|tree| path.starts_with(tree))
-        {
-            self.steps.insert(Step::Web);
-        } else if path.starts_with("scripts/") {
-            // The style scripts run on the Rust sources, so a change of one
-            // runs it, and its tests.
-            self.steps
-                .extend([Step::Web, Step::Style, Step::StyleTests]);
-        } else if !(top_level_prose
-            || path.starts_with(".changeset/")
-            || path.starts_with("docs/") && is_markdown(path))
-        {
-            self.full = true;
+            (
+                ["web" | "e2e", ..],
+                "ts" | "tsx" | "css" | "html" | "svg" | "png" | "jpg" | "jpeg" | "gif" | "webp"
+                | "ico" | "avif",
+            ) => {
+                self.steps.insert(Step::Web);
+            }
+            ([_] | ["docs", ..], "md") => {}
+            _ => self.full = true,
         }
     }
 
@@ -157,10 +124,6 @@ impl Plan {
         self.crates.extend(crates);
         self.steps.insert(Step::Style);
     }
-}
-
-fn is_markdown(path: &str) -> bool {
-    Path::new(path).extension().is_some_and(|ext| ext == "md")
 }
 
 #[cfg(test)]
@@ -204,21 +167,6 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_both_sides_read_selects_both() {
-        for shared in [
-            "crates/agent-tunnel/src/listing.css",
-            "fixtures/listing-cases.json",
-            "fixtures/encoding-cases.json",
-        ] {
-            let got = plan(&[shared]);
-            assert!(
-                got.runs(Step::Web) && got.crates.contains(TUNNEL),
-                "{shared}: {got:?}"
-            );
-        }
-    }
-
-    #[test]
     fn a_path_that_no_rule_knows_selects_the_whole_gate() {
         for path in [
             "Cargo.lock",
@@ -226,16 +174,7 @@ mod tests {
             "deny.toml",
             "crates/new/src/lib.rs",
             "a-new-folder/file",
-        ] {
-            assert!(plan(&[path]).full, "{path}");
-        }
-    }
-
-    #[test]
-    fn each_manifest_and_lockfile_selects_the_whole_gate() {
-        for path in [
             "crates/agent-tunnel-wasm/Cargo.lock",
-            "crates/agent-tunnel-wasm/Cargo.toml",
             "crates/agent-tunnel/Cargo.toml",
         ] {
             assert!(plan(&[path]).full, "{path}");
@@ -243,20 +182,23 @@ mod tests {
     }
 
     #[test]
-    fn a_bun_config_selects_the_style_rules() {
-        for path in ["package.json", "bun.lock", "bunfig.toml", "tsconfig.json"] {
-            assert!(plan(&[path]).runs(Step::Style), "{path}");
+    fn a_file_that_another_part_can_read_selects_the_whole_gate() {
+        for path in [
+            "crates/agent-tunnel/src/listing.css",
+            "crates/agent-tunnel-wasm/clippy.toml",
+            "fixtures/site/index.html",
+            "docs/manual.txt",
+            "scripts/tools.ts",
+            "web/package.json",
+            "e2e/README.md",
+        ] {
+            assert!(plan(&[path]).full, "{path}");
         }
     }
 
     #[test]
     fn prose_selects_no_step_of_its_own() {
-        let got = plan(&["README.md", "docs/pipe.md", ".changeset/a_change.md"]);
+        let got = plan(&["README.md", "docs/pipe.md"]);
         assert_eq!(got, Plan::default());
-    }
-
-    #[test]
-    fn the_manual_is_part_of_the_binary() {
-        assert!(plan(&["docs/manual.txt"]).crates.contains(TUNNEL));
     }
 }
