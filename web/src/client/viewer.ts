@@ -15,7 +15,7 @@ import { fileLayers, type Layer } from './utils/file-layers/index.ts'
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { FILES_META, HOST_TAG, MARKDOWN_ENTRY } from './utils/markdown/assets/index.ts'
-import { isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
+import { isDownload, isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
 import {
@@ -541,6 +541,31 @@ async function fillText(view: Window, src: string, into: HTMLElement): Promise<v
   }
 }
 
+/**
+ * Back to the page that linked the file, and the file saved. From the answer
+ * at hand: a link with `download` does not go through the service worker.
+ */
+async function saveDownload(view: Window, layer: HTMLElement, response: Response, name: string): Promise<void> {
+  const file = await response.blob().catch((error: unknown) => {
+    console.error(error)
+    return null
+  })
+  if (!layer.isConnected) return
+  // Settled only once the entry is left, so the empty layer never shows.
+  await new Promise((resolve) => {
+    view.addEventListener('popstate', resolve, { once: true })
+    view.history.back()
+  })
+  if (!file) return
+  const link = view.document.createElement('a')
+  link.href = URL.createObjectURL(file)
+  link.download = name
+  view.document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}
+
 /** The Markdown file at `url`, rendered into `layer`. A renderer that does not load leaves the text. */
 async function fillMarkdown(view: Window, url: URL, id: string, layer: HTMLElement, sync: () => void): Promise<void> {
   // The page's own fetch first, so catch-up sees the file; a strict policy of that page may refuse it.
@@ -572,7 +597,15 @@ async function fillMarkdown(view: Window, url: URL, id: string, layer: HTMLEleme
   const type = response.headers.get('content-type')
   // A server that renders its Markdown itself: its own page, as a load of this address shows it.
   if (!isMarkdown(fileName(url.pathname), type)) return view.location.reload()
-  const source = await response.text()
+  // A download stays one, as it is for the file's address by itself.
+  if (isDownload(response.headers.get('content-disposition'))) return saveDownload(view, layer, response, fileName(url.pathname))
+  let source: string
+  try {
+    source = await response.text()
+  } catch (error) {
+    if (layer.isConnected) say(`The file did not open: ${(error as Error).message}`)
+    return
+  }
   if (!layer.isConnected) return
   // Too big to hold twice: the file itself, as a load of this address shows it.
   if (source.length > TEXT_PAGE_MAX_BYTES) return view.location.reload()

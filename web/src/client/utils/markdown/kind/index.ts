@@ -23,3 +23,8 @@ export function isMarkdown(name: string, contentType: string | null): boolean {
   if (type === 'application/octet-stream') return /\.markdown$/i.test(name)
   return type === 'text/plain' || type === 'text/markdown' || type === 'text/x-markdown'
 }
+
+/** Whether an answer of `disposition` is to be saved, not shown. */
+export function isDownload(disposition: string | null): boolean {
+  return /^\s*attachment/i.test(disposition ?? '')
+}

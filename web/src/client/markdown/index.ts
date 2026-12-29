@@ -17,6 +17,7 @@ import { frontMatterTable } from '../utils/markdown/front-matter/index.ts'
 import { addHeadingAnchors } from '../utils/markdown/headings/index.ts'
 import { highlighted } from '../utils/markdown/highlight/index.ts'
 import { RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
+import { tooDeep } from '../utils/markdown/too-heavy/index.ts'
 import { rewriteLinks } from '../utils/markdown/links/index.ts'
 import { PARSE_LIMIT_MS, PARSE_RETRY_MS, parseApart, type Parser } from '../utils/markdown/parse-apart/index.ts'
 import type { Parsed } from '../utils/markdown/parse/index.ts'
@@ -118,9 +119,11 @@ function drawCode(fragment: DocumentFragment, { hljs }: Extras): void {
   }
 }
 
-function article(options: Options, parsed: Parsed, loaded: Extras): HTMLElement {
+/** `null` if the file's nodes are nested too deep to draw. */
+function article(options: Options, parsed: Parsed, loaded: Extras): HTMLElement | null {
   // Sanitized and changed here, where nothing loads, then taken into the page.
   const fragment = sanitize(parsed.html)
+  if (tooDeep(fragment)) return null
   useDarkImages(fragment)
   fixFootnotes(fragment)
   drawAlerts(fragment)
@@ -286,6 +289,10 @@ export async function mount(options: Options): Promise<() => void> {
     if (!asRaw && !rendered) {
       try {
         rendered = article(options, ready!.parsed, ready!.loaded)
+        if (!rendered) {
+          giveUp(TOO_SLOW)
+          return show(true)
+        }
         page.append(rendered)
         keptTop = keepPlace(root, host, url, mine.signal)
         void drawMaths(rendered, {

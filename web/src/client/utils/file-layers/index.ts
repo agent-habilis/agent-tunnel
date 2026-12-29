@@ -58,6 +58,19 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     return true
   }
 
+  // While a file loads, the address is already its own: a link of what is still
+  // on screen would resolve against it, and its controls would write on the new
+  // entry. Back is no click.
+  doc.defaultView!.addEventListener(
+    'click',
+    (event) => {
+      if (!pending) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    },
+    true,
+  )
+
   const tell = (element: HTMLElement | undefined, event: string) => {
     element?.dispatchEvent(new doc.defaultView!.Event(event))
   }

@@ -27,7 +27,7 @@ export function parse(source: string): Parsed {
   const captureFrontMatter: HtmlExtension = {
     enter: {
       yaml(this: CompileContext, token) {
-        frontMatter = this.sliceSerialize(token).replace(/^---[ \t]*\r?\n|\r?\n?---[ \t]*$/g, '')
+        frontMatter = this.sliceSerialize(token).replace(/^---[ \t]*(?:\r\n?|\n)|(?:\r\n?|\n)?---[ \t]*$/g, '')
         this.buffer()
       },
     },

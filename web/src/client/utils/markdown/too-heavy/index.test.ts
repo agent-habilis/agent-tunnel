@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
+import { Window } from 'happy-dom'
 import { parse } from '../parse/index.ts'
-import { expandsTooFar, HTML_MAX_DEPTH, HTML_MAX_LENGTH, tooHeavy } from './index.ts'
+import { expandsTooFar, HTML_MAX_DEPTH, HTML_MAX_LENGTH, tooDeep, tooHeavy } from './index.ts'
 
 const many = HTML_MAX_DEPTH + 20
 
@@ -166,4 +167,17 @@ test('what a next or an end tag does not reach', () => {
   ]) {
     expect(tooHeavy(run.repeat(many))).toBe(true)
   }
+})
+
+test('the depth of the nodes themselves, whatever the text showed', () => {
+  const doc = new Window().document as unknown as Document
+  const nested = (depth: number) => {
+    const fragment = doc.createDocumentFragment()
+    let at: Node = fragment
+    for (let i = 0; i < depth; i++) at = at.appendChild(doc.createElement('div'))
+    return fragment
+  }
+  expect(tooDeep(nested(HTML_MAX_DEPTH))).toBe(false)
+  expect(tooDeep(nested(HTML_MAX_DEPTH + 1))).toBe(true)
+  expect(tooDeep(nested(20_000))).toBe(true)
 })

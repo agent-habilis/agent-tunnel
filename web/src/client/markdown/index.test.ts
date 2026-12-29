@@ -6,6 +6,8 @@ import { parse } from '../utils/markdown/parse/index.ts'
 
 const window = new Window({ url: 'https://example.test/share/hash/_site/1/doc.md' })
 const scrolled: string[] = []
+/** What the next parser says instead of the file's HTML. */
+let forged: string | null = null
 /** How many of the parsers to come say nothing. */
 let silent = 0
 
@@ -14,7 +16,9 @@ class Parser {
   onerror = null
   postMessage(source: string) {
     if (silent > 0) return void silent--
-    queueMicrotask(() => this.onmessage?.({ data: { version: PARSER_VERSION, ...parse(source) } }))
+    const answer = forged === null ? parse(source) : { html: forged, frontMatter: null }
+    forged = null
+    queueMicrotask(() => this.onmessage?.({ data: { version: PARSER_VERSION, ...answer } }))
   }
   terminate() {}
 }
@@ -100,3 +104,12 @@ test('a file too slow to parse can be asked for again, with longer to do it', as
   expect(root().querySelector('article h1')?.textContent).toBe('Title')
   expect(root().querySelector('.md-note')).toBe(null)
 }, 15_000)
+
+test('nodes nested too deep are not drawn, though the parser passed their text', async () => {
+  forged = `<p>start</p>${'<div>'.repeat(120)}deep`
+  const { mounted, root, buttons } = await open('x')
+  await mounted
+  expect(root().querySelector('article')).toBe(null)
+  expect(root().querySelector('.md-note')?.textContent).toContain('too long')
+  expect(buttons()[0]!.disabled).toBe(true)
+})

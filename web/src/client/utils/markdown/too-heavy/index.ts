@@ -216,3 +216,16 @@ export function tooHeavy(html: string): boolean {
   }
   return false
 }
+
+/**
+ * Whether `root` holds elements nested past the limit. The text is counted
+ * first, but not every way HTML nests shows in it: these are the nodes.
+ */
+export function tooDeep(root: ParentNode): boolean {
+  const open = [...root.children].map((element) => ({ element, depth: 1 }))
+  for (let next = open.pop(); next; next = open.pop()) {
+    if (next.depth > HTML_MAX_DEPTH) return true
+    for (const element of next.element.children) open.push({ element, depth: next.depth + 1 })
+  }
+  return false
+}

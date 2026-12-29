@@ -36,3 +36,8 @@ test('front matter is taken out, not drawn', () => {
   expect(parse('---\na: 1\n---\n\ntext')).toEqual({ html: '<p>text</p>', frontMatter: 'a: 1' })
   expect(parse('text\n\n---\n').frontMatter).toBe(null)
 })
+
+test('front matter between lines that end in a CR alone has no fence left', () => {
+  expect(parse('---\ra: 1\r---\r\rtext').frontMatter).toBe('a: 1')
+  expect(parse('---\r\na: 1\r\nb: 2\r\n---\r\n').frontMatter).toBe('a: 1\r\nb: 2')
+})

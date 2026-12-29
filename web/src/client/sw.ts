@@ -15,7 +15,7 @@ import {
   sameBytes,
   type Keeping,
 } from './utils/kept/index.ts'
-import { isMarkdown } from './utils/markdown/kind/index.ts'
+import { isDownload, isMarkdown } from './utils/markdown/kind/index.ts'
 import {
   isForgetRequest,
   type FetchRequest,
@@ -96,7 +96,7 @@ async function markdownAnswer(name: string, response: Response): Promise<Respons
   // 200 only: a 206 is a part of the file.
   if (response.status !== 200 || !isMarkdown(name, response.headers.get('content-type'))) return null
   // A download stays one.
-  if (/^\s*attachment/i.test(response.headers.get('content-disposition') ?? '')) return null
+  if (isDownload(response.headers.get('content-disposition'))) return null
   // Counted as it is read: an answer that came compressed says no length.
   const bytes = await readCapped(response.clone(), TEXT_PAGE_MAX_BYTES)
   if (!bytes) return null

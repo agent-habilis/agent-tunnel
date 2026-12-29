@@ -153,3 +153,27 @@ test('a dropped layer keeps none of the links that were in it', async () => {
   // 2 layers are kept: of the links that opened 5 files, 1 is still in one.
   expect(layers.held()).toBe(1)
 })
+
+test('while a file loads, what is still on screen takes no click', async () => {
+  const { doc, layers, ready } = setup()
+  const clicks: boolean[] = []
+  const button = doc.createElement('button')
+  doc.body.append(button)
+  button.addEventListener('click', () => clicks.push(true))
+  const click = () => {
+    const event = new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true })
+    button.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  layers.open('a', 'a')
+  // Its own relative address would resolve against the file that loads.
+  expect(click()).toBe(true)
+  expect(clicks).toEqual([])
+  await ready('a')
+  expect(click()).toBe(false)
+  layers.open('b', 'b')
+  layers.restore('a', 'a')
+  // Back, during a load: at once as it was.
+  expect(click()).toBe(false)
+  expect(clicks).toHaveLength(2)
+})
