@@ -3,7 +3,7 @@
  * reaches the page as pixels, never as elements, and its styles, links and
  * fonts stay inside them.
  */
-import { commaColor, DIAGRAMS_MAX, SOURCE_MAX, standalone } from '../utils/markdown/diagram/index.ts'
+import { commaColor, DIAGRAMS_MAX, SOURCE_MAX, standalone, tooSlow } from '../utils/markdown/diagram/index.ts'
 
 type Part = typeof import('./parts/diagrams.ts')
 
@@ -18,6 +18,9 @@ type Options = {
   grew: () => void
 }
 
+/** Its parts load in this time too. */
+const WAIT_MS = 30_000
+
 /** 1 diagram at a time, of all files, with a turn of the event loop between 2. */
 let queue: Promise<void> = Promise.resolve()
 let ids = 0
@@ -30,13 +33,18 @@ export function drawDiagrams(root: ParentNode, options: Options): void {
     const give = (why: string) => options.note(box, why)
     if (i >= DIAGRAMS_MAX) return give(`Only the first ${DIAGRAMS_MAX} diagrams of a file are drawn.`)
     const source = block.textContent ?? ''
-    if (source.length > SOURCE_MAX) return give('This diagram is too big to draw.')
+    if (source.length > SOURCE_MAX || tooSlow(source)) return give('This diagram is too big to draw.')
     const later = () =>
       (queue = queue.then(async () => {
         await new Promise((resolve) => setTimeout(resolve, 0))
         if (options.signal.aborted) return
         try {
-          await drawOne(box, block, source, options)
+          // 1 that never ends must not hold up all that come after it.
+          let timer: ReturnType<typeof setTimeout> | undefined
+          const late = new Promise<never>(
+            (_, reject) => (timer = setTimeout(() => reject(new Error('It took too long.')), WAIT_MS)),
+          )
+          await Promise.race([drawOne(box, block, source, options), late]).finally(() => clearTimeout(timer))
         } catch (error) {
           console.error(error)
           give(

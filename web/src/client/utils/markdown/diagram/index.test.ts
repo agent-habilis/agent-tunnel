@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 
-import { commaColor, standalone } from './index.ts'
+import { commaColor, standalone, tooSlow } from './index.ts'
 
 const view = new Window() as unknown as typeof globalThis & globalThis.Window
 
@@ -18,4 +18,14 @@ test('a drawing gets the size of its viewBox', () => {
   expect(drawn.svg).not.toContain('max-width')
   expect(standalone('<p>no drawing</p>', view)).toBeNull()
   expect(standalone('<svg viewBox="0 0 0 0"></svg>', view)).toBeNull()
+})
+
+test('a slow layout is bounded, others are not by this', () => {
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `set A${i}`)
+  expect(tooSlow(['venn-beta', ...lines(40)].join('\n'))).toBe(true)
+  expect(tooSlow(`---\ntitle: x\n---\n  venn-beta;${lines(40).join(';')}`)).toBe(true)
+  expect(tooSlow(['swimlane-beta LR', ...lines(100)].join('\n'))).toBe(true)
+  expect(tooSlow(['---', 'config:', '  layout: swimlane', '---', 'flowchart LR', ...lines(100)].join('\n'))).toBe(true)
+  expect(tooSlow(['venn-beta', ...lines(10)].join('\n'))).toBe(false)
+  expect(tooSlow(['flowchart LR', ...lines(100)].join('\n'))).toBe(false)
 })

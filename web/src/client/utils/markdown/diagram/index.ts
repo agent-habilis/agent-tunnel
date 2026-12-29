@@ -34,3 +34,18 @@ export function standalone(
   svg.style.removeProperty('max-width')
   return { svg: new view.XMLSerializer().serializeToString(svg), width, height }
 }
+
+/**
+ * Layouts with no limit of Mermaid's own, and how many statements each takes
+ * in well under a second: a Venn diagram of 150 sets takes 20 s, 200
+ * swimlanes 13 s. `swimlane` anywhere, as a flowchart may ask for that layout.
+ */
+export const SLOW = [
+  { kind: /^[ \t]*venn/im, max: 40 },
+  { kind: /swimlane/i, max: 100 },
+]
+
+export function tooSlow(source: string): boolean {
+  const statements = source.split(/[\n;]/).filter((line) => line.trim() !== '').length
+  return SLOW.some(({ kind, max }) => statements > max && kind.test(source))
+}
