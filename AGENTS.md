@@ -16,11 +16,12 @@ After each edit, run the smallest check that can fail. Run the full gate
 
 From fast to slow, with the time after 1 edit and a warm build:
 
-1. 1 named test, about 1 s:
-   - `cargo test -p agent-tunnel --lib a_missing_file_is_404`
-   - `cargo test -p agent-tunnel --test pipe a_peer_drives_a_command`
-   - `cargo test -p agent-tunnel-proto request_head_round_trips`. The
-     first run of this one after another command can take about 14 s.
+1. 1 named test:
+   - `cargo test -p agent-tunnel --lib a_missing_file_is_404`, about 1 s.
+   - `cargo test -p agent-tunnel --test pipe a_peer_drives_a_command`, about
+     3 s.
+   - `cargo test -p agent-tunnel-proto request_head_round_trips`, about 1 s.
+     The first run after another command can take about 14 s.
 2. The lint: `cargo task lint`, about 2 s after an edit in `agent-tunnel`.
 3. 1 crate: `cargo test -p agent-tunnel`, about 19 s after an edit in it.
 4. The steps that the diff against `origin/main` can change:
@@ -47,5 +48,5 @@ What makes the next build slow: `cargo clean`, a new target folder, other
 If a result is red, run only the red test again, by its name, with step 1.
 
 The integration tests are in `crates/agent-tunnel/tests/` (`pipe`, `serve`,
-`port`). Run them with step 1 when you change the pipe, the server or the port
-code.
+`port`, `reload`). Run them with step 1 when you change the pipe, the server,
+the port or the reload code.
