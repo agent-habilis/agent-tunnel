@@ -143,7 +143,7 @@ impl Fake {
 }
 
 /// Ends a process group. The `kill` of Linux reads a negative id as an option if no `--` stands
-/// before it, and with `-s KILL` it leaves the group alive.
+/// before it.
 fn kill(group: &str) -> io::Result<ExitStatus> {
     Command::new("/bin/kill")
         .args(["-KILL", "--", group])
