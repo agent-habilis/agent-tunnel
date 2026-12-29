@@ -71,8 +71,11 @@ export default {
     await until("raw is in the address", () => tab.evaluate<boolean>("location.hash === '#~raw'"));
     await tab.reload();
     await until("a reload stays raw", () => view<boolean>(tab, "!root.querySelector('.md-raw').hidden"));
+    await until("with no ring over the text", () => tab.evaluate<boolean>("!document.querySelector('#wait.on')"));
     await view(tab, "(root.querySelectorAll('.md-switch button')[0].click(), true)");
     await shows(tab, "First");
+    // There, but unseen until the ring is gone.
+    await until("the file is seen", () => view<boolean>(tab, "!root.querySelector('.md[data-staged]')"));
     await view(tab, "(root.querySelector('a[href=\"#far-away\"]').click(), true)");
     const atHeading = "Math.abs(root.getElementById('user-content-far-away')?.getBoundingClientRect().top) < 100";
     await until("the heading link scrolls", () => view<boolean>(tab, atHeading));

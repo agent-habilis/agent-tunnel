@@ -463,7 +463,11 @@ export async function mount(options: Options): Promise<() => void> {
   // A file too big to render at once shows raw; the switch still renders it.
   const asRaw = isRaw(url.hash) || source.length > RENDERED_MAX_LENGTH
   show(true)
-  if (asRaw) return place
+  if (asRaw) {
+    // The text is there already: the ring the page started has nothing to wait for.
+    if (!covered()) sign?.drop()
+    return place
+  }
   wanted = true
   raw.hidden = true
   // Nothing of the file is seen before it is drawn, or the limit.

@@ -207,6 +207,8 @@ test('the ring is on while a file is drawn, and goes at once for Raw', () =>
     try {
       const { mounted, click } = await open('![i](a.png)', '#~raw')
       await mounted
+      // A file that opens as text ends the ring its page started.
+      expect(calls.splice(0)).toEqual(['drop'])
       click('.md-switch button')
       await Bun.sleep(10)
       expect(calls).toEqual(['start'])
