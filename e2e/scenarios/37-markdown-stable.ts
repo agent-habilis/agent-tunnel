@@ -101,8 +101,8 @@ export default {
 
       // The file's own tab: the recorder is set before its page loads.
       const url = await inFrame<string>(page, "win.location.href");
-      await page.evaluate(`void window.open('about:blank#${file}')`);
-      const tab = await chrome.openedPage(`about:blank#${file}`);
+      // Not `window.open`: the tap that would allow it may be too long ago on a slow machine.
+      const tab = await chrome.newPage();
       await tab.front();
       await prepare(tab, 4);
       await tab.navigate(url);
