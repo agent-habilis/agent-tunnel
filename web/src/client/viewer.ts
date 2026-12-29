@@ -5,7 +5,7 @@
  * keeps the address bar on the frame's page, and never gives up on the
  * provider: a lost tunnel is tried again, forever.
  */
-import { FILE_MOVED, movedTo, noteMove } from './utils/reader-look/index.ts'
+import { addressFor, FILE_MOVED, movedTo, noteMove } from './utils/reader-look/index.ts'
 import { Tunnel, type TunnelEvents, type TunnelResponse } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 import { signal } from 'visage-dom'
 
@@ -35,7 +35,7 @@ import { changedPaths, Fingerprint, ShownAnswers, type Used } from './utils/show
 import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
-import { fileName, newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
+import { fileName, newFrameId, SHARE_PREFIX, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -467,10 +467,10 @@ function followFrame(frame: HTMLIFrameElement): void {
   setStatus()
   openFilesInTab(view)
   const sync = () => {
-    const link = shellLinkFor(new URL(view.location.href))
+    const link = addressFor(window, view, new URL(view.location.href))
     // At first, what the shell was loaded at.
     const before = seen ?? location.href
-    if (link && link !== location.pathname + location.search + location.hash) history.replaceState(null, '', link)
+    if (link) history.replaceState(null, '', link)
     // Back and Forward change it too, with nothing to replace here.
     // A file's own page noted its move at its start.
     if (location.href !== before && location.href !== movedTo(window)) {

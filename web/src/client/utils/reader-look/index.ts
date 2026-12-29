@@ -1,4 +1,7 @@
-import { shellLinkFor } from '../route/index.ts'
+import { isRaw } from '../markdown/address/index.ts'
+import { HOST_TAG } from '../markdown/assets/index.ts'
+import { isMarkdownName } from '../markdown/kind/index.ts'
+import { fileName, shellLinkFor } from '../route/index.ts'
 
 /**
  * Safari offers Reader for what it finds when it looks at a page, which it does
@@ -42,13 +45,33 @@ export function movedTo(shell: Window): string | undefined {
 }
 
 /**
+ * The address that `shell` is to take for the frame at `url`, or `null` for none.
+ * In Safari each change of it brings a look at the page, so a place in a
+ * Markdown file, as a tap on a heading's link names one, is not written there.
+ * A link that came with such a place keeps it, and `#~raw` is a view, not one.
+ */
+export function addressFor(shell: Window, frame: Window, url: URL): string | null {
+  const link = shellLinkFor(url)
+  const { pathname, search, hash } = shell.location
+  if (!link || link === pathname + search + hash) return null
+  const onlyPlace =
+    'GestureEvent' in shell &&
+    link.split('#')[0] === pathname + search &&
+    !isRaw(url.hash) &&
+    !isRaw(hash) &&
+    isMarkdownName(fileName(url.pathname)) &&
+    frame.document.querySelector(HOST_TAG) !== null
+  return onlyPlace ? null : link
+}
+
+/**
  * A file's own page starts. The shell's address names it from now, not from
  * the page's load, which a slow image holds back.
  */
 export function moveAtStart(view: Window, url: URL): void {
   const shell = shellOf(view)
-  const link = shell && shellLinkFor(url)
-  if (!shell || !link || link === shell.location.pathname + shell.location.search + shell.location.hash) return
+  const link = shell && addressFor(shell, view, url)
+  if (!shell || !link) return
   shell.history.replaceState(null, '', link)
   noteMove(shell)
 }
