@@ -1063,14 +1063,21 @@ const RULES: Rule[] = [
   },
 ];
 
+// The rules share a few globs, and each `git ls-files` is a process.
+const listed = new Map<string, string[]>();
+
 // The files git knows, tracked or not yet, minus what .gitignore hides: the same list `git ls-files
 // -co --exclude-standard` gives. -z keeps a file name with a space whole.
 function listFiles(glob: string): string[] {
+  const known = listed.get(glob);
+  if (known) return known;
   const proc = spawnSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", glob], {
     cwd: ROOT,
     encoding: "utf8",
   });
-  return (proc.stdout ?? "").split("\0").filter((file) => file.length > 0);
+  const files = (proc.stdout ?? "").split("\0").filter((file) => file.length > 0);
+  listed.set(glob, files);
+  return files;
 }
 
 // Count the matching lines of each file. A file with no match is left out, as the old check did.
