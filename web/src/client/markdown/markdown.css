@@ -509,6 +509,12 @@ details[open] > summary {
   margin: var(--space-1) 0 16px;
 }
 
+.md-zoom > .md-copy {
+  position: static;
+  margin-right: auto;
+  opacity: 1;
+}
+
 .md-zoom > button {
   min-width: 32px;
   min-height: 32px;

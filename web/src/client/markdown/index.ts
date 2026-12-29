@@ -136,7 +136,7 @@ function article(options: Options, parsed: Parsed, loaded: Extras): HTMLElement 
 async function copy(button: HTMLButtonElement, view: Window): Promise<void> {
   try {
     // Read at the click: the block holds the text already.
-    await view.navigator.clipboard.writeText(button.parentElement?.querySelector('pre')?.textContent ?? '')
+    await view.navigator.clipboard.writeText(button.closest('.md-code')?.querySelector('pre')?.textContent ?? '')
     button.textContent = 'Copied'
   } catch {
     button.textContent = 'Not copied'

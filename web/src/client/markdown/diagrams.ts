@@ -153,5 +153,8 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     { signal },
   )
   box.classList.add('md-diagram')
+  // In the row under the drawing, not over it: a finger has no hover to clear it.
+  const copy = box.querySelector(':scope > .md-copy')
+  if (copy) controls.prepend(copy)
   box.prepend(viewport, controls)
 }

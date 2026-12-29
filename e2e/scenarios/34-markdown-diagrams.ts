@@ -56,7 +56,7 @@ export default {
       const zoomed = await inFrame<boolean[]>(
         page,
         `((box) => {
-          const [zoomIn, , fit] = box.querySelectorAll('.md-zoom > button')
+          const [zoomIn, , fit] = box.querySelectorAll('.md-zoom > button:not(.md-copy)')
           const image = box.querySelector('img')
           const width = image.getBoundingClientRect().width
           zoomIn.click()

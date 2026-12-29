@@ -38,7 +38,8 @@ function configure(colors: Colors, font: string, width: number): void {
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
-    gantt: { useWidth: width },
+    // Its dates run into each other in a narrow drawing: wide, and scaled to fit.
+    gantt: { useWidth: Math.max(width, 900) },
     maxTextSize: SOURCE_MAX,
     maxEdges: EDGES_MAX,
     suppressErrorRendering: true,
