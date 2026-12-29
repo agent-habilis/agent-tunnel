@@ -4,6 +4,9 @@
  * browser it is the client component that hydrates the whole page, and the
  * Share page's code loads only when the dashboard shows.
  */
+// Before the first render: visage-router needs it where the browser has none.
+import './utils/disposable-stack/index.ts'
+
 import { component, untrack } from 'visage-dom'
 import { Router, browserHistory, memoryHistory } from 'visage-router'
 
