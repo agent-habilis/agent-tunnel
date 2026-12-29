@@ -78,5 +78,15 @@ export default {
     ctx.log("Back to the page under them");
     await inFrame(page, "win.history.go(-3)");
     await until("no file is on screen", () => inFrame<boolean>(page, `${ON_SCREEN} === null`));
+
+    ctx.log("Back from a file's own page, which a reload left there, loads the page under it");
+    await tap(page, "#md");
+    await until("the file is in place", () => inFrame<boolean>(page, `${ON_SCREEN} !== null`));
+    await inFrame(page, "void win.location.reload()");
+    await until("it is on its own page", () =>
+      inFrame<boolean>(page, `!doc.getElementById('agent-tunnel-file') && doc.querySelector('agent-tunnel-md') !== null`),
+    );
+    await inFrame(page, "win.history.back()");
+    await h1Is(page, "agent-tunnel fixture");
   },
 } satisfies Scenario;
