@@ -35,6 +35,8 @@ jobs:
           cache-workspaces: |
             .
             crates/agent-tunnel-wasm
+          # A cache of a pull request is a second copy that only that pull request reads.
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Prebuilt binaries: `cargo install` would compile each for minutes.
       # cargo-deny is pinned, so a new release does not change the gate
@@ -99,6 +101,8 @@ jobs:
 
       # Reads rust-toolchain.toml; Kani brings the nightly it pins itself.
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Cache Kani
         id: kani-cache
