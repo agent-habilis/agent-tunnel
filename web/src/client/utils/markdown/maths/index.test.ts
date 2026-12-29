@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import katex from 'katex'
 
 import {
+  DEFINING_MAX,
   FORMULA_MAX,
   FORMULA_OUTPUT_MAX,
   FORMULAS_MAX,
@@ -44,18 +45,33 @@ test('what KaTeX writes is bounded, however short its source', () => {
   expect(take(1)).toBe('stop')
 })
 
-test('a formula that defines gets few expansions: each may write much', () => {
-  const x = (n: number) => 'x'.repeat(n)
+const x = (n: number) => 'x'.repeat(n)
+const draw = (tex: string) => katex.renderToString(tex, { ...katexOptions(tex), macros: {} })
+/** `uses` of a parameter, with an argument of `length`, `calls` times over. */
+const pasted = (uses: number, length: number, calls: number) =>
+  String.raw`\def\a#1{${'#1'.repeat(uses)}}\def\b{\a{${x(length)}}}${String.raw`\b`.repeat(calls)}`
+
+test('formulas that write much are refused, and quickly', () => {
   const shapes = [
-    String.raw`\def\a{${x(1400)}}\def\b{${String.raw`\a`.repeat(240)}}\b\b\b\b`,
-    String.raw`\def\a{${x(950)}}${String.raw`\a`.repeat(500)}`,
-    String.raw`\def\a{${x(900)}}\def\b{${String.raw`\a`.repeat(30)}}${String.raw`\b`.repeat(30)}`,
+    String.raw`\def\a{${x(700)}}\def\b{${String.raw`\a`.repeat(100)}}\b\b\b\b`,
+    String.raw`\def\a{${x(450)}}${String.raw`\a`.repeat(250)}`,
+    pasted(62, 160, 100),
+    pasted(125, 300, 100),
+    pasted(190, 500, 30),
+    String.raw`\def\d#1{\d{#1#1}}\d{x}`,
+    String.raw`\def\d#1{\d{#1${'y'.repeat(20)}}#1}\d{x}`,
   ]
   for (const tex of shapes) {
+    expect(tex.length).toBeLessThanOrEqual(DEFINING_MAX)
     const started = performance.now()
-    expect(() => katex.renderToString(tex, { ...katexOptions(tex), macros: {} })).toThrow('expansions')
-    expect(performance.now() - started).toBeLessThan(1000)
+    // Too many expansions, or the stack's end.
+    expect(() => draw(tex)).toThrow(/expansions|call stack/)
+    expect(performance.now() - started).toBeLessThan(2000)
   }
+})
+
+test('the allowance of a formula that defines', () => {
+  const expand = (tex: string) => katexOptions(tex).maxExpand
   for (const command of [
     'def',
     'gdef',
@@ -68,16 +84,25 @@ test('a formula that defines gets few expansions: each may write much', () => {
     'providecommand',
     'global',
   ]) {
-    expect(katexOptions(`x + \\${command}\\a`.padEnd(2000)).maxExpand).toBe(20)
+    expect(expand(`x + \\${command}\\a`.padEnd(1000))).toBe(40)
   }
   // As TeX reads it: a name ends where its letters do, and `\\` is a command of its own.
-  expect(katexOptions('\\defined').maxExpand).toBe(1000)
-  expect(katexOptions('a \\\\def b').maxExpand).toBe(1000)
-  expect(katexOptions('\\\\\\def\\a{}'.padEnd(2000)).maxExpand).toBe(20)
-  expect(katexOptions('\\def1'.padEnd(2000)).maxExpand).toBe(20)
-  // The shorter the formula, the more.
-  expect(katexOptions('\\def\\a{}').maxExpand).toBe(1000)
-  expect(katexOptions('\\def\\a{}'.padEnd(150)).maxExpand).toBe(266)
+  expect(expand('\\defined')).toBe(1000)
+  expect(expand('a \\\\def b')).toBe(1000)
+  expect(expand('\\\\\\def\\a{}'.padEnd(1000))).toBe(40)
+  expect(expand('\\def1'.padEnd(1000))).toBe(40)
+  // The shorter the formula, and the fewer its uses of a parameter, the more.
+  expect(expand('\\def\\a{}')).toBe(1000)
+  expect(expand('\\def\\a{}'.padEnd(150))).toBe(266)
+  expect(expand('\\def\\a#1{#1#1##1}'.padEnd(100))).toBe(100)
+  expect(expand('\\def\\a#1{#%\n1#1}'.padEnd(100))).toBe(200)
+  expect(expand('\\def\\a{\\#\\#\\#}'.padEnd(100))).toBe(400)
+  expect(expand(pasted(200, 10, 1))).toBe(2)
+})
+
+test('past its length a formula that defines is refused, and another is not', () => {
+  expect(() => katexOptions('\\def\\a{}'.padEnd(1001))).toThrow('1000 characters')
+  expect(katexOptions('x'.padEnd(2000)).maxExpand).toBe(1000)
 })
 
 const NORM = String.raw`\newcommand{\norm}[1]{\left\lVert#1\right\rVert} \norm{x} \le \norm{y} + \norm{z} \implies \norm{x}^2 \le \dots \iff a \ne b \cdots`

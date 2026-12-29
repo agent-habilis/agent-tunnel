@@ -18,19 +18,24 @@ export const KATEX_OPTIONS = {
 const DEFINES = new Set('def gdef edef xdef let futurelet newcommand renewcommand providecommand global'.split(' '))
 /** A command as TeX reads it: its letters, or the 1 character after the `\`. */
 const COMMAND = /\\([a-zA-Z@]+|[^])/g
-/**
- * For a formula with commands of its own, where an expansion writes what its
- * author likes: the longer the formula, the fewer, and 20 at least.
+/*
+ * A formula with commands of its own writes what its author likes: a macro
+ * pastes its argument at every `#1`. It gets fewer expansions the longer it is
+ * and the more often it uses one, and past a length none.
  */
-export const DEFINING_EXPAND = 20
+export const DEFINING_MAX = 1000
 const DEFINING_BUDGET = 40_000
+const DEFINING_EXPAND_MIN = 2
 
-/** `KATEX_OPTIONS` for `tex`. */
+/** `KATEX_OPTIONS` for `tex`; throws for a formula that defines and is too long. */
 export function katexOptions(tex: string) {
   const defines = [...tex.matchAll(COMMAND)].some(([, name]) => DEFINES.has(name!))
-  const { maxExpand } = KATEX_OPTIONS
-  const fewer = Math.max(DEFINING_EXPAND, Math.floor(DEFINING_BUDGET / tex.length))
-  return { ...KATEX_OPTIONS, maxExpand: defines ? Math.min(maxExpand, fewer) : maxExpand }
+  if (!defines) return KATEX_OPTIONS
+  if (tex.length > DEFINING_MAX) throw new Error(`A formula with a command of its own may be ${DEFINING_MAX} characters.`)
+  // Every `#` but `\#`: a comment may stand between it and its number. 1 of them declares.
+  const uses = tex.replace(COMMAND, '').split('#').length - 1
+  const expand = Math.floor(DEFINING_BUDGET / (tex.length * Math.max(1, uses - 1)))
+  return { ...KATEX_OPTIONS, maxExpand: Math.min(KATEX_OPTIONS.maxExpand, Math.max(DEFINING_EXPAND_MIN, expand)) }
 }
 
 /** Which of the formulas, in the order of the file, are within the limits. */

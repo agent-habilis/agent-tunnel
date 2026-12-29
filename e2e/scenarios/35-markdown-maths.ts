@@ -30,6 +30,8 @@ const HOSTILE: Record<string, string> = {
     String.raw`\def\a{` + "x".repeat(900) + String.raw`}\def\b{` + String.raw`\a`.repeat(30) + "}" + String.raw`\b`.repeat(30),
     25,
   ),
+  // A macro that pastes its argument, more at each turn.
+  pasted: formulas(String.raw`\def\d#1{\d{#1#1}}\d{x}`, 100),
   endless: formulas(String.raw`\def\a{\a\a}\a`, 1000),
   // Many expansions under the limit, each with a root.
   expansions: formulas(String.raw`\def\a{` + String.raw`\sqrt{x}`.repeat(100) + "}" + String.raw`\a`.repeat(9), 500),
