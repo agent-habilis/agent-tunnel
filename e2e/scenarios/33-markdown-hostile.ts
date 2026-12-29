@@ -46,10 +46,11 @@ const STATE = `(() => {
   const doc = document.querySelector('#site')?.contentDocument
   return JSON.stringify({
     ring: document.querySelector('#wait')?.className,
-    workers: window.__workers,
-    parses: window.__parses.map(({ born, answered, lasted }) =>
+    // No list of them: the shell was loaded again since it was watched.
+    workers: window.__workers ?? 'the shell was loaded again',
+    parses: (window.__parses ?? []).map(({ born, answered, failed, lasted }) =>
       lasted === null ? 'running for ' + Math.round(performance.now() - born) + ' ms'
-      : (answered ? 'finished' : lasted > ${PARSE_LIMIT_MS} - 50 ? 'limit' : 'cancelled') + ' after ' + Math.round(lasted) + ' ms'),
+      : (failed ? 'failed' : answered ? 'finished' : lasted > ${PARSE_LIMIT_MS} - 50 ? 'limit' : 'cancelled') + ' after ' + Math.round(lasted) + ' ms'),
     files: [...(doc?.querySelectorAll('agent-tunnel-md') ?? [])].map((host) => ({
       layer: host.hasAttribute('data-layer'),
       covered: host.hasAttribute('data-hidden'),
@@ -84,9 +85,10 @@ export default {
         constructor(...args) {
           super(...args)
           window.__workers++
-          const parse = this.parse = { born: performance.now(), answered: false, lasted: null }
+          const parse = this.parse = { born: performance.now(), answered: false, failed: false, lasted: null }
           window.__parses.push(parse)
           this.addEventListener('message', () => (parse.answered = true))
+          this.addEventListener('error', () => (parse.failed = true))
         }
         terminate() {
           window.__workers--
@@ -105,10 +107,20 @@ export default {
     })()`);
     const gap = () => page.evaluate<number>("(() => { const gap = window.__gap; window.__gap = 0; return Math.round(gap) })()");
     const workers = () => page.evaluate<number>("window.__workers");
+    /** A page that does not answer must cost little, and the first error must stay. */
+    const state = () =>
+      Promise.race([
+        page.evaluate<string>(STATE),
+        Bun.sleep(5000).then(() => {
+          throw new Error("no reply in 5000ms");
+        }),
+      ]).catch((error: unknown) => `no state: ${(error as Error).message}`);
     const showsAsText = () =>
-      until("it shows as text", async () => (await inFrame<View>(page, VIEW))?.note != null, 15_000).catch(async (error) => {
-        throw new Error(`${(error as Error).message}; ${await page.evaluate<string>(STATE)}`);
-      });
+      until("it shows as text", async () => (await inFrame<View>(page, VIEW))?.note != null, 15_000).catch(
+        async (error: unknown) => {
+          throw new Error(`${(error as Error).message}; ${await state()}`, { cause: error });
+        },
+      );
 
     ctx.log("Back during the parse, in place");
     await gap();
