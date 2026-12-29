@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -109,30 +109,6 @@ test('a release accepts intact release glue only, with or without its sources', 
 test('a lockfile that cargo resolves first does not make the new glue stale', async () => {
   const root = built()
   const resolve = () => write(root, 'crates/agent-tunnel-wasm/Cargo.lock', 'resolved')
-  await stamped(root, resolve, 'release', { resolve })
+  await stamped(root, resolve, 'release', resolve)
   expect(isStale(root)).toBe(false)
-})
-
-test('a build does not run while another writes the same dist/', async () => {
-  const root = built()
-  const log = path.join(root, 'log')
-  const script = `
-    import { appendFileSync } from 'node:fs'
-    import { stamped } from ${JSON.stringify(path.join(import.meta.dir, 'wasm-inputs.ts'))}
-    await stamped(${JSON.stringify(root)}, async () => {
-      appendFileSync(${JSON.stringify(log)}, 'start ')
-      await Bun.sleep(500)
-      appendFileSync(${JSON.stringify(log)}, 'end ')
-    })`
-  const builds = [0, 1].map(() => Bun.spawn([process.execPath, '-e', script], { stderr: 'inherit' }))
-  expect(await Promise.all(builds.map((build) => build.exited))).toEqual([0, 0])
-  expect(readFileSync(log, 'utf8')).toBe('start end start end ')
-})
-
-test('glue that became fresh is not built again', async () => {
-  const root = built()
-  let builds = 0
-  await stamped(root, () => void builds++, 'debug', { accepts: ['debug', 'release'] })
-  expect(builds).toBe(0)
-  expect(isRelease(root)).toBe(true)
 })

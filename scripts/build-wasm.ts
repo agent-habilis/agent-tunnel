@@ -9,19 +9,14 @@
 import path from 'node:path'
 import zlib from 'node:zlib'
 
-import { isStale, stamped, type Profile } from './wasm-inputs.ts'
+import { isStale, stamped } from './wasm-inputs.ts'
 import { ROOT, WASM_BINDGEN, WASM_TARGET, fail, run, wasmBindgenInstalled, wasmEnv } from './tools.ts'
 
 const CRATE = path.join(ROOT, 'crates', 'agent-tunnel-wasm')
 const release = !process.argv.includes('--debug')
 
 // Release glue serves where debug glue does, and not the other way round.
-const accepts: Profile[] | undefined = process.argv.includes('--if-stale')
-  ? release
-    ? ['release']
-    : ['debug', 'release']
-  : undefined
-if (accepts && !isStale(ROOT, accepts)) process.exit(0)
+if (process.argv.includes('--if-stale') && !isStale(ROOT, release ? ['release'] : ['debug', 'release'])) process.exit(0)
 
 if (!(await wasmBindgenInstalled())) {
   fail(['error: the pinned wasm-bindgen is not in .tools/', '       bun scripts/setup.ts'])
@@ -29,7 +24,7 @@ if (!(await wasmBindgenInstalled())) {
 
 const env = wasmEnv()
 // The build and all that it writes into `dist/`.
-const built = await stamped(
+await stamped(
   ROOT,
   async () => {
     run('cargo', ['build', '--target', WASM_TARGET, ...(release ? ['--release'] : [])], { cwd: CRATE, env })
@@ -54,16 +49,13 @@ const built = await stamped(
     await Bun.write(`${binary}.gz`, Bun.gzipSync(bytes, { level: 9 }))
   },
   release ? 'release' : 'debug',
-  {
-    accepts,
-    // Cargo writes the lockfile here, not during the build.
-    resolve: () => {
-      const metadata = ['cargo', 'metadata', '--format-version', '1']
-      if (Bun.spawnSync(metadata, { cwd: CRATE, env, stdout: 'ignore', stderr: 'inherit' }).exitCode !== 0) {
-        fail(['error: cargo cannot resolve the dependencies of the browser client'])
-      }
-    },
+  // Cargo writes the lockfile here, not during the build.
+  () => {
+    const metadata = ['cargo', 'metadata', '--format-version', '1']
+    if (Bun.spawnSync(metadata, { cwd: CRATE, env, stdout: 'ignore', stderr: 'inherit' }).exitCode !== 0) {
+      fail(['error: cargo cannot resolve the dependencies of the browser client'])
+    }
   },
 )
 
-if (built) console.log(`built ${path.join(CRATE, 'dist')}`)
+console.log(`built ${path.join(CRATE, 'dist')}`)
