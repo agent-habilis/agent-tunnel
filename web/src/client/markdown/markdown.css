@@ -490,19 +490,19 @@ details[open] > summary {
 
 .md-viewport {
   overflow: auto;
-  text-align: center;
   /* 1 finger scrolls; 2 are the diagram's, not the page's zoom. */
   touch-action: pan-x pan-y;
 }
 
 .md-viewport > img {
+  display: block;
+  /* In the middle while narrower than the box; past it the margins are 0, and a scroll reaches both edges. */
+  margin-inline: auto;
   max-width: none;
   height: auto;
-  vertical-align: top;
 }
 
 .md-viewport[data-zoomed] {
-  text-align: left;
   cursor: grab;
 }
 

@@ -152,28 +152,41 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     const rect = image.getBoundingClientRect()
     return { fx: (x - rect.left) / rect.width, fy: (y - rect.top) / rect.height, x, y }
   }
-  const middle = (): Anchor => {
+  /** The middle of what the box shows, which a scrollbar makes smaller. */
+  const centre = () => {
     const rect = viewport.getBoundingClientRect()
-    return anchorAt(rect.left + rect.width / 2, rect.top + rect.height / 2)
+    return {
+      x: rect.left + viewport.clientLeft + viewport.clientWidth / 2,
+      y: rect.top + viewport.clientTop + viewport.clientHeight / 2,
+    }
   }
-  const set = (next: number, anchor: Anchor) => {
+  const middle = (): Anchor => {
+    const { x, y } = centre()
+    const anchor = anchorAt(x, y)
+    // A scroll moves by whole pixels: not corrected, each step would add to the error of the one before.
+    if (Math.abs(anchor.fx - 0.5) * image.getBoundingClientRect().width <= 1) anchor.fx = 0.5
+    return anchor
+  }
+  const set = (next: number, anchor: Anchor, inMiddle = false) => {
     const to = clampZoom(next)
     // The box keeps its height while the drawing grows in it.
-    if (zoom === 1 && to > 1) viewport.style.height = `${viewport.offsetHeight}px`
+    if (zoom === 1 && to > 1) viewport.style.height = `${viewport.getBoundingClientRect().height}px`
     zoom = to
     if (zoom === 1) viewport.style.height = ''
     viewport.toggleAttribute('data-zoomed', zoom > 1)
     image.style.width = `calc(min(100%, ${width}px) * ${zoom})`
     // The anchor's point of the drawing goes back under the pointer or the fingers.
+    // For a button it is the middle as it is now: the new size may have brought a scrollbar.
+    const { x, y } = inMiddle ? centre() : anchor
     const rect = image.getBoundingClientRect()
-    viewport.scrollBy(rect.left + anchor.fx * rect.width - anchor.x, rect.top + anchor.fy * rect.height - anchor.y)
+    viewport.scrollBy(rect.left + anchor.fx * rect.width - x, rect.top + anchor.fy * rect.height - y)
     plus.setAttribute('aria-disabled', String(zoom >= ZOOM_MAX))
     minus.setAttribute('aria-disabled', String(zoom <= 1))
     fit.setAttribute('aria-disabled', String(zoom <= 1))
   }
-  const plus = button('md-icon md-plus', 'Zoom in', '', () => set(zoom * 1.5, middle()))
-  const minus = button('md-icon md-minus', 'Zoom out', '', () => set(zoom / 1.5, middle()))
-  const fit = button('md-fit', 'Fit', '1:1', () => set(1, middle()))
+  const plus = button('md-icon md-plus', 'Zoom in', '', () => set(zoom * 1.5, middle(), true))
+  const minus = button('md-icon md-minus', 'Zoom out', '', () => set(zoom / 1.5, middle(), true))
+  const fit = button('md-fit', 'Fit', '1:1', () => set(1, middle(), true))
   set(1, { fx: 0, fy: 0, x: 0, y: 0 })
 
   // At most 1 change for each frame, however many events a gesture sends.

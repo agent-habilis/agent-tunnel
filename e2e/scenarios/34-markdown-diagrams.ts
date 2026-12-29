@@ -88,6 +88,63 @@ async function pinch(page: Page, { x, y }: State, from: number, to: number) {
   await Bun.sleep(200);
 }
 
+type Step = { off: number; width: number; left: number; height: number };
+type Walk = { up: Step[]; down: Step[]; edges: boolean[]; fit: Step };
+
+/** + to the largest zoom and − back, on 1 diagram: where its drawing is after each press. */
+const walk = (page: Page, at: string) =>
+  inFrame<Walk>(
+    page,
+    `((root) => {
+      const box = [...root.querySelectorAll('.md-diagram')][${at}]
+      const viewport = box.querySelector('.md-viewport')
+      const image = viewport.querySelector('img')
+      const [plus, minus, fit] = box.querySelectorAll('.md-zoom > button:not(.md-copy)')
+      viewport.scrollIntoView({ block: 'center' })
+      const step = () => {
+        const around = viewport.getBoundingClientRect()
+        const rect = image.getBoundingClientRect()
+        const off = rect.left + rect.width / 2 - (around.left + viewport.clientLeft + viewport.clientWidth / 2)
+        return { off: Math.round(off * 10) / 10, width: Math.round(rect.width), left: viewport.scrollLeft, height: root.host.scrollHeight }
+      }
+      const press = (button) => {
+        const taken = []
+        while (button.getAttribute('aria-disabled') !== 'true' && taken.length < 20) {
+          button.click()
+          taken.push(step())
+        }
+        return taken
+      }
+      fit.click()
+      const up = [step(), ...press(plus)]
+      const middle = viewport.scrollLeft
+      const around = viewport.getBoundingClientRect()
+      viewport.scrollLeft = 0
+      const start = image.getBoundingClientRect().left >= around.left - 1
+      viewport.scrollLeft = viewport.scrollWidth
+      const end = image.getBoundingClientRect().right <= around.right + 1
+      viewport.scrollLeft = middle
+      const down = press(minus)
+      press(plus)
+      fit.click()
+      return { up, down, edges: [start, end], fit: step() }
+    })(${ROOT})`,
+  );
+
+async function centred(ctx: Context, page: Page, what: string, at: string) {
+  const { up, down, edges, fit } = await walk(page, at);
+  const steps = [...up, ...down];
+  ctx.log(
+    `${what}: off centre by ${steps.map((step) => step.off).join(" ")} px; widths ${steps.map((step) => step.width).join(" ")}`,
+  );
+  assert(up.length > 2, `${what}: it zooms in steps`);
+  for (const step of steps)
+    assert(Math.abs(step.off) <= 2, `${what}: it stays in the middle (off by ${step.off} px at ${step.width} px wide)`);
+  assertEqual(edges, [true, true], `${what}: at the largest, a scroll reaches both edges`);
+  assertEqual(fit, up[0]!, `${what}: 1:1 is where it started`);
+  assertEqual([...new Set(steps.map((step) => step.height))], [up[0]!.height], `${what}: the page keeps its height`);
+}
+
 async function buttonsAndFingers(ctx: Context, page: Page) {
   ctx.log("the buttons say what they can do, and 2 fingers zoom the diagram");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
@@ -165,6 +222,9 @@ async function buttonsAndFingers(ctx: Context, page: Page) {
       `${ROOT}.querySelectorAll('.md-viewport > img')[${narrow.at}].getBoundingClientRect().width > ${narrow.width * 1.3}`,
     ),
   );
+  ctx.log("a drawing stays in the middle of its box as it grows and shrinks");
+  await centred(ctx, page, "a narrow one", String(narrow.at));
+  await centred(ctx, page, "a wide one", "0");
 
   await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await page.send("Emulation.clearDeviceMetricsOverride");
