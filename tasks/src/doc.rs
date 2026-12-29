@@ -6,10 +6,10 @@ use crate::TaskOutcome;
 /// nothing else in the gate would catch it. Every rustdoc warning fails it,
 /// and private items are documented too, as in agent-gossip, so the rustdoc
 /// lints (`[workspace.lints.rustdoc]`) judge their doc comments as well.
-pub(crate) fn run(sh: &Shell) -> TaskOutcome {
+pub(crate) fn run(sh: &Shell, packages: &[String]) -> TaskOutcome {
     cmd!(
         sh,
-        "cargo doc --workspace --no-deps --document-private-items"
+        "cargo doc {packages...} --no-deps --document-private-items"
     )
     .env("RUSTDOCFLAGS", "-D warnings")
     .quiet()

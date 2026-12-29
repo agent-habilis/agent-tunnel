@@ -183,6 +183,10 @@ The gate, in order:
 | Advisories      | `cargo task audit`           | RustSec, both lockfiles (`deny.toml`)                                                                         |
 | Web             | `cargo task web`             | `bun check` on each project, `bun lint`, `bun fmt --check`, and `bun test` for `web/`                         |
 
+`cargo task ci --changed` runs only the steps that the diff against
+`origin/main` can change the result of (`tasks/src/plan.rs`). A path that no
+rule knows selects the whole gate. Run the whole gate before you push.
+
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 
 ### Kani proofs
