@@ -406,15 +406,24 @@ function countPubImplInto(raw: string): number {
   return count;
 }
 
+// `git grep` exits with 1 when no line matches.
+const NO_MATCH = [0, 1];
+
+// The stdout of a git command. A failed command is not an empty answer: it stops the check.
+function git(args: string[], results = [0]): string {
+  const proc = spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
+  if (proc.status === null || !results.includes(proc.status)) {
+    throw new Error(`git ${args[0]} failed: ${proc.error?.message ?? proc.stderr}`);
+  }
+  return proc.stdout;
+}
+
 // A library crate whose source holds no doc example: a fenced code block in a `///` or `//!` comment.
 // Such a crate counts 1 in its lib.rs, so it needs a row with the reason (D2).
 function countCrateWithoutExample(file: string): number {
   if (!/^crates\/[^/]+\/src\/lib\.rs$/.test(file)) return 0;
-  const proc = spawnSync("git", ["grep", "-l", "--untracked", "-E", "^\\s*(///|//!).*```", "--", path.dirname(file)], {
-    cwd: ROOT,
-    encoding: "utf8",
-  });
-  return (proc.stdout ?? "").trim() === "" ? 1 : 0;
+  const found = git(["grep", "-l", "--untracked", "-E", "^\\s*(///|//!).*```", "--", path.dirname(file)], NO_MATCH);
+  return found.trim() === "" ? 1 : 0;
 }
 
 // The doc comments that only restate the name of their item: every word of the comment is a word of
@@ -546,12 +555,11 @@ function declaredNames(): { fns: Set<string>; mods: Set<string> } {
   if (fnAndModNames) return fnAndModNames;
   const fns = new Set<string>();
   const mods = new Set<string>();
-  const proc = spawnSync(
-    "git",
+  const lines = git(
     ["grep", "-h", "--untracked", "-E", "(^|[[:space:]])(fn|mod)[[:space:]]+[a-z_][a-z0-9_]*", "--", "crates"],
-    { cwd: ROOT, encoding: "utf8" },
+    NO_MATCH,
   );
-  for (const line of (proc.stdout ?? "").split("\n")) {
+  for (const line of lines.split("\n")) {
     for (const m of line.matchAll(/\bfn\s+([a-z_][a-z0-9_]*)/g)) fns.add(m[1] ?? "");
     for (const m of line.matchAll(/\bmod\s+([a-z_][a-z0-9_]*)/g)) mods.add(m[1] ?? "");
   }
@@ -1071,12 +1079,9 @@ const listed = new Map<string, string[]>();
 function listFiles(glob: string): string[] {
   const known = listed.get(glob);
   if (known) return known;
-  const proc = spawnSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", glob], {
-    cwd: ROOT,
-    encoding: "utf8",
-  });
-  if (proc.status !== 0) throw new Error(`git ls-files failed for ${glob}: ${proc.stderr ?? proc.error}`);
-  const files = (proc.stdout ?? "").split("\0").filter((file) => file.length > 0);
+  const files = git(["ls-files", "-z", "-co", "--exclude-standard", "--", glob])
+    .split("\0")
+    .filter((file) => file.length > 0);
   listed.set(glob, files);
   return files;
 }

@@ -3,7 +3,7 @@
 // fails here.
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,13 @@ const work = mkdtempSync(path.join(tmpdir(), "style-check-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
 // Plant `content` at `file` in a fresh repository with `allow` as its allow list, then run the check.
-function check(file: string, content: string, allow = "", damage?: (repo: string) => void): { status: number; out: string } {
+function check(
+  file: string,
+  content: string,
+  allow = "",
+  damage?: (repo: string) => void,
+  env = process.env,
+): { status: number; out: string } {
   const repo = mkdtempSync(path.join(work, "repo-"));
   mkdirSync(path.join(repo, "scripts", "style-check"), { recursive: true });
   copyFileSync(path.join(here, "style-check.ts"), path.join(repo, "scripts", "style-check", "style-check.ts"));
@@ -28,6 +34,7 @@ function check(file: string, content: string, allow = "", damage?: (repo: string
   damage?.(repo);
   const proc = spawnSync(process.execPath, [path.join(repo, "scripts", "style-check", "style-check.ts")], {
     cwd: repo,
+    env,
     encoding: "utf8",
   });
   return { status: proc.status ?? -1, out: `${proc.stdout ?? ""}${proc.stderr ?? ""}` };
@@ -46,6 +53,38 @@ test("a failed git ls-files stops the check with an error", () => {
   expect(run.status, run.out).not.toBe(0);
   expect(run.out).toContain("git ls-files failed");
 });
+
+// An environment whose `git grep <flag>` fails: each other git call is the real one.
+function brokenGrep(flag: string): NodeJS.ProcessEnv {
+  const dir = mkdtempSync(path.join(work, "shim-"));
+  const shim = path.join(dir, "git");
+  writeFileSync(
+    shim,
+    `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args[0] === "grep" && args[1] === "${flag}") {
+  console.error("fatal: planted");
+  process.exit(128);
+}
+process.exit(Bun.spawnSync([${JSON.stringify(Bun.which("git"))}, ...args], { stdout: "inherit", stderr: "inherit" }).exitCode);
+`,
+  );
+  chmodSync(shim, 0o755);
+  return { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}` };
+}
+
+// -l looks for a doc example, -h collects the function names.
+for (const [flag, file, content] of [
+  ["-l", "crates/demo/src/lib.rs", "pub fn a() {}"],
+  ["-h", "crates/demo/src/lib.rs", "pub fn build_mesh() {}\nuse crate::demo::build_mesh;"],
+] as const) {
+  test(`a failed git grep ${flag} stops the check with the message of git`, () => {
+    const run = check(file, content, "", undefined, brokenGrep(flag));
+    expect(run.status, run.out).not.toBe(0);
+    expect(run.out).toContain("git grep failed");
+    expect(run.out).toContain("fatal: planted");
+  });
+}
 
 // Each rule catches its plain form.
 test("poison: path form", () => {
