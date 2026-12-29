@@ -78,13 +78,18 @@ async function designTokens(): Promise<string> {
 }
 
 /** 1 bundle of client/markdown, whole: no chunk that 2 of them share. */
-async function markdownBundle(entry: string, naming: string, define: Record<string, string> = {}) {
+async function markdownBundle(
+  entry: string,
+  naming: string,
+  { define, conditions }: Pick<Parameters<typeof Bun.build>[0], 'define' | 'conditions'> = {},
+) {
   const result = await Bun.build({
     entrypoints: [path.join(CLIENT, 'markdown', entry)],
     target: 'browser',
     minify: true,
     naming: { entry: naming },
     define,
+    conditions,
   })
   if (!result.success) {
     for (const log of result.logs) console.error(log)
@@ -97,22 +102,30 @@ async function markdownBundle(entry: string, naming: string, define: Record<stri
 
 /**
  * The Markdown renderer: an entry under a stable name, with the cache headers
- * of the other scripts, and the parts that only some files need under names
- * with their content hash, kept forever. The entry holds no import of a part:
- * it gets their addresses, and a part that fails costs only itself.
+ * of the other scripts, and under names with their content hash, kept forever,
+ * the parser's worker and the parts that only some files need. The entry holds
+ * no import of them: it gets their addresses.
  */
 async function markdown(): Promise<Assets> {
-  const [emoji, yaml, highlight] = await Promise.all(
-    ['emoji', 'yaml', 'highlight'].map((part) => markdownBundle(`parts/${part}.ts`, `${part}-[hash].[ext]`)),
-  )
+  const part = (name: string, conditions?: string[]) => markdownBundle(`parts/${name}.ts`, `${name}-[hash].[ext]`, { conditions })
+  // A worker has no `document`: not the packages' builds for a browser's page.
+  const [parser, emoji, yaml, highlight] = await Promise.all([
+    part('parser', ['worker']),
+    part('emoji'),
+    part('yaml'),
+    part('highlight'),
+  ])
+  const parts = { parser: parser.path, emoji: emoji.path, yaml: yaml.path, highlight: highlight.path }
   const entry = await markdownBundle('index.ts', 'markdown.[ext]', {
-    MARKDOWN_TOKENS: JSON.stringify(await designTokens()),
-    MARKDOWN_PARTS: JSON.stringify({ emoji: emoji!.path, yaml: yaml!.path, highlight: highlight!.path }),
+    define: {
+      MARKDOWN_TOKENS: JSON.stringify(await designTokens()),
+      MARKDOWN_PARTS: JSON.stringify(parts),
+    },
   })
   const immutable = { ...JS, 'cache-control': 'public, max-age=31536000, immutable' }
   return {
     [MARKDOWN_ENTRY]: compressed(entry.code, JS),
-    ...Object.fromEntries([emoji!, yaml!, highlight!].map((part) => [part.path, compressed(part.code, immutable)])),
+    ...Object.fromEntries([parser, emoji, yaml, highlight].map((each) => [each.path, compressed(each.code, immutable)])),
   }
 }
 

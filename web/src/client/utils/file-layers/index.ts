@@ -5,6 +5,8 @@
  * is not there yet is drawn unseen, and what is on screen stays until it is.
  */
 export const FILE_LAYER = 'agent-tunnel-file'
+/** The event of a layer's element when its file is left: covered, or dropped. */
+export const FILE_LAYER_LEFT = 'agent-tunnel-file-left'
 
 /** A layer to draw: its element, to put in the page at once, and when it has something to show. */
 export type Layer = { element: HTMLElement; ready: Promise<void> }
@@ -52,7 +54,12 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     return true
   }
 
+  const leave = (element: HTMLElement | undefined) => {
+    element?.dispatchEvent(new doc.defaultView!.Event(FILE_LAYER_LEFT))
+  }
+
   const cover = (element: HTMLElement, covered: boolean) => {
+    if (covered) leave(element)
     element.tabIndex = -1
     element.style.outline = 'none'
     element.toggleAttribute('data-hidden', covered)
@@ -63,6 +70,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   }
 
   const drop = (id: string) => {
+    leave(kept.get(id))
     kept.get(id)?.remove()
     kept.delete(id)
   }
@@ -76,6 +84,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   }
 
   const cancel = () => {
+    leave(pending?.layer.element)
     pending?.layer.element.remove()
     settle()
   }
@@ -101,6 +110,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   const load = (id: string, url: string) => {
     if (pending?.id === id) return
     cancel()
+    if (shown !== null && shown !== id) leave(kept.get(shown))
     if (kept.has(id)) return reveal(id)
     const layer = build(id, url)
     cover(layer.element, true)

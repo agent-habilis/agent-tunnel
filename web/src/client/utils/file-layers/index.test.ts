@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 
-import { FILE_LAYER, fileLayers } from './index.ts'
+import { FILE_LAYER, fileLayers, FILE_LAYER_LEFT } from './index.ts'
 
 function setup(max = 10) {
   const doc = new Window().document as unknown as Document
@@ -107,4 +107,24 @@ test('the focus goes into the layer, and back to the link that opened it', async
   expect(doc.activeElement?.getAttribute('data-of')).toBe('a')
   layers.hide()
   expect(doc.activeElement).toBe(link)
+})
+
+test('a file that is left says so, drawn or not', async () => {
+  const { layers, ready, doc } = setup()
+  const left: string[] = []
+  const watch = () => {
+    for (const element of doc.querySelectorAll('[data-of]')) {
+      element.addEventListener(FILE_LAYER_LEFT, () => left.push(element.getAttribute('data-of')!))
+    }
+  }
+  layers.open('a', 'a')
+  watch()
+  layers.hide()
+  expect(left).toEqual(['a'])
+  layers.open('b', 'b')
+  await ready('b')
+  watch()
+  left.length = 0
+  layers.hide()
+  expect(left).toContain('b')
 })

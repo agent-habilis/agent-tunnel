@@ -141,6 +141,8 @@ function markdownPolicy(): Record<string, string> {
     'content-security-policy': [
       "default-src 'none'",
       `script-src ${scripts}`,
+      // The parser.
+      `worker-src ${scripts}`,
       "style-src 'unsafe-inline'",
       "img-src 'self' data: https: http:",
       "base-uri 'none'",

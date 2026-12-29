@@ -7,23 +7,26 @@
 import { isRaw, targetId } from '../utils/markdown/address/index.ts'
 import { drawAlerts } from '../utils/markdown/alerts/index.ts'
 import { HOST_TAG, SOURCE_ID } from '../utils/markdown/assets/index.ts'
+import { FILE_LAYER_LEFT } from '../utils/file-layers/index.ts'
 import { useDarkImages } from '../utils/markdown/color-mode/index.ts'
 import { hasShortcodes, replaceEmoji } from '../utils/markdown/emoji/index.ts'
 import { fixFootnotes } from '../utils/markdown/footnotes/index.ts'
 import { frontMatterTable } from '../utils/markdown/front-matter/index.ts'
 import { addHeadingAnchors } from '../utils/markdown/headings/index.ts'
 import { highlighted } from '../utils/markdown/highlight/index.ts'
-import { nestsTooDeep, RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
+import { RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
 import { rewriteLinks } from '../utils/markdown/links/index.ts'
-import { parse, type Parsed } from '../utils/markdown/parse/index.ts'
+import { parseApart, type Parser } from '../utils/markdown/parse-apart/index.ts'
+import type { Parsed } from '../utils/markdown/parse/index.ts'
 import { sanitize } from '../utils/markdown/sanitize/index.ts'
+import { tooHeavy } from '../utils/markdown/too-heavy/index.ts'
 import { siteRequest } from '../utils/route/index.ts'
 import css from './markdown.css' with { type: 'text' }
 
 /** The custom properties of system.css, from the build. */
 declare const MARKDOWN_TOKENS: string
-/** Where the parts that only some files need are served, from the build. */
-declare const MARKDOWN_PARTS: { emoji: string; yaml: string; highlight: string }
+/** Where the parser and the parts that only some files need are served, from the build. */
+declare const MARKDOWN_PARTS: { parser: string; emoji: string; yaml: string; highlight: string }
 
 export type Options = {
   /** An element of the document that shows the file: this window's, or a frame's. */
@@ -60,6 +63,11 @@ async function extras({ html, frontMatter }: Parsed, source: string): Promise<Ex
 }
 
 const RELOAD = 'A part of the page did not load. Reload to try again.'
+const TOO_SLOW = 'This file takes too long to render. It shows as text.'
+const NOT_RENDERED = 'This file could not be rendered. Reload to try again.'
+
+/** A new worker of the parser, of the realm this module runs in. */
+const spawn = () => new Worker(new URL(MARKDOWN_PARTS.parser, import.meta.url), { type: 'module' }) as Parser
 
 function note(before: Element, text: string): void {
   const line = before.ownerDocument.createElement('p')
@@ -140,7 +148,8 @@ type Kept = { open: boolean[]; top: number }
 /**
  * A reload, as a change of the file on disk makes, keeps the sections the
  * reader opened or closed, and the scroll. By share and path: the frame of a
- * reload is another one. Returns the scroll to go back to, on a reload.
+ * reload is another one. A reload draws the file's own page, so that alone
+ * restores: returns the scroll to go back to. A layer only notes its place.
  */
 function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL): number | null {
   const view = host.ownerDocument.defaultView!
@@ -151,7 +160,7 @@ function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL): number | null
   const scroller = () => (layer ? host : host.ownerDocument.scrollingElement!)
   try {
     const reloaded = view.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-    const text = reloaded?.type === 'reload' ? view.sessionStorage.getItem(key) : null
+    const text = !layer && reloaded?.type === 'reload' ? view.sessionStorage.getItem(key) : null
     const kept = text ? (JSON.parse(text) as Partial<Kept>) : null
     sections.forEach((section, i) => (section.open = kept?.open?.[i] ?? section.open))
     const save = () => {
@@ -160,8 +169,19 @@ function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL): number | null
       const now: Kept = { open: sections.map((each) => each.open), top: scroller().scrollTop }
       view.sessionStorage.setItem(key, JSON.stringify(now))
     }
+    // A scroll sends many events: 1 write for each frame.
+    let due = false
+    const soon = () => {
+      if (due) return
+      due = true
+      view.requestAnimationFrame(() => {
+        due = false
+        save()
+      })
+    }
     for (const section of sections) section.addEventListener('toggle', save)
-    ;(layer ? host : view).addEventListener('scroll', save, { passive: true })
+    ;(layer ? host : view).addEventListener('scroll', soon, { passive: true })
+    view.addEventListener('pagehide', save)
     return kept?.top ?? null
   } catch (error) {
     // No storage: the file shows as written.
@@ -209,14 +229,35 @@ export async function mount(options: Options): Promise<() => void> {
   let wanted = false
   let keptTop: number | null = null
 
-  const prepare = async () => {
-    if (ready) return
+  /** It stays as text, and `why` says so. */
+  const giveUp = (why: string) => {
+    wanted = false
+    buttons[0]!.disabled = true
+    note(raw, why)
+  }
+
+  // Leaving the file ends its parser at once.
+  let stop = new AbortController()
+  const leave = () => stop.abort()
+  host.addEventListener(FILE_LAYER_LEFT, leave)
+  view.addEventListener('pagehide', leave)
+
+  const read = async () => {
+    stop = new AbortController()
     try {
-      const parsed = parse(source)
+      const parsed = await parseApart(source, spawn, stop.signal)
+      if (parsed === 'cancelled') return
+      if (typeof parsed === 'string') return giveUp(parsed === 'slow' ? TOO_SLOW : NOT_RENDERED)
+      if (tooHeavy(parsed.html)) return giveUp(TOO_SLOW)
       ready = { parsed, loaded: await extras(parsed, source) }
     } catch (error) {
       console.error(error)
+      giveUp(NOT_RENDERED)
     }
+  }
+  let reading: Promise<void> | null = null
+  const prepare = async () => {
+    if (!ready) await (reading ??= read().finally(() => (reading = null)))
   }
 
   const show = (asRaw: boolean) => {
@@ -241,7 +282,7 @@ export async function mount(options: Options): Promise<() => void> {
   buttons[0]!.addEventListener('click', () => {
     setHash('')
     wanted = true
-    void prepare().then(() => wanted && show(false))
+    void prepare().then(() => wanted && ready && show(false))
   })
   buttons[1]!.addEventListener('click', () => {
     show(true)
@@ -280,17 +321,16 @@ export async function mount(options: Options): Promise<() => void> {
     }
   }
 
-  const never = nestsTooDeep(source)
-  buttons[0]!.disabled = never
   // A file too big to render at once shows raw; the switch still renders it.
-  const asRaw = never || isRaw(url.hash) || source.length > RENDERED_MAX_LENGTH
+  const asRaw = isRaw(url.hash) || source.length > RENDERED_MAX_LENGTH
   // The source shows while the parts of the rendered view load.
   show(true)
   if (asRaw) return place
   wanted = true
   raw.hidden = true
   await prepare()
-  if (wanted) show(false)
+  if (wanted && ready) show(false)
+  else raw.hidden = false
   if (host.isConnected) place()
   return place
 }

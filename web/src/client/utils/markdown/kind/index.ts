@@ -6,17 +6,6 @@
  */
 export const RENDERED_MAX_LENGTH = 512 * 1024
 
-/**
- * A line that opens more than 100 blocks, one in another, as `>>>>…` or
- * `- - - …`: the parser takes minutes for a long one, so such a file is never
- * rendered. No one writes it by hand.
- */
-const DEEP = /^(?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))){101}/m
-
-export function nestsTooDeep(source: string): boolean {
-  return DEEP.test(source)
-}
-
 const NAME = /\.(md|markdown)$/i
 
 export function isMarkdownName(name: string): boolean {
