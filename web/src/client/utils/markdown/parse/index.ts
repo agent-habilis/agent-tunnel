@@ -41,7 +41,7 @@ export function parse(source: string): Parsed {
   }
   const html = micromark(source, {
     allowDangerousHtml: true,
-    extensions: [frontmatter(), gfm(), maths()],
+    extensions: [frontmatter(), gfm(), maths(source)],
     htmlExtensions: [captureFrontMatter, gfmHtml({ clobberPrefix: '' }), mathsHtml()],
   })
   return { html, frontMatter }

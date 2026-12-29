@@ -32,3 +32,25 @@ test('a formula in a line is no longer than the page draws', () => {
   expect(html(`$${'x'.repeat(1900)}$`)).toContain('<code')
   expect(html(`$${'x'.repeat(2100)}$`)).not.toContain('<code')
 })
+
+test('a `$$` with no closing one stays text, and takes nothing with it', () => {
+  expect(html('$$\n\n# After')).toBe('<p>$$</p>\n<h1>After</h1>')
+  expect(html('$$ is the process id\n\n# After')).toBe('<p>$$ is the process id</p>\n<h1>After</h1>')
+  // The closing one of another block does not count for a line with more on it.
+  expect(html('$$ is the process id\n\n$$\nx\n$$')).toBe(`<p>$$ is the process id</p>\n${block('x')}`)
+  expect(html('$$\nx\n$$\n\n$$\n\n# After')).toBe(`${block('x')}\n<p>$$</p>\n<h1>After</h1>`)
+  // Nor one outside the quote.
+  expect(html('> $$\n> a\n\n$$\nx\n$$')).toBe(`<blockquote>\n<p>$$\na</p>\n</blockquote>\n${block('x')}`)
+  expect(html('> $$\n> y\n> $$')).toBe(`<blockquote>\n${block('y')}\n</blockquote>`)
+  expect(html('- $$\n  y\n  $$')).toContain('language-math">y<')
+  expect(html('$$\r\ny\r\n$$\r\n')).toBe(block('y'))
+})
+
+test('many unclosed ones cost no more than their length', () => {
+  const started = performance.now()
+  // 2000 quotes only: micromark itself is slow with more, `$$` or not.
+  for (const source of ['> $$\n\n'.repeat(2000), '$$ a\n'.repeat(20_000)]) {
+    expect(parse(source).html).not.toContain('<pre')
+  }
+  expect(performance.now() - started).toBeLessThan(3000)
+})

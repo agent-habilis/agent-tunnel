@@ -126,8 +126,45 @@ const inline: Construct = {
   },
 }
 
-export function maths(): Extension {
-  return { flow: math().flow, text: { [DOLLAR]: inline } }
+/** A line that is only `$$`, after the marks of a quote or a list item. */
+const FENCE = /^([ \t]*(?:(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))[ \t]*)*)\$\$[ \t]*$/
+
+/**
+ * The lines a block of maths may open on: a `$$` of its own with another to
+ * close it, later and no less deep in quotes. Without one it stays text, and
+ * takes nothing with it. 1 pass, from the end.
+ */
+export function openingLines(source: string): Set<number> {
+  const lines = source.split(/\r\n?|\n/)
+  const openings = new Set<number>()
+  /** The quote depths that a `$$` further down closes, the deepest last. */
+  const closed: number[] = []
+  for (let at = lines.length - 1; at >= 0; at--) {
+    const line = lines[at]!
+    const depth = /^[ \t]*(?:>[ \t]*)*/.exec(line)![0].split('>').length - 1
+    // A line less deep ends the quotes below it.
+    while (closed.length > 0 && closed.at(-1)! > depth) closed.pop()
+    if (!FENCE.test(line)) continue
+    if (closed.at(-1) === depth) openings.add(at + 1)
+    else closed.push(depth)
+  }
+  return openings
+}
+
+/** The package's block, where `openingLines` lets 1 open. */
+function block(source: string): Construct {
+  const fenced = math().flow![DOLLAR] as Construct
+  const openings = openingLines(source)
+  return {
+    ...fenced,
+    tokenize(effects, ok, nok) {
+      return openings.has(this.now().line) ? fenced.tokenize.call(this, effects, ok, nok) : nok
+    },
+  }
+}
+
+export function maths(source: string): Extension {
+  return { flow: { [DOLLAR]: block(source) }, text: { [DOLLAR]: inline } }
 }
 
 /** What is between the marks of an inline formula, and whether it stands apart. */

@@ -62,3 +62,10 @@ An escaped \$x\$ stays text, and a dollar in a formula is $\$2.40$.
 Colour: $\color{#0a84ff}{x} + \textcolor{orange}{y}$.
 
 A link in a formula does nothing: $\href{https://example.com}{\text{no link}}$.
+
+## A block that never closes
+
+The `$$` below has no closing one: it stays text, and takes nothing with it.
+
+$$
+This line is text too.
