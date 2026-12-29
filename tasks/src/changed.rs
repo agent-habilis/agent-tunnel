@@ -106,6 +106,8 @@ mod tests {
         sh.remove_path(&other).expect("removed");
         assert_eq!(after, before);
         assert!(child.status.success());
+        let out = String::from_utf8_lossy(&child.stdout);
+        assert!(out.contains("1 passed"), "{out}");
     }
 
     #[test]
