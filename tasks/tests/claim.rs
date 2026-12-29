@@ -32,9 +32,13 @@ BEGIN {
         exit
     }
     if (ARGV[1] == "clean") {
-        gsub(/--manifest-path [^ ]+ /, "", all)
-        gsub(dir "/", "", all)
-        print all >> (dir "/clean.log")
+        kept = "clean"
+        for (i = 2; i < ARGC; i++) {
+            if (ARGV[i] == "--manifest-path") i++
+            else kept = kept " " ARGV[i]
+        }
+        gsub(dir "/", "", kept)
+        print kept >> (dir "/clean.log")
         exit
     }
     if (ENVIRON["FAKE_STAY"] != "") {
