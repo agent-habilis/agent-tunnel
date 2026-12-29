@@ -21,9 +21,12 @@ pub(crate) fn run(sh: &Shell) -> TaskOutcome {
     crate::web_wasm::refresh(sh)?;
     let _guard = sh.push_dir(repo_root());
     output::status("Testing", "the staleness rule of the wasm glue");
-    cmd!(sh, "bun test scripts/wasm-inputs.test.ts")
-        .quiet()
-        .run()?;
+    cmd!(
+        sh,
+        "bun test scripts/wasm-inputs.test.ts scripts/dockerfile.test.ts"
+    )
+    .quiet()
+    .run()?;
     output::status("Checking", "TypeScript types");
     cmd!(sh, "bun scripts/typecheck.ts").quiet().run()?;
     output::status("Checking", "TypeScript lints");

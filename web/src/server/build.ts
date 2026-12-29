@@ -14,15 +14,17 @@ import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import zlib from 'node:zlib'
 
+import { isRelease } from '../../../scripts/wasm-inputs.ts'
+
 import { NO_CACHE, SAMPLE_MANIFEST, SAMPLE_PREFIX, writeAssets, type Asset, type Assets } from './assets/index.ts'
 import { HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
 
 /** web/: its tsconfig.json has the JSX and visage-dom of the components. */
-const WEB = path.resolve(import.meta.dir, '..', '..')
+const WEB = path.resolve(import.meta.dir, '../..')
 const CLIENT = path.join(WEB, 'src', 'client')
 const STATIC = path.join(WEB, 'src', 'static')
-const WASM_DIST = path.join(WEB, '..', 'crates', 'agent-tunnel-wasm', 'dist')
-const SAMPLE = path.join(WEB, '..', 'fixtures', 'site')
+const WASM_DIST = path.join(import.meta.dir, '../../../crates/agent-tunnel-wasm/dist')
+const SAMPLE = path.join(import.meta.dir, '../../../fixtures/site')
 
 /**
  * The pages and their scripts and styles: the edge keeps them until the next
@@ -207,6 +209,11 @@ export async function buildAssets(): Promise<Assets> {
 }
 
 if (import.meta.main) {
+  // What this writes is deployed: the debug glue of the gate must not be in it.
+  if (!isRelease(path.dirname(WEB))) {
+    console.error('no release wasm build. Run: bun scripts/build-wasm.ts')
+    process.exit(1)
+  }
   const out = process.argv[2]
   if (!out) {
     console.error('usage: bun web/src/server/build.ts <dir>')

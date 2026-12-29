@@ -15,7 +15,8 @@ import { ROOT, WASM_BINDGEN, WASM_TARGET, fail, run, wasmBindgenInstalled, wasmE
 const CRATE = path.join(ROOT, 'crates', 'agent-tunnel-wasm')
 const release = !process.argv.includes('--debug')
 
-if (process.argv.includes('--if-stale') && !isStale(ROOT)) process.exit(0)
+// Release glue serves where debug glue does, and not the other way round.
+if (process.argv.includes('--if-stale') && !isStale(ROOT, release ? ['release'] : ['debug', 'release'])) process.exit(0)
 
 if (!(await wasmBindgenInstalled())) {
   fail(['error: the pinned wasm-bindgen is not in .tools/', '       bun scripts/setup.ts'])
@@ -23,27 +24,31 @@ if (!(await wasmBindgenInstalled())) {
 
 const env = wasmEnv()
 // The build and all that it writes into `dist/`.
-await stamped(ROOT, async () => {
-  run('cargo', ['build', '--target', WASM_TARGET, ...(release ? ['--release'] : [])], { cwd: CRATE, env })
+await stamped(
+  ROOT,
+  async () => {
+    run('cargo', ['build', '--target', WASM_TARGET, ...(release ? ['--release'] : [])], { cwd: CRATE, env })
 
-  const artifact = path.join(CRATE, 'target', WASM_TARGET, release ? 'release' : 'debug', 'agent_tunnel_wasm.wasm')
-  // `--target web`: ES modules that load the binary from a URL we pass in.
-  run(WASM_BINDGEN, ['--target', 'web', '--out-dir', path.join(CRATE, 'dist'), artifact], { env })
+    const artifact = path.join(CRATE, 'target', WASM_TARGET, release ? 'release' : 'debug', 'agent_tunnel_wasm.wasm')
+    // `--target web`: ES modules that load the binary from a URL we pass in.
+    run(WASM_BINDGEN, ['--target', 'web', '--out-dir', path.join(CRATE, 'dist'), artifact], { env })
 
-  // The web server sends these as they are. Brotli at its best quality takes
-  // seconds on the binary: here once, not at each server start.
-  const binary = path.join(CRATE, 'dist', 'agent_tunnel_wasm_bg.wasm')
-  const bytes = new Uint8Array(await Bun.file(binary).arrayBuffer())
-  await Bun.write(
-    `${binary}.br`,
-    zlib.brotliCompressSync(bytes, {
-      params: {
-        [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY,
-        [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
-      },
-    }),
-  )
-  await Bun.write(`${binary}.gz`, Bun.gzipSync(bytes, { level: 9 }))
-})
+    // The web server sends these as they are. Brotli at its best quality takes
+    // seconds on the binary: here once, not at each server start.
+    const binary = path.join(CRATE, 'dist', 'agent_tunnel_wasm_bg.wasm')
+    const bytes = new Uint8Array(await Bun.file(binary).arrayBuffer())
+    await Bun.write(
+      `${binary}.br`,
+      zlib.brotliCompressSync(bytes, {
+        params: {
+          [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY,
+          [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
+        },
+      }),
+    )
+    await Bun.write(`${binary}.gz`, Bun.gzipSync(bytes, { level: 9 }))
+  },
+  release ? 'release' : 'debug',
+)
 
 console.log(`built ${path.join(CRATE, 'dist')}`)

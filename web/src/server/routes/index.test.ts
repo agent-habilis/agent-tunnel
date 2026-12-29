@@ -7,7 +7,7 @@ const BASE = `http://localhost:${PORT}`
 let server: Bun.Subprocess<'ignore', 'pipe', 'inherit'>
 
 beforeAll(async () => {
-  server = Bun.spawn(['bun', path.join(import.meta.dir, '..', 'dev.ts')], {
+  server = Bun.spawn(['bun', path.join(import.meta.dir, '../dev.ts')], {
     env: { ...process.env, PORT: String(PORT) },
     stdout: 'pipe',
   })

@@ -14,7 +14,7 @@ import { viewerSlots } from '../client/viewer-page.tsx'
 
 /** A page's script, and the chunks it loads later, by file name. */
 async function script(page: string): Promise<{ build: ClientBuild; entry: string; chunks: Record<string, string> }> {
-  const build = await buildClient({ pages: [path.join(import.meta.dir, '..', 'client', page)] })
+  const build = await buildClient({ pages: [path.join(import.meta.dir, '../client', page)] })
   // A warning is a server component that ships for nothing: fail the build.
   if (build.warnings.length > 0) throw new Error(build.warnings.join('\n'))
   const chunks = build.outputs.filter((output) => output !== build.entry)

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { isStale, stamp, stamped } from './wasm-inputs.ts'
+import { isRelease, isStale, stamp, stamped } from './wasm-inputs.ts'
 
 const work = mkdtempSync(path.join(tmpdir(), 'wasm-inputs-'))
 afterAll(() => rmSync(work, { recursive: true, force: true }))
@@ -70,4 +70,38 @@ test('a build that fails after a wait leaves no stamp', async () => {
   })
   await expect(build).rejects.toThrow('failed late')
   expect(isStale(root)).toBe(true)
+})
+
+const GLUE_JS = 'crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
+
+test('debug glue is stale for a release, and fresh for the gate', async () => {
+  const root = built()
+  await stamped(root, () => {}, 'debug')
+  expect(isStale(root, ['release'])).toBe(true)
+  expect(isStale(root, ['debug', 'release'])).toBe(false)
+})
+
+test('an edit of an output makes the glue stale', async () => {
+  const root = built()
+  await stamped(root, () => write(root, GLUE_JS, 'built'))
+  write(root, GLUE_JS, 'edited')
+  expect(isStale(root)).toBe(true)
+})
+
+for (const source of ['crates/agent-tunnel-wasm/clippy.toml', 'scripts/wasm-inputs.ts']) {
+  test(`an edit of ${source} makes the glue stale`, () => {
+    const root = built()
+    write(root, source, 'changed')
+    expect(isStale(root)).toBe(true)
+  })
+}
+
+test('a release accepts intact release glue only, with or without its sources', async () => {
+  const root = built()
+  rmSync(path.join(root, LIB))
+  expect(isRelease(root)).toBe(true)
+  write(root, GLUE_JS, 'edited')
+  expect(isRelease(root)).toBe(false)
+  await stamped(root, () => {}, 'debug')
+  expect(isRelease(root)).toBe(false)
 })
