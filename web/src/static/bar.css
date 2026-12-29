@@ -362,6 +362,11 @@
   border-top: 0;
 }
 
+/* The badge centres its own text: its row centres too, so "Status" is level with the badge's word. */
+.status-panel dl > .state {
+  align-items: center;
+}
+
 .status-panel dt {
   color: rgb(235 235 245 / 0.6);
 }
