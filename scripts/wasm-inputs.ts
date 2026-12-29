@@ -90,6 +90,7 @@ async function locked<T>(root: string, work: () => Promise<T>): Promise<T> {
   const lock = new Database(path.join(root, LOCK))
   try {
     try {
+      // Not EXCLUSIVE: it takes 2 steps, so 2 builds that start together can both get BUSY.
       lock.run('BEGIN IMMEDIATE')
     } catch (error) {
       if ((error as { code?: string }).code !== 'SQLITE_BUSY') throw error
