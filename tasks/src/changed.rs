@@ -104,7 +104,7 @@ mod tests {
         assert_eq!(after, before);
         let out = String::from_utf8_lossy(&child.stdout);
         assert!(child.status.success(), "{out}");
-        assert!(out.contains("3 passed"), "{out}");
+        assert!(out.contains("test result: ok. 3 passed;"), "{out}");
     }
 
     #[test]
