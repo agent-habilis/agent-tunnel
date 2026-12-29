@@ -4,13 +4,16 @@
  * its inputs and outputs: an mtime would call the glue fresh after a checkout
  * of another commit.
  */
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { Database } from 'bun:sqlite'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const WASM = 'crates/agent-tunnel-wasm'
 const DIST = `${WASM}/dist`
 const GLUE = `${DIST}/agent_tunnel_wasm.d.ts`
 const STAMP = `${DIST}/inputs.sha256`
+// Outside `dist/`, whose files are all outputs.
+const LOCK = `${WASM}/target/stamp.lock`
 
 export type Profile = 'debug' | 'release'
 
@@ -79,20 +82,45 @@ export function stamp(root: string, profile: Profile = 'release', inputs = input
 }
 
 /**
- * Run `build`, and stamp what it built. `resolve` writes what the build would
- * else write to its inputs: the lockfile. The hash is that of the sources before
+ * Run `work` while no other process writes `dist/`. The lock is that of an
+ * SQLite file, which the system releases also when its holder dies.
+ */
+async function locked<T>(root: string, work: () => Promise<T>): Promise<T> {
+  mkdirSync(path.dirname(path.join(root, LOCK)), { recursive: true })
+  const lock = new Database(path.join(root, LOCK))
+  try {
+    try {
+      lock.run('BEGIN EXCLUSIVE')
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'SQLITE_BUSY') throw error
+      console.log('waiting: another build of the wasm client runs')
+      lock.run('PRAGMA busy_timeout = 1800000')
+      lock.run('BEGIN EXCLUSIVE')
+    }
+    return await work()
+  } finally {
+    lock.close()
+  }
+}
+
+/**
+ * Run `build`, and stamp what it built. The hash is that of the sources before
  * the build, so an edit during it leaves the glue stale. No stamp stays while
- * `dist/` is half new.
+ * `dist/` is half new. It does not build if the glue of a profile in `accepts`
+ * is fresh by the time it has the lock. Returns whether it built.
  */
 export async function stamped(
   root: string,
   build: () => void | Promise<void>,
   profile: Profile = 'release',
-  resolve?: () => void,
-) {
-  rmSync(path.join(root, STAMP), { force: true })
-  resolve?.()
-  const inputs = inputsHash(root)
-  await build()
-  stamp(root, profile, inputs)
+  accepts?: Profile[],
+): Promise<boolean> {
+  return locked(root, async () => {
+    if (accepts && !isStale(root, accepts)) return false
+    rmSync(path.join(root, STAMP), { force: true })
+    const inputs = inputsHash(root)
+    await build()
+    stamp(root, profile, inputs)
+    return true
+  })
 }

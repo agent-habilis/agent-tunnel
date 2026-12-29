@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -106,9 +106,33 @@ test('a release accepts intact release glue only, with or without its sources', 
   expect(isRelease(root)).toBe(false)
 })
 
-test('a lockfile that cargo resolves first does not make the new glue stale', async () => {
+test('the build does not change the lockfile', () => {
+  const script = readFileSync(path.join(import.meta.dir, 'build-wasm.ts'), 'utf8')
+  expect(script).toMatch(/run\('cargo', \['build', '--locked'/)
+})
+
+test('a build waits for another one that writes the same dist/, and says so', async () => {
   const root = built()
-  const resolve = () => write(root, 'crates/agent-tunnel-wasm/Cargo.lock', 'resolved')
-  await stamped(root, resolve, 'release', resolve)
-  expect(isStale(root)).toBe(false)
+  const log = path.join(root, 'log')
+  const script = `
+    import { appendFileSync } from 'node:fs'
+    import { stamped } from ${JSON.stringify(path.join(import.meta.dir, 'wasm-inputs.ts'))}
+    await stamped(${JSON.stringify(root)}, async () => {
+      appendFileSync(${JSON.stringify(log)}, 'start ')
+      await Bun.sleep(1000)
+      appendFileSync(${JSON.stringify(log)}, 'end ')
+    })`
+  const builds = [0, 1].map(() => Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'inherit' }))
+  const said = await Promise.all(builds.map((build) => new Response(build.stdout).text()))
+  expect(await Promise.all(builds.map((build) => build.exited))).toEqual([0, 0])
+  expect(readFileSync(log, 'utf8')).toBe('start end start end ')
+  expect(said.sort()).toEqual(['', 'waiting: another build of the wasm client runs\n'])
+})
+
+test('glue that became fresh is not built again', async () => {
+  const root = built()
+  let builds = 0
+  await stamped(root, () => void builds++, 'debug', ['debug', 'release'])
+  expect(builds).toBe(0)
+  expect(isRelease(root)).toBe(true)
 })
