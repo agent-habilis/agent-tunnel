@@ -21,6 +21,7 @@ BEGIN {
     for (i = 1; i < ARGC; i++) all = all (i > 1 ? " " : "") ARGV[i]
     wasm = all ~ /agent-tunnel-wasm\/Cargo.toml/
     if (ARGV[1] == "metadata") {
+        if (all !~ / --locked( |$)/) print all >> (dir "/unlocked.log")
         app = wasm ? "tab" : "app"
         printf "{\"target_directory\":\"%s/%s\",\"packages\":[", dir, wasm ? "wasm" : "target"
         printf "{\"name\":\"%s\",\"id\":\"path+%s\",\"source\":null},", app, app
@@ -103,6 +104,32 @@ impl Fake {
         let text = fs::read_to_string(&log).unwrap_or_default();
         drop(fs::remove_file(log));
         text
+    }
+
+    /// Whether `task` says that it waits, while the test holds the lock as a cleanup does.
+    fn waits(&self, task: &str) -> bool {
+        let errors = self.dir.join("stderr.log");
+        let mut command = self.command(task, PAST);
+        command.process_group(0).stdout(Stdio::null());
+        command.stderr(File::create(&errors).expect("the folder is writable"));
+        let mut runner = command
+            .spawn()
+            .expect("cargo builds the runner before this test");
+        let said = || {
+            fs::read_to_string(&errors)
+                .expect("this test made the file")
+                .contains("Waiting")
+        };
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !said() && runner.try_wait().ok().flatten().is_none() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let waits = said();
+        // The group, so that no child of the runner stays.
+        let group = format!("-{}", runner.id());
+        drop(Command::new("/bin/kill").args(["-KILL", &group]).output());
+        runner.wait().expect("the runner is a child");
+        waits
     }
 
     fn lock(&self) -> File {
@@ -270,4 +297,61 @@ fn a_task_that_starts_programs_holds_the_folder_and_cleans_nothing() {
     );
     assert!(held, "a later task could remove a program under this one");
     assert_eq!(fake.cleaned(), "", "`run` removes nothing");
+}
+
+#[test]
+fn each_task_that_starts_cargo_or_bun_waits_for_a_cleanup_and_says_so() {
+    let fake = Fake::new("waits");
+    let lock = fake.lock();
+    lock.lock().expect("no other process has this file");
+    let silent: Vec<&str> = [
+        "test", "ci", "lint", "doc", "kani", "web", "web-wasm", "build", "release", "install",
+        "run", "dev", "e2e", "coverage",
+    ]
+    .into_iter()
+    .filter(|task| !fake.waits(task))
+    .collect();
+    assert!(
+        silent.is_empty(),
+        "a cleanup can remove the files of these tasks: {silent:?}"
+    );
+    let waiting: Vec<&str> = [
+        "fmt",
+        "audit",
+        "naming",
+        "script-language",
+        "style",
+        "clean",
+    ]
+    .into_iter()
+    .filter(|task| fake.waits(task))
+    .collect();
+    assert!(waiting.is_empty(), "these start no build: {waiting:?}");
+}
+
+#[test]
+fn cargo_metadata_cannot_write_a_lock_file() {
+    let fake = Fake::new("locked");
+    fake.run("test", PAST);
+    assert_ne!(fake.cleaned(), "", "both calls of metadata ran");
+    let unlocked = fs::read_to_string(fake.dir.join("unlocked.log")).unwrap_or_default();
+    assert_eq!(unlocked, "", "a call without --locked can write Cargo.lock");
+}
+
+#[test]
+fn a_folder_that_another_task_uses_is_still_named_when_it_is_too_large() {
+    let fake = Fake::new("in-use-large");
+    let lock = fake.lock();
+    lock.lock_shared().expect("no other process has this file");
+    let output = fake.run("test", &(45_u64 << 20).to_string());
+    let printed = String::from_utf8_lossy(&output.stderr);
+    let named = printed
+        .lines()
+        .filter(|line| line.contains("45.0 GiB; `cargo task clean`"))
+        .count();
+    assert_eq!(
+        named, 2,
+        "`cargo task dev` can hold the lock for hours: {printed}"
+    );
+    assert_eq!(fake.cleaned(), "", "a folder in use keeps its files");
 }

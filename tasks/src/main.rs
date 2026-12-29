@@ -148,23 +148,25 @@ fn main() -> ExitCode {
 
     let claim = match cli.task {
         Task::Test | Task::Ci { .. } => Some(Claim::CleanFirst),
-        // These run programs from the target folder after cargo gave up its own lock.
-        Task::Coverage | Task::Dev { .. } | Task::E2e { .. } | Task::Run { .. } => {
-            Some(Claim::Keep)
-        }
-        Task::Fmt
+        // These need files of the target folder while cargo holds no lock of its own: a program
+        // that runs, or the output of 1 cargo call that the next step reads.
+        Task::Coverage
+        | Task::Dev { .. }
+        | Task::E2e { .. }
+        | Task::Run { .. }
         | Task::Lint
         | Task::Doc
-        | Task::Audit
-        | Task::Naming
-        | Task::ScriptLanguage
-        | Task::Style
         | Task::Kani { .. }
         | Task::Web
         | Task::WebWasm { .. }
         | Task::Build { .. }
         | Task::Release
-        | Task::Install
+        | Task::Install => Some(Claim::Keep),
+        Task::Fmt
+        | Task::Audit
+        | Task::Naming
+        | Task::ScriptLanguage
+        | Task::Style
         | Task::Clean => None,
     };
     let _target = claim.and_then(|claim| util::claim_target(&sh, claim));

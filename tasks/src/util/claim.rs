@@ -51,8 +51,9 @@ const WORKSPACES: [Workspace; 2] = [
 type Outcome<T> = Result<T, Box<dyn Error>>;
 
 /// Returns the lock that says that this task uses the target folders, after the cleanup of those
-/// past their limit, if no other task uses them. Cargo holds no lock while tests run, so a cleanup
-/// without this lock could remove them. A plain `cargo test` takes no lock and is not protected.
+/// past their limit, if no other task uses them. Cargo holds no lock while tests run or between 2
+/// of its calls, so a cleanup without this lock could remove what a task needs. A direct `cargo` or
+/// `bun` command takes no lock and is not protected.
 pub(crate) fn claim_target(sh: &Shell, claim: Claim) -> Option<File> {
     lock_target(sh, claim)
         .inspect_err(|error| warn(error.as_ref()))
@@ -75,12 +76,19 @@ fn lock_target(sh: &Shell, claim: Claim) -> Outcome<File> {
                 clean_each(sh);
                 lock.unlock()?;
             }
-            Err(TryLockError::WouldBlock) => {}
+            // A task that runs for hours holds the lock, and the folder can grow all that time.
+            Err(TryLockError::WouldBlock) => warn_of_each(sh),
             Err(TryLockError::Error(error)) => return Err(error.into()),
         }
     }
-    // Waits only while another task cleans a folder.
-    lock.lock_shared()?;
+    match lock.try_lock_shared() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => {
+            output::status("Waiting", "for another task that cleans a target folder");
+            lock.lock_shared()?;
+        }
+        Err(TryLockError::Error(error)) => return Err(error.into()),
+    }
     Ok(lock)
 }
 
@@ -93,13 +101,29 @@ fn clean_each(sh: &Shell) {
     }
 }
 
+fn warn_of_each(sh: &Shell) {
+    for workspace in &WORKSPACES {
+        if let Err(error) = warn_of(sh, workspace) {
+            warn(error.as_ref());
+        }
+    }
+}
+
+fn warn_of(sh: &Shell, workspace: &Workspace) -> Outcome<()> {
+    let target = target_folder(sh, workspace)?;
+    if target.exists() {
+        warn_if_too_large(&target, kib(sh, &target)?);
+    }
+    Ok(())
+}
+
 /// What cargo says. It reads its configs, so no variable and no default here can name another
 /// target folder than the one that it builds in.
 fn metadata(sh: &Shell, workspace: &Workspace, flags: &[&str]) -> Outcome<serde_json::Value> {
     let manifest = repo_root().join(workspace.folder).join("Cargo.toml");
     let printed = cmd!(
         sh,
-        "cargo metadata --manifest-path {manifest} --format-version 1 {flags...}"
+        "cargo metadata --locked --manifest-path {manifest} --format-version 1 {flags...}"
     )
     .quiet()
     .read()?;
