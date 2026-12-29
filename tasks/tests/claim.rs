@@ -3,10 +3,11 @@
 #![cfg(unix)]
 
 use std::fs::{self, File};
+use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
-use std::process::{self, Command, Output, Stdio};
+use std::process::{self, Command, ExitStatus, Output, Stdio};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use std::{env, thread};
@@ -127,7 +128,7 @@ impl Fake {
         let waits = said();
         // The group, so that no child of the runner stays.
         let group = format!("-{}", runner.id());
-        drop(Command::new("/bin/kill").args(["-KILL", &group]).output());
+        drop(kill(&group));
         runner.wait().expect("the runner is a child");
         waits
     }
@@ -135,6 +136,13 @@ impl Fake {
     fn lock(&self) -> File {
         File::create(self.dir.join("target/tasks.lock")).expect("the folder is writable")
     }
+}
+
+/// Ends a process group. Linux reads a negative id as a signal if no `--` stands before it.
+fn kill(group: &str) -> io::Result<ExitStatus> {
+    Command::new("/bin/kill")
+        .args(["-s", "KILL", "--", group])
+        .status()
 }
 
 impl Drop for Fake {
@@ -289,7 +297,7 @@ fn a_task_that_starts_programs_holds_the_folder_and_cleans_nothing() {
     let held = fake.lock().try_lock().is_err();
     // The group, so that no child of the runner stays.
     let group = format!("-{}", runner.id());
-    let killed = Command::new("/bin/kill").args(["-KILL", &group]).status();
+    let killed = kill(&group);
     runner.wait().expect("the runner is a child");
     assert!(
         killed.is_ok_and(|status| status.success()),
