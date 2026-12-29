@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { Window } from 'happy-dom'
 
 import { FILE_LAYER_DROPPED } from '../utils/file-layers/index.ts'
+import { HOST_TAG, SOURCE_ID, WAIT_ID } from '../utils/markdown/assets/index.ts'
 import { PARSER_VERSION } from '../utils/markdown/parse-apart/index.ts'
 import { parse } from '../utils/markdown/parse/index.ts'
 
@@ -27,6 +28,7 @@ class Parser {
 const GLOBALS = { window, MARKDOWN_TOKENS: '', MARKDOWN_PARTS: {}, Worker: Parser }
 const before = new Map<string, unknown>()
 let mount: typeof import('./index.ts').mount
+let mountOwnPage: typeof import('./index.ts').mountOwnPage
 
 beforeAll(async () => {
   for (const [name, value] of Object.entries(GLOBALS)) {
@@ -36,17 +38,17 @@ beforeAll(async () => {
   window.HTMLElement.prototype.scrollIntoView = function (this: { id: string; getAttribute: (n: string) => string | null }) {
     scrolled.push(this.id || this.getAttribute('name')!)
   }
-  ;({ mount } = await import('./index.ts'))
+  ;({ mount, mountOwnPage } = await import('./index.ts'))
 })
 afterAll(() => {
   for (const [name, value] of before) (globalThis as Record<string, unknown>)[name] = value
 })
 
-async function open(source: string, hash = '') {
+async function open(source: string, hash = '', name = 'doc.md') {
   const document = window.document as unknown as Document
   const host = document.createElement('div')
   document.body.append(host)
-  const url = new URL(`https://example.test/share/hash/_site/1/doc.md${hash}`)
+  const url = new URL(`https://example.test/share/hash/_site/1/${name}${hash}`)
   const hashes: string[] = []
   const mounted = mount({ host, source, url, setHash: (next) => hashes.push(next) })
   const root = () => host.shadowRoot!
@@ -132,3 +134,94 @@ test('a file dropped while it is drawn does not scroll: what scrolls may show an
     else delete (images as unknown as Record<string, unknown>).complete
   }
 }, 15_000)
+
+/** A file's own page, as the worker makes it, with `source` as its text. */
+function ownPage(source: string): Document {
+  const document = window.document as unknown as Document
+  document.documentElement.className = ''
+  document.body.innerHTML = `<span id="${WAIT_ID}"></span><pre id="${SOURCE_ID}">${source}</pre>`
+  return document
+}
+
+const shownAsText = (document: Document) => ({
+  source: document.getElementById(SOURCE_ID)?.textContent,
+  host: document.querySelector(HOST_TAG),
+  sign: document.getElementById(WAIT_ID),
+  shows: document.documentElement.classList.contains('unrendered'),
+})
+
+test('a renderer that throws at once leaves the text of the page', async () => {
+  const sheets = window.CSSStyleSheet
+  Object.assign(window, { CSSStyleSheet: undefined })
+  try {
+    const document = ownPage('plain')
+    await mountOwnPage(document)
+    expect(shownAsText(document)).toEqual({ source: 'plain', host: null, sign: null, shows: true })
+  } finally {
+    Object.assign(window, { CSSStyleSheet: sheets })
+  }
+})
+
+test('a renderer that throws later leaves the text of the page', async () => {
+  const elements = window.HTMLElement.prototype
+  const real = elements.scrollIntoView
+  elements.scrollIntoView = () => {
+    throw new Error('no scroll')
+  }
+  window.history.replaceState(null, '', '#title')
+  // The page's load has just begun: the file is waited for, and placed once it is drawn.
+  const now = window.performance.now
+  window.performance.now = () => 0
+  try {
+    const document = ownPage('Start.\n\n# Title')
+    await mountOwnPage(document)
+    expect(shownAsText(document)).toEqual({ source: 'Start.\n\n# Title', host: null, sign: null, shows: true })
+  } finally {
+    elements.scrollIntoView = real
+    window.performance.now = now
+    window.history.replaceState(null, '', window.location.pathname)
+  }
+})
+
+/** While `run` goes on, no image is in: a file with 1 of no size is kept unseen for it. */
+async function withImagesPending(run: () => Promise<void>) {
+  const images = window.HTMLImageElement.prototype
+  const real = Object.getOwnPropertyDescriptor(images, 'complete')
+  Object.defineProperty(images, 'complete', { get: () => false, configurable: true })
+  try {
+    await run()
+  } finally {
+    if (real) Object.defineProperty(images, 'complete', real)
+    else delete (images as unknown as Record<string, unknown>).complete
+  }
+}
+
+test('1 loading sign for a file being drawn, and none once the reader chose Raw', () =>
+  withImagesPending(async () => {
+    const { mounted, root, click } = await open('![i](a.png)', '#~raw')
+    await mounted
+    const signs = () => root().querySelectorAll('[role="progressbar"]').length
+    click('.md-switch button')
+    await Bun.sleep(400)
+    expect(signs()).toBe(1)
+    click('.md-switch button + button')
+    expect(signs()).toBe(0)
+    click('.md-switch button')
+    click('.md-switch button')
+    await Bun.sleep(400)
+    expect(signs()).toBe(1)
+    await Bun.sleep(700)
+    expect(signs()).toBe(0)
+  }))
+
+test('a file still being drawn keeps the place kept before, not its own', () =>
+  withImagesPending(async () => {
+    // A name of its own: the files of the other tests save theirs too.
+    const { mounted, root } = await open('![i](a.png)', '', 'held.md')
+    const kept = () => Object.keys(window.sessionStorage).filter((key) => key.includes('held.md'))
+    await Bun.sleep(20)
+    expect(root().querySelector('article[data-staged]')).not.toBe(null)
+    window.dispatchEvent(new window.Event('pagehide'))
+    expect(kept()).toEqual([])
+    await mounted
+  }))

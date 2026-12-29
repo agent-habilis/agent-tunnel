@@ -200,8 +200,8 @@ function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL, signal: AbortS
     const kept = text ? (JSON.parse(text) as Partial<Kept>) : null
     sections.forEach((section, i) => (section.open = kept?.open?.[i] ?? section.open))
     const save = () => {
-      // A layer that is covered keeps what it had.
-      if (host.hasAttribute('data-hidden')) return
+      // A layer that is covered keeps what it had, and so does a file still being drawn: it is not at its place yet.
+      if (host.hasAttribute('data-hidden') || root.querySelector('.md[data-staged]')) return
       const now: Kept = { open: sections.map((each) => each.open), top: scroller().scrollTop }
       view.sessionStorage.setItem(key, JSON.stringify(now))
     }
@@ -352,15 +352,18 @@ export async function mount(options: Options): Promise<() => void> {
     show(!wanted)
   }
 
-  /** The loading sign, while `work` takes long. A covered layer has the viewer's. */
-  const signed = async (work: Promise<unknown>) => {
-    if (host.hasAttribute('data-hidden')) return void (await work)
-    const sign = loadingSign(doc)
-    const timer = setTimeout(() => root.append(sign), SIGN_MS)
-    await work.finally(() => {
-      clearTimeout(timer)
-      sign.remove()
-    })
+  /** The 1 loading sign, or the wait for it. A covered layer has the viewer's. */
+  let sign: HTMLElement | null = null
+  let signTimer: ReturnType<typeof setTimeout> | undefined
+  const signSoon = () => {
+    if (signTimer !== undefined || host.hasAttribute('data-hidden')) return
+    signTimer = setTimeout(() => root.append((sign = loadingSign(doc))), SIGN_MS)
+  }
+  const unsign = () => {
+    clearTimeout(signTimer)
+    signTimer = undefined
+    sign?.remove()
+    sign = null
   }
 
   const show = (asRaw: boolean) => {
@@ -392,12 +395,13 @@ export async function mount(options: Options): Promise<() => void> {
 
   const render = () => {
     wanted = true
-    void signed(
-      prepare().then(() => {
+    signSoon()
+    void prepare()
+      .then(() => {
         if (wanted && ready) show(false)
         return staged
-      }),
-    )
+      })
+      .finally(unsign)
   }
   buttons[0]!.addEventListener('click', () => {
     setHash('')
@@ -412,6 +416,7 @@ export async function mount(options: Options): Promise<() => void> {
     { signal: mine.signal },
   )
   buttons[1]!.addEventListener('click', () => {
+    unsign()
     show(true)
     setHash('#~raw')
   })
@@ -475,10 +480,15 @@ export async function mount(options: Options): Promise<() => void> {
   // Started after the parser's own limit, which is as long: its note is in first.
   const atLimit = (limitReached ??= after(options.heldMs ?? HELD_MS))
   const shown = Promise.race([first, atLimit.then(() => staged)])
-  await (options.signed ? shown : signed(shown))
-  // Still at the parser: the source, as long as that takes.
-  if (!rendered) raw.hidden = false
-  page.style.visibility = ''
+  if (!options.signed) signSoon()
+  try {
+    await shown
+    // Still at the parser: the source, as long as that takes.
+    if (!rendered) raw.hidden = false
+  } finally {
+    unsign()
+    page.style.visibility = ''
+  }
   return place
 }
 
@@ -493,24 +503,34 @@ function scrollToPlace(root: ShadowRoot, hash: string): void {
 }
 
 /** A file's own page holds the source as text: show it rendered in its place. */
-async function mountOwnPage(): Promise<void> {
+export async function mountOwnPage(document: Document): Promise<void> {
+  const view = document.defaultView!
   const source = document.getElementById(SOURCE_ID)
   if (!source) return
   const host = document.createElement(HOST_TAG)
   // In the page from the start: what is drawn in it is measured.
   source.replaceWith(host)
   const wait = document.getElementById(WAIT_ID)
-  const place = await mount({
-    // From the start of the load: the wait for this module counts.
-    heldMs: Math.max(0, HELD_MS - performance.now()),
-    signed: wait !== null,
-    host,
-    source: source.textContent ?? '',
-    url: new URL(location.href),
-    setHash: (hash) => history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`),
-  })
-  wait?.remove()
-  place()
+  try {
+    const place = await mount({
+      // From the start of the load: the wait for this module counts.
+      heldMs: Math.max(0, HELD_MS - view.performance.now()),
+      signed: wait !== null,
+      host,
+      source: source.textContent ?? '',
+      url: new URL(view.location.href),
+      setHash: (hash) =>
+        view.history.replaceState(view.history.state, '', `${view.location.pathname}${view.location.search}${hash}`),
+    })
+    wait?.remove()
+    place()
+  } catch (error) {
+    // As if the renderer had not loaded: the text, not a blank page.
+    console.error(error)
+    host.replaceWith(source)
+    wait?.remove()
+    document.documentElement.classList.add('unrendered')
+  }
 }
 
-if (typeof document !== 'undefined') void mountOwnPage()
+if (typeof document !== 'undefined') void mountOwnPage(document)
