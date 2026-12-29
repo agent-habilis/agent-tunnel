@@ -1,7 +1,7 @@
 import type { Page } from "../lib/chrome";
 import type { Context, Scenario } from "../lib/scenario";
 import { SAMPLE_SITE } from "../lib/scenario";
-import { cpSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { h1Is, inFrame, readBar, tap } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
@@ -40,14 +40,28 @@ const seen = (page: Page) =>
     }))(${ROOT})`,
   );
 
+/** For each code box: whether it holds a drawing, and whether it has a Copy button. */
+const boxes = (page: Page) =>
+  inFrame<[boolean, boolean][]>(
+    page,
+    `[...${ROOT}.querySelectorAll('.md-code')].map((box) => [box.querySelector('img') !== null, box.querySelector('.md-copy') !== null])`,
+  );
+
+/** A drawing has no Copy; a block that shows as code has one. */
+async function copiesAsCode(page: Page, asCode: number) {
+  const all = await boxes(page);
+  assertEqual(all.filter(([drawn, copy]) => drawn === copy).length, 0, "Copy is on code, not on a drawing");
+  assertEqual(all.filter(([drawn]) => !drawn).length, asCode, "as many show as code");
+}
+
 /** Which of +, − and 1:1 of the first diagram are off. */
 const off = (page: Page) =>
   inFrame<boolean[]>(
     page,
-    `[...${ROOT}.querySelectorAll('.md-diagram')][0].querySelectorAll('.md-zoom > button:not(.md-copy)').values().map((b) => b.getAttribute('aria-disabled') === 'true').toArray()`,
+    `[...${ROOT}.querySelectorAll('.md-diagram')][0].querySelectorAll('.md-zoom > button').values().map((b) => b.getAttribute('aria-disabled') === 'true').toArray()`,
   );
 const press = (page: Page, i: number) =>
-  inFrame(page, `${ROOT}.querySelector('.md-diagram').querySelectorAll('.md-zoom > button:not(.md-copy)')[${i}].click()`);
+  inFrame(page, `${ROOT}.querySelector('.md-diagram').querySelectorAll('.md-zoom > button')[${i}].click()`);
 
 type State = { width: number; scrolled: number; left: number; page: number; x: number; y: number };
 
@@ -99,7 +113,7 @@ const walk = (page: Page, at: string) =>
       const box = [...root.querySelectorAll('.md-diagram')][${at}]
       const viewport = box.querySelector('.md-viewport')
       const image = viewport.querySelector('img')
-      const [plus, minus, fit] = box.querySelectorAll('.md-zoom > button:not(.md-copy)')
+      const [plus, minus, fit] = box.querySelectorAll('.md-zoom > button')
       viewport.scrollIntoView({ block: 'center' })
       const step = () => {
         const around = viewport.getBoundingClientRect()
@@ -240,6 +254,7 @@ export default {
     const dir = ctx.folder("site", {});
     cpSync(SAMPLE_SITE, dir, { recursive: true });
     writeFileSync(join(dir, "hostile.md"), HOSTILE);
+    appendFileSync(join(dir, "markdown/mermaid.md"), "\n```js\nlet stop = 1;\n```\n");
     writeFileSync(join(dir, "long.md"), chain(150));
     const provider = await ctx.provider("provider", ["folder", dir]);
     const chrome = await ctx.chrome("viewer");
@@ -266,12 +281,15 @@ export default {
       );
       const before = await seen(page);
       assertEqual(before.stray, 0, "nothing of Mermaid's is left in a document");
+      // The broken one, the one not drawn yet, and a block of another language.
+      await copiesAsCode(page, 3);
       await inFrame(page, `((root) => { root.querySelector('details').open = true })(${ROOT})`);
       await until("the closed one draws when it opens", async () => (await seen(page)).images === before.images + 1);
+      await copiesAsCode(page, 2);
       const zoomed = await inFrame<boolean[]>(
         page,
         `((box) => {
-          const [zoomIn, , fit] = box.querySelectorAll('.md-zoom > button:not(.md-copy)')
+          const [zoomIn, , fit] = box.querySelectorAll('.md-zoom > button')
           zoomIn.scrollIntoView({ block: 'center' })
           const image = box.querySelector('img')
           const width = image.getBoundingClientRect().width

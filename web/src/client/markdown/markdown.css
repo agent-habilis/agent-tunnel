@@ -579,13 +579,6 @@ details[open] > summary {
   transform: translate(-50%, -50%);
 }
 
-.md-zoom > .md-copy {
-  top: auto;
-  right: auto;
-  margin-right: auto;
-  opacity: 1;
-}
-
 @media (hover: hover) {
   .md-zoom > button:hover {
     background: var(--fill2);
