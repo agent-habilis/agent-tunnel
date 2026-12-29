@@ -116,7 +116,8 @@ impl Plan {
                 self.steps.extend([Step::Wasm, Step::Web]);
             }
             "package.json" | "bun.lock" | "bunfig.toml" | "tsconfig.json" => {
-                self.steps.extend([Step::Web, Step::StyleTests]);
+                self.steps
+                    .extend([Step::Web, Step::Style, Step::StyleTests]);
             }
             "LICENSE" => {}
             _ => self.add_tree(path),
@@ -238,6 +239,13 @@ mod tests {
             "crates/agent-tunnel/Cargo.toml",
         ] {
             assert!(plan(&[path]).full, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_bun_config_selects_the_style_rules() {
+        for path in ["package.json", "bun.lock", "bunfig.toml", "tsconfig.json"] {
+            assert!(plan(&[path]).runs(Step::Style), "{path}");
         }
     }
 

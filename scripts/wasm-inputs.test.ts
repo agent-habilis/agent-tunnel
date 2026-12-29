@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { isStale, stamp } from './wasm-inputs.ts'
+import { isStale, stamp, stamped } from './wasm-inputs.ts'
 
 const work = mkdtempSync(path.join(tmpdir(), 'wasm-inputs-'))
 afterAll(() => rmSync(work, { recursive: true, force: true }))
@@ -42,3 +42,32 @@ for (const source of [
     expect(isStale(root)).toBe(true)
   })
 }
+
+const LIB = 'crates/agent-tunnel-wasm/src/lib.rs'
+
+test('an edit while the build runs leaves the glue stale', async () => {
+  const root = built()
+  await stamped(root, () => write(root, LIB, 'fn edited() {}'))
+  expect(isStale(root)).toBe(true)
+})
+
+test('a build that stops part way leaves no stamp', async () => {
+  const root = built()
+  write(root, LIB, 'fn next() {}')
+  const build = stamped(root, () => {
+    throw new Error('stopped part way')
+  })
+  await expect(build).rejects.toThrow('stopped part way')
+  write(root, LIB, 'fn a() {}')
+  expect(isStale(root)).toBe(true)
+})
+
+test('a build that fails after a wait leaves no stamp', async () => {
+  const root = built()
+  const build = stamped(root, async () => {
+    await Bun.sleep(1)
+    throw new Error('failed late')
+  })
+  await expect(build).rejects.toThrow('failed late')
+  expect(isStale(root)).toBe(true)
+})

@@ -3,7 +3,7 @@
  * stamps each build with the hash of its inputs: an mtime would call the glue
  * fresh after a checkout of another commit.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const WASM = 'crates/agent-tunnel-wasm'
@@ -41,6 +41,19 @@ export function isStale(root: string): boolean {
   return readFileSync(path.join(root, STAMP), 'utf8') !== inputsHash(root)
 }
 
-export function stamp(root: string) {
-  writeFileSync(path.join(root, STAMP), inputsHash(root))
+/** Record that `dist/` was built from the sources of this hash. */
+export function stamp(root: string, hash = inputsHash(root)) {
+  writeFileSync(path.join(root, STAMP), hash)
+}
+
+/**
+ * Run `build`, and stamp what it built. The hash is that of the sources before
+ * the build, so an edit during it leaves the glue stale. No stamp stays while
+ * `dist/` is half new.
+ */
+export async function stamped(root: string, build: () => void | Promise<void>) {
+  rmSync(path.join(root, STAMP), { force: true })
+  const hash = inputsHash(root)
+  await build()
+  stamp(root, hash)
 }
