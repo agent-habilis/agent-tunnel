@@ -52,24 +52,24 @@ impl HttpAcceptor {
 impl ProtocolHandler for HttpAcceptor {
     async fn accept(&self, connection: Connection) -> Result<(), AcceptError> {
         let remote = connection.remote_id();
-        // Before the log line, which waits for the path to settle: an edit in
-        // that time still reaches the viewer.
         let pusher = self
             .changes
             .as_ref()
             .map(|changes| tokio::spawn(push_changes(connection.clone(), changes.subscribe())));
-        println!(
-            "+ {} connected over {}",
-            remote.fmt_short(),
-            path::settled_label(&connection).await
-        );
-        loop {
-            let Ok((send, recv)) = connection.accept_bi().await else {
-                break;
+        // The path can take seconds to settle. No request waits for that.
+        let announce = async {
+            let label = tokio::select! {
+                label = path::settled_label(&connection) => label,
+                _ = connection.closed() => path::selected_label(&connection),
             };
-            let origin = self.origin.clone();
-            tokio::spawn(answer(origin, send, recv));
-        }
+            println!("+ {} connected over {label}", remote.fmt_short());
+        };
+        let serve = async {
+            while let Ok((send, recv)) = connection.accept_bi().await {
+                tokio::spawn(answer(self.origin.clone(), send, recv));
+            }
+        };
+        tokio::join!(announce, serve);
         if let Some(pusher) = pusher {
             pusher.abort();
         }

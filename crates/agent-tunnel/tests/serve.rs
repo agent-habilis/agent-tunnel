@@ -7,6 +7,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use agent_tunnel::origin::Origin;
 use agent_tunnel::path;
@@ -117,6 +118,32 @@ async fn a_native_client_gets_files_over_quic() -> Result<()> {
 
     let (head, _) = get(&connection, "/../secret").await?;
     assert_eq!(head.status, 400, "a path out of the root is refused");
+
+    connection.close(0u32.into(), b"done");
+    Ok(provider.shutdown().await?)
+}
+
+#[tokio::test]
+async fn a_client_with_no_webrtc_path_gets_its_first_answer_at_once() -> Result<()> {
+    let dir = fixture()?;
+    let provider = provider(dir.path()).await?;
+
+    let client = Endpoint::builder(presets::Minimal)
+        .relay_mode(RelayMode::Disabled)
+        .bind()
+        .await?;
+    let connection = client
+        .connect(provider.endpoint().addr(), HTTP_ALPN)
+        .await?;
+
+    let connected = Instant::now();
+    let (head, _) = get(&connection, "/").await?;
+    let waited = connected.elapsed();
+    assert_eq!(head.status, 200, "the root is served");
+    assert!(
+        waited < Duration::from_secs(1),
+        "the first answer waited {waited:?}"
+    );
 
     connection.close(0u32.into(), b"done");
     Ok(provider.shutdown().await?)
@@ -337,7 +364,7 @@ async fn a_client_finds_the_provider_by_id_alone() -> Result<()> {
         .address_lookup(PkarrResolver::n0_dns())
         .bind()
         .await?;
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let connection = client
         .connect(EndpointAddr::new(provider.endpoint().id()), HTTP_ALPN)
         .await?;
