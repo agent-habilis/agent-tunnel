@@ -68,11 +68,20 @@ test('a formula that defines gets few expansions: each may write much', () => {
     'providecommand',
     'global',
   ]) {
-    expect(katexOptions(`x + \\${command}\\a`).maxExpand).toBe(20)
+    expect(katexOptions(`x + \\${command}\\a`.padEnd(2000)).maxExpand).toBe(20)
   }
   // As TeX reads it: a name ends where its letters do, and `\\` is a command of its own.
   expect(katexOptions('\\defined').maxExpand).toBe(1000)
   expect(katexOptions('a \\\\def b').maxExpand).toBe(1000)
-  expect(katexOptions('\\\\\\def\\a{}').maxExpand).toBe(20)
-  expect(katexOptions('\\def1').maxExpand).toBe(20)
+  expect(katexOptions('\\\\\\def\\a{}'.padEnd(2000)).maxExpand).toBe(20)
+  expect(katexOptions('\\def1'.padEnd(2000)).maxExpand).toBe(20)
+  // The shorter the formula, the more.
+  expect(katexOptions('\\def\\a{}').maxExpand).toBe(1000)
+  expect(katexOptions('\\def\\a{}'.padEnd(150)).maxExpand).toBe(266)
+})
+
+const NORM = String.raw`\newcommand{\norm}[1]{\left\lVert#1\right\rVert} \norm{x} \le \norm{y} + \norm{z} \implies \norm{x}^2 \le \dots \iff a \ne b \cdots`
+
+test('a short honest formula with a command of its own draws', () => {
+  expect(katex.renderToString(NORM, { ...katexOptions(NORM), macros: {} })).toContain('class="katex"')
 })

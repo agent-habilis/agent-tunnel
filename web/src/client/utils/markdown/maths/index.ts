@@ -18,13 +18,19 @@ export const KATEX_OPTIONS = {
 const DEFINES = new Set('def gdef edef xdef let futurelet newcommand renewcommand providecommand global'.split(' '))
 /** A command as TeX reads it: its letters, or the 1 character after the `\`. */
 const COMMAND = /\\([a-zA-Z@]+|[^])/g
-/** For a formula with commands of its own: an expansion writes what its author likes. */
+/**
+ * For a formula with commands of its own, where an expansion writes what its
+ * author likes: the longer the formula, the fewer, and 20 at least.
+ */
 export const DEFINING_EXPAND = 20
+const DEFINING_BUDGET = 40_000
 
 /** `KATEX_OPTIONS` for `tex`. */
 export function katexOptions(tex: string) {
   const defines = [...tex.matchAll(COMMAND)].some(([, name]) => DEFINES.has(name!))
-  return { ...KATEX_OPTIONS, maxExpand: defines ? DEFINING_EXPAND : KATEX_OPTIONS.maxExpand }
+  const { maxExpand } = KATEX_OPTIONS
+  const fewer = Math.max(DEFINING_EXPAND, Math.floor(DEFINING_BUDGET / tex.length))
+  return { ...KATEX_OPTIONS, maxExpand: defines ? Math.min(maxExpand, fewer) : maxExpand }
 }
 
 /** Which of the formulas, in the order of the file, are within the limits. */

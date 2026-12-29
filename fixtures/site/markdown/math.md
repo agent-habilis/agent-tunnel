@@ -63,6 +63,12 @@ Colour: $\color{#0a84ff}{x} + \textcolor{orange}{y}$.
 
 A link in a formula does nothing: $\href{https://example.com}{\text{no link}}$.
 
+## A command of the formula's own
+
+$$
+\newcommand{\norm}[1]{\left\lVert#1\right\rVert} \norm{x} \le \norm{y} + \norm{z} \implies \norm{x}^2 \le \dots \iff a \ne b \cdots
+$$
+
 ## A block that never closes
 
 The `$$` below has no closing one: it stays text, and takes nothing with it.

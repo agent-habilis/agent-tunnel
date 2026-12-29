@@ -89,11 +89,11 @@ export default {
 
     const drawn = async (where: string) => {
       ctx.log(where);
-      await until("the formulas draw", async () => ((await seen())?.math ?? 0) >= 17, 30_000);
+      await until("the formulas draw", async () => ((await seen())?.math ?? 0) >= 18, 30_000);
       await until("a font of ours loads", async () => ((await seen())?.fonts ?? 0) > 0);
       const now = (await seen())!;
-      assertEqual(now.math, 17, "every formula of the file");
-      assertEqual(now.display, 6, "the blocks stand apart");
+      assertEqual(now.math, 18, "every formula of the file");
+      assertEqual(now.display, 7, "the blocks stand apart");
       assertEqual(now.errors, 1, "the broken one stays as written");
       assertEqual(now.code, ["\\frac{1}{"], "as its source");
       assertEqual(now.links, 0, "a link in a formula is none");
