@@ -17,6 +17,7 @@ import { frontMatterTable } from '../utils/markdown/front-matter/index.ts'
 import { addHeadingAnchors } from '../utils/markdown/headings/index.ts'
 import { highlighted } from '../utils/markdown/highlight/index.ts'
 import { shellSign } from '../utils/loading-sign/index.ts'
+import { lookLeft } from '../utils/reader-look/index.ts'
 import { RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
 import { tooDeep } from '../utils/markdown/too-heavy/index.ts'
 import { rewriteLinks } from '../utils/markdown/links/index.ts'
@@ -353,6 +354,28 @@ export async function mount(options: Options): Promise<() => void> {
   /** While the article is being drawn, unseen. */
   let staged: Promise<void> | null = null
 
+  /** Resolves once Safari has looked, with the article unseen. A tap on Raw does not wait for it. */
+  const looked = async () => {
+    for (let left = lookLeft(view); left > 0 && wanted && !mine.signal.aborted; left = lookLeft(view)) {
+      await after(Math.min(left, 100))
+    }
+  }
+
+  /** A drawn article that was put away: unseen again, until Safari has looked at the new address. */
+  const hold = async (article: HTMLElement) => {
+    article.setAttribute('data-staged', '')
+    article.inert = true
+    article.hidden = false
+    signSoon()
+    await looked()
+    await unsign()
+    if (mine.signal.aborted) return
+    staged = null
+    article.removeAttribute('data-staged')
+    article.inert = false
+    show(!wanted)
+  }
+
   /** Draw what the article holds, then let it be seen. */
   const settle = async (article: HTMLElement) => {
     const drawn = Promise.all([
@@ -378,6 +401,7 @@ export async function mount(options: Options): Promise<() => void> {
       })
       .catch((error: unknown) => console.error(error))
     await Promise.race([drawn, deadline()])
+    await looked()
     await unsign()
     // Dropped while it was drawn: what scrolls may show another file by now.
     if (mine.signal.aborted) return
@@ -426,6 +450,7 @@ export async function mount(options: Options): Promise<() => void> {
   const render = () => {
     wanted = true
     signSoon()
+    if (rendered && !staged && rendered.hidden && lookLeft(view) > 0) staged = hold(rendered)
     void prepare()
       .then(() => {
         if (wanted && ready) show(false)
@@ -437,6 +462,13 @@ export async function mount(options: Options): Promise<() => void> {
     setHash('')
     render()
   })
+  // Forward, or Back, to a file shown in place: it is drawn, and the address is a new one.
+  const again = new view.MutationObserver(() => {
+    if (host.hasAttribute('data-hidden') || !rendered || rendered.hidden || staged) return
+    if (lookLeft(view) > 0) staged = hold(rendered)
+  })
+  again.observe(host, { attributeFilter: ['data-hidden'] })
+  mine.signal.addEventListener('abort', () => again.disconnect())
   // Back from the browser's own cache: leaving the page ended a parser still at work.
   view.addEventListener(
     'pageshow',

@@ -5,6 +5,7 @@
  * keeps the address bar on the frame's page, and never gives up on the
  * provider: a lost tunnel is tried again, forever.
  */
+import { noteMove } from './utils/reader-look/index.ts'
 import { Tunnel, type TunnelEvents, type TunnelResponse } from '../../../crates/agent-tunnel-wasm/dist/agent_tunnel_wasm.js'
 import { signal } from 'visage-dom'
 
@@ -450,6 +451,9 @@ function save(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
+/** The address of the shell at the frame's last page, once one was followed. */
+let seen: string | null = null
+
 /**
  * Keep the address bar on the page that the frame shows, so the URL is the
  * deep link to share and a refresh lands there. `replaceState`, not
@@ -464,7 +468,12 @@ function followFrame(frame: HTMLIFrameElement): void {
   openFilesInTab(view)
   const sync = () => {
     const link = shellLinkFor(new URL(view.location.href))
+    // At first, what the shell was loaded at.
+    const before = seen ?? location.href
     if (link && link !== location.pathname + location.search + location.hash) history.replaceState(null, '', link)
+    // Back and Forward change it too, with nothing to replace here.
+    if (location.href !== before) noteMove(window)
+    seen = location.href
     document.title = view.document.title || 'agent-tunnel'
   }
   openFilesInPlace(view, sync)
