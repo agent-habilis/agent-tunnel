@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { downloadName, isMarkdown } from './index.ts'
 
 test('a Markdown name with a text answer', () => {
-  expect(isMarkdown('README.md', 'text/plain; charset=utf-8')).toBe(true)
+  expect(isMarkdown('NOTES.md', 'text/plain; charset=utf-8')).toBe(true)
   expect(isMarkdown('a.MARKDOWN', 'text/markdown')).toBe(true)
   expect(isMarkdown('a.markdown', 'application/octet-stream')).toBe(true)
 })
