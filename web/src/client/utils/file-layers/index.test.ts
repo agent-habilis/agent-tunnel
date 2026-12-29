@@ -1,0 +1,139 @@
+import { expect, test } from 'bun:test'
+import { Window } from 'happy-dom'
+
+import { FILE_LAYER, fileLayers, FILE_LAYER_DROPPED, FILE_LAYER_LEFT } from './index.ts'
+
+function setup(max = 10) {
+  const doc = new Window().document as unknown as Document
+  const built: string[] = []
+  const finish = new Map<string, () => void>()
+  const layers = fileLayers(doc, {
+    max,
+    slowMs: 1,
+    sign: () => doc.createElement('progress'),
+    build(id) {
+      built.push(id)
+      const element = doc.createElement('div')
+      element.dataset['of'] = id
+      return { element, ready: new Promise<void>((resolve) => finish.set(id, resolve)) }
+    },
+  })
+  const ready = async (id: string) => {
+    finish.get(id)!()
+    await Bun.sleep(0)
+  }
+  const shown = () => doc.getElementById(FILE_LAYER)?.dataset['of'] ?? null
+  const inPage = () => [...doc.querySelectorAll('div')].map((element) => element.dataset['of'])
+  return { doc, layers, built, ready, shown, inPage }
+}
+
+test('what shows stays until the next is drawn', async () => {
+  const { layers, ready, shown } = setup()
+  layers.open('a', 'a')
+  expect(shown()).toBe(null)
+  await ready('a')
+  layers.open('b', 'b')
+  expect(shown()).toBe('a')
+  await ready('b')
+  expect(shown()).toBe('b')
+})
+
+test('Back, Forward and the page switch at once, with nothing built again', async () => {
+  const { layers, built, ready, shown } = setup()
+  layers.open('a', 'a')
+  await ready('a')
+  layers.open('b', 'b')
+  await ready('b')
+  layers.restore('a', 'a')
+  expect(shown()).toBe('a')
+  layers.hide()
+  expect(shown()).toBe(null)
+  layers.restore('b', 'b')
+  expect(shown()).toBe('b')
+  expect(built).toEqual(['a', 'b'])
+})
+
+test('Back while the next is drawn drops it', async () => {
+  const { layers, ready, shown, inPage } = setup()
+  layers.open('a', 'a')
+  await ready('a')
+  layers.open('b', 'b')
+  layers.restore('a', 'a')
+  await ready('b')
+  expect([shown(), inPage()]).toEqual(['a', ['a']])
+})
+
+test('a new file drops what was ahead', async () => {
+  const { layers, ready, inPage } = setup()
+  for (const id of ['a', 'b']) {
+    layers.open(id, id)
+    await ready(id)
+  }
+  layers.restore('a', 'a')
+  layers.open('c', 'c')
+  await ready('c')
+  expect(inPage()).toEqual(['a', 'c'])
+})
+
+test('only so many are kept, and a dropped one is built again', async () => {
+  const { layers, built, ready, shown, inPage } = setup(2)
+  for (const id of ['a', 'b', 'c']) {
+    layers.open(id, id)
+    await ready(id)
+  }
+  expect(inPage()).toEqual(['b', 'c'])
+  layers.restore('a', 'a')
+  expect(shown()).toBe('c')
+  await ready('a')
+  expect([shown(), built]).toEqual(['a', ['a', 'b', 'c', 'a']])
+})
+
+test('a slow layer shows a sign, and it goes with the layer', async () => {
+  const { doc, layers, ready } = setup()
+  layers.open('a', 'a')
+  await Bun.sleep(10)
+  expect(doc.querySelector('progress')).not.toBe(null)
+  await ready('a')
+  expect(doc.querySelector('progress')).toBe(null)
+})
+
+test('the focus goes into the layer, and back to the link that opened it', async () => {
+  const { doc, layers, ready } = setup()
+  const link = doc.createElement('a')
+  link.href = 'a'
+  doc.body.append(link)
+  layers.open('a', 'a', link)
+  await ready('a')
+  expect(doc.activeElement?.getAttribute('data-of')).toBe('a')
+  layers.hide()
+  expect(doc.activeElement).toBe(link)
+})
+
+test('a file that is left says so, drawn or not', async () => {
+  const { layers, ready, doc } = setup()
+  const left: string[] = []
+  const watch = () => {
+    for (const element of doc.querySelectorAll('[data-of]')) {
+      element.addEventListener(FILE_LAYER_LEFT, () => left.push(element.getAttribute('data-of')!))
+    }
+  }
+  layers.open('a', 'a')
+  watch()
+  layers.hide()
+  expect(left).toEqual(['a'])
+  layers.open('b', 'b')
+  await ready('b')
+  watch()
+  left.length = 0
+  layers.hide()
+  expect(left).toContain('b')
+})
+
+test('a layer that is removed says so', () => {
+  const { layers, doc } = setup()
+  let dropped = 0
+  layers.open('a', 'a')
+  doc.querySelector('[data-of="a"]')!.addEventListener(FILE_LAYER_DROPPED, () => dropped++)
+  layers.hide()
+  expect(dropped).toBe(1)
+})

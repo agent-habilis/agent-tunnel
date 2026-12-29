@@ -11,6 +11,7 @@ import {
   siteLocation,
   siteRequest,
   sitePath,
+  fileName,
 } from './index.ts'
 
 const HASH = 'Kq3zXv9a'
@@ -128,4 +129,10 @@ test('the first layout, under /app/, maps to this one', () => {
   expect(legacyPath('/')).toBeNull()
   expect(legacyPath('/application')).toBeNull()
   expect(legacyPath(`/share/${HASH}/`)).toBeNull()
+})
+
+test('the name of a file from its path', () => {
+  expect(fileName('/a/caf%C3%A9.md?x=/y')).toBe('café.md')
+  expect(fileName('/100%.md')).toBe('100%.md')
+  expect(fileName('/a/')).toBe('')
 })

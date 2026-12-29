@@ -17,6 +17,7 @@ import zlib from 'node:zlib'
 import { isRelease } from '../../../scripts/wasm-inputs.ts'
 
 import { NO_CACHE, SAMPLE_MANIFEST, SAMPLE_PREFIX, writeAssets, type Asset, type Assets } from './assets/index.ts'
+import { MARKDOWN_ENTRY, OWN_DIRECTORY } from '../client/utils/markdown/assets/index.ts'
 import { HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
 
 /** web/: its tsconfig.json has the JSX and visage-dom of the components. */
@@ -55,8 +56,8 @@ function compressed(body: string | Bytes, headers: Record<string, string>): Asse
   }
 }
 
-async function bundle(entry: string): Promise<string> {
-  const result = await Bun.build({ entrypoints: [path.join(CLIENT, entry)], target: 'browser', minify: true })
+async function bundle(entry: string, define: Record<string, string> = {}): Promise<string> {
+  const result = await Bun.build({ entrypoints: [path.join(CLIENT, entry)], target: 'browser', minify: true, define })
   if (!result.success) {
     for (const log of result.logs) console.error(log)
     throw new Error(`the bundle of ${entry} failed`)
@@ -64,6 +65,73 @@ async function bundle(entry: string): Promise<string> {
   const script = result.outputs.find((output) => output.kind === 'entry-point')
   if (!script) throw new Error(`the bundle of ${entry} has no entry point`)
   return script.text()
+}
+
+/** The custom properties of system.css's first `:root`: its colours, radii, spacing and fonts. */
+async function designTokens(): Promise<string> {
+  const css = await Bun.file(path.join(WEB, 'vendor', 'visage', 'system.css')).text()
+  const root = /^:root\s*\{([\s\S]*?)^\}/m.exec(css.replace(/\/\*[\s\S]*?\*\//g, ''))
+  const tokens = root?.[1]!
+    .split(';')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('--'))
+  if (!tokens?.length) throw new Error('no design tokens in system.css')
+  return tokens.join(';')
+}
+
+/** 1 bundle of client/markdown, whole: no chunk that 2 of them share. */
+async function markdownBundle(
+  entry: string,
+  naming: string,
+  { define, conditions }: Pick<Parameters<typeof Bun.build>[0], 'define' | 'conditions'> = {},
+) {
+  const result = await Bun.build({
+    entrypoints: [path.join(CLIENT, 'markdown', entry)],
+    target: 'browser',
+    minify: true,
+    naming: { entry: naming },
+    define,
+    conditions,
+  })
+  if (!result.success) {
+    for (const log of result.logs) console.error(log)
+    throw new Error(`the bundle of markdown/${entry} failed`)
+  }
+  const [output] = result.outputs
+  if (!output) throw new Error(`the bundle of markdown/${entry} is empty`)
+  return { path: `${OWN_DIRECTORY}${path.basename(output.path)}`, code: await output.text() }
+}
+
+/**
+ * The Markdown renderer: an entry and the parser's worker under stable names,
+ * with the cache headers of the other scripts, and the parts that only some
+ * files need under names with their content hash, kept forever. A page made by
+ * an older service worker may run only the files that worker knows: stable
+ * names for what no file does without. The entry holds no import of the other
+ * files: it gets their addresses.
+ */
+async function markdown(): Promise<Assets> {
+  const part = (name: string) => markdownBundle(`parts/${name}.ts`, `${name}-[hash].[ext]`)
+  // A worker has no `document`: not the packages' builds for a browser's page.
+  const [parser, emoji, yaml, highlight] = await Promise.all([
+    markdownBundle('parts/parser.ts', 'parser.[ext]', { conditions: ['worker'] }),
+    part('emoji'),
+    part('yaml'),
+    part('highlight'),
+  ])
+  const parts = { parser: parser.path, emoji: emoji.path, yaml: yaml.path, highlight: highlight.path }
+  const entry = await markdownBundle('index.ts', 'markdown.[ext]', {
+    define: {
+      MARKDOWN_TOKENS: JSON.stringify(await designTokens()),
+      MARKDOWN_PARTS: JSON.stringify(parts),
+    },
+  })
+  const immutable = { ...JS, 'cache-control': 'public, max-age=31536000, immutable' }
+  return {
+    [MARKDOWN_ENTRY]: compressed(entry.code, JS),
+    [parser.path]: compressed(parser.code, JS),
+    ...Object.fromEntries([emoji, yaml, highlight].map((each) => [each.path, compressed(each.code, immutable)])),
+  }
 }
 
 /** The wasm client, at a path that carries its content hash. */
@@ -163,7 +231,9 @@ async function sample(): Promise<Assets> {
 
 /** Build every asset from the sources. */
 export async function buildAssets(): Promise<Assets> {
-  const [swJs, binary, { slots, scripts, chunks }] = await Promise.all([bundle('sw.ts'), wasm(), rendered()])
+  const [renderer, binary, { slots, scripts, chunks }] = await Promise.all([markdown(), wasm(), rendered()])
+  const ownFiles = Object.keys(renderer)
+  const swJs = await bundle('sw.ts', { MARKDOWN_FILES: JSON.stringify(ownFiles) })
   /**
    * A page with its slots filled; `app` fills APP, the app's HTML at the
    * page's path, and `preload` fills PRELOAD, the modulepreload links of its
@@ -174,6 +244,7 @@ export async function buildAssets(): Promise<Assets> {
       .replace('{{WASM_PATH}}', binary.path)
       .replace('{{APP}}', app)
       .replace('{{PRELOAD}}', preload)
+      .replace('{{MARKDOWN_FILES}}', ownFiles.join(' '))
       .replace(/\{\{([A-Z]+)\}\}/g, (slot, name: string) => slots[name] ?? slot)
   /** The icons of the home page (src/static/icons/, Lucide), at `/icons/<name>.svg`. */
   const icons = await Promise.all(
@@ -195,6 +266,7 @@ export async function buildAssets(): Promise<Assets> {
     '/bar.css': compressed(await text('bar.css'), CSS),
     '/info-tip.css': compressed(await text('info-tip.css'), CSS),
     ...Object.fromEntries(icons),
+    ...renderer,
     // The brand badge of the site bar, as the tab's icon, on every page.
     '/favicon.svg': compressed(await text('favicon.svg'), SVG),
     '/shell.js': compressed(scripts.shell, JS),
