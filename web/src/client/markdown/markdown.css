@@ -38,6 +38,8 @@
 }
 
 .md-page {
+  /* What a formula moves out to a side is cut here; a heading's `#` has the padding. */
+  overflow-x: clip;
   max-width: 1052px;
   margin: 0 auto;
   padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 96px max(20px, env(safe-area-inset-left));
@@ -608,15 +610,8 @@ details[open] > summary {
   pointer-events: none;
 }
 
-/* A formula in a line is text of that line: KaTeX breaks it at its operators.
-   What a formula moves out to a side is cut at the article, and never covers
-   the switch above it. The room on each side holds a heading's `#`. */
-.md {
-  margin: 0 -16px;
-  padding: 0 16px;
-  overflow-x: clip;
-}
-
+/* A formula in a line is text of that line: KaTeX breaks it at its operators. */
+/* A formula never covers the switch. */
 .md-switch {
   position: relative;
   z-index: 1;
