@@ -14,6 +14,9 @@ const AT_ONCE: Record<string, { text: string; drawn: boolean }> = {
   address: { text: used("> [x]: /"), drawn: false },
   // A line of `>` this far in goes on with a title.
   quoted: { text: `[x]: /u "a\n     >\n${"a".repeat(32_000)}"\n\n${"[x]".repeat(11_000)}`, drawn: false },
+  // `<!x` is a comment to the next `>`: the `</div>` in it closes nothing.
+  // 512 KiB: a longer file shows raw until it is asked for.
+  comment: { text: "<div><!x </div>\n".repeat(32_000), drawn: false },
   // A `/` closes no `div`, and an end tag closes its own name only.
   slash: { text: "<div/>\n".repeat(120), drawn: false },
   stray: { text: "<div></x>\n".repeat(120), drawn: false },
@@ -26,9 +29,12 @@ const VIEW = `((host) => host?.shadowRoot && {
   raw: !host.shadowRoot.querySelector('.md-raw').hidden,
   note: host.shadowRoot.querySelector('.md-note')?.textContent ?? null,
   off: host.shadowRoot.querySelector('.md-switch button').disabled,
+  drawn: !!host.shadowRoot.querySelector('article'),
 })(doc.getElementById('agent-tunnel-file') ?? doc.querySelector('agent-tunnel-md:not([data-layer])'))`;
 type View = { raw: boolean; note: string | null; off: boolean } | null;
 const GAVE_UP = { raw: true, note: "This file takes too long to render. It shows as text.", off: true };
+/** The parser was stopped at its limit: the reader may give it longer. */
+const SLOW = { raw: true, note: `${GAVE_UP.note} Press Rendered to give it longer.`, off: false };
 
 export default {
   name: "folder-markdown-hostile",
@@ -79,7 +85,11 @@ export default {
     await until("the parser runs again", async () => (await workers()) === 1);
     assertEqual(await inFrame<View>(page, VIEW).then((view) => view?.note ?? null), null, "the page stays while it parses");
     await until("it shows as text", async () => (await inFrame<View>(page, VIEW))?.note != null, 15_000);
-    assertEqual(await inFrame<View>(page, VIEW), GAVE_UP, "raw, with the note, and Rendered off");
+    assertEqual(
+      await inFrame<View>(page, VIEW).then((view) => view && { raw: view.raw, note: view.note, off: view.off }),
+      SLOW,
+      "raw, with the note, and Rendered on for a longer try",
+    );
     assertEqual(await workers(), 0, "no parser is left");
     const inPlace = await gap();
     assert(inPlace < 200, `no frame is late by 200 ms while it parses in place (worst ${inPlace})`);
@@ -91,9 +101,14 @@ export default {
     for (const [name, { drawn }] of Object.entries(AT_ONCE)) {
       await gap();
       await inFrame(page, `(() => { const a = doc.createElement('a'); a.href = '${name}.md'; doc.body.append(a); a.click() })()`);
-      await until(`${name} shows`, async () => (await inFrame<View>(page, VIEW)) != null, 15_000);
+      const settled = async () => {
+        const view = await inFrame<View & { drawn: boolean }>(page, VIEW);
+        return view != null && (view.note != null || view.drawn);
+      };
+      await until(`${name} shows`, settled, 15_000);
       await Bun.sleep(200);
-      assertEqual(await inFrame<View>(page, VIEW), drawn ? { raw: false, note: null, off: false } : GAVE_UP, `how ${name} shows`);
+      const { drawn: _, ...view } = (await inFrame<View & { drawn: boolean }>(page, VIEW))!;
+      assertEqual(view, drawn ? { raw: false, note: null, off: false } : GAVE_UP, `how ${name} shows`);
       const worst = await gap();
       assert(worst < 200, `no frame is late by 200 ms for ${name} (worst ${worst})`);
       await inFrame(page, "win.history.back()");
@@ -111,7 +126,11 @@ export default {
       ),
     );
     await until("it shows as text", async () => (await inFrame<View>(page, VIEW))?.note != null, 15_000);
-    assertEqual(await inFrame<View>(page, VIEW), GAVE_UP, "raw, with the note, and Rendered off");
+    assertEqual(
+      await inFrame<View>(page, VIEW).then((view) => view && { raw: view.raw, note: view.note, off: view.off }),
+      SLOW,
+      "raw, with the note, and Rendered on for a longer try",
+    );
     const own = await gap();
     assert(own < 200, `no frame is late by 200 ms while it parses on its own page (worst ${own})`);
     await barSays(page, "connected");

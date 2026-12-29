@@ -100,36 +100,81 @@ export function expandsTooFar(source: string): boolean {
   return uses * longest > DEFINITIONS_MAX || cells > CELLS_MAX
 }
 
-/** Elements with no content, and those the next one of the kind closes: neither nests. */
-const FLAT = new Set(
-  'area base br col embed hr img input link meta source track wbr p li dt dd tr td th thead tbody tfoot option a h1 h2 h3 h4 h5 h6 button nobr'.split(
-    ' ',
-  ),
-)
+const set = (names: string) => new Set(names.split(' '))
+/** Elements with no content: they do not nest. */
+const VOID = set('area base br col embed hr img input link meta source track wbr')
+const HEADINGS = set('h1 h2 h3 h4 h5 h6')
 /** Elements that an end tag of another kind, a `</span>` say, does not reach past. */
-const SPECIAL = new Set(
-  'address article aside blockquote center details dialog div dl fieldset figure footer form header main menu nav ol pre section summary table ul'.split(
-    ' ',
-  ),
+const SPECIAL = set(
+  'address article aside blockquote center details dialog div dl fieldset figure footer form header main menu nav ol pre section summary table ul p li dt dd button h1 h2 h3 h4 h5 h6',
 )
-const NAME = /[a-zA-Z][^\s/>]*/y
-/** 1 step inside a tag: a quoted value only after its `=`, as HTML reads it. */
-const PART = /=[ \t\r\n\f]*(?:"[^"]*"?|'[^']*'?)?|[^=>]+/y
+/** Those that an end tag of any other kind stops at, and that of a table's part at `table` only. */
+const SCOPES = set('table object select template marquee applet caption td th')
+const TABLE_PARTS = set('table tbody thead tfoot tr td th caption')
+
+/**
+ * The elements that a start tag ends, when one is open above where the search
+ * stops: `items` of a list do not nest, nor do rows of a table.
+ */
+type Ends = { ends: Set<string>; stops: (name: string) => boolean }
+const amongBlocks = (name: string) =>
+  (SPECIAL.has(name) && name !== 'address' && name !== 'div' && name !== 'p') || SCOPES.has(name)
+const inScope = (name: string) => SCOPES.has(name) || name === 'button'
+const inTable = (name: string) => name === 'table'
+const own = (names: string, stops: Ends['stops']): [string, Ends][] =>
+  names.split(' ').map((name) => [name, { ends: set(names), stops }])
+const ENDS = new Map<string, Ends>([
+  ...own('li', amongBlocks),
+  ...own('dt dd', amongBlocks),
+  ...own('tr', inTable),
+  ...own('td th', inTable),
+  ...own('tbody thead tfoot', inTable),
+  ...own('a', (name) => SPECIAL.has(name) || SCOPES.has(name)),
+  ...own('button', (name) => SCOPES.has(name)),
+  ...own('nobr', (name) => SPECIAL.has(name) || SCOPES.has(name)),
+  ...own('option', (name) => SPECIAL.has(name) || name === 'select'),
+])
+/** A block ends the open paragraph. */
+const ENDS_P: Ends = { ends: set('p'), stops: inScope }
+
+/** Close the nearest of `ends`, and all that is open in it. */
+function close(open: string[], { ends, stops }: Ends): void {
+  for (let i = open.length - 1; i >= 0; i--) {
+    if (ends.has(open[i]!)) {
+      open.length = i
+      return
+    }
+    if (stops(open[i]!)) return
+  }
+}
+
+const NAME = /[a-zA-Z][^\t\n\f\r />]*/y
+/** 1 step inside a tag, as HTML reads it: a space or a `/`, or a name and its value if it has one. */
+const PART = /[\t\n\f\r /]+|[^\t\n\f\r />][^\t\n\f\r />=]*(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"[^"]*"?|'[^']*'?|[^\t\n\f\r >]*))?/y
+const COMMENT_END = /--!?>/g
+
+/** Where the comment at `at` ends, `-1` if nowhere. `<!-->` and `<!--->` are whole. */
+function commentEnd(html: string, at: number): number {
+  if (html[at + 4] === '>') return at + 5
+  if (html.startsWith('->', at + 4)) return at + 6
+  COMMENT_END.lastIndex = at + 4
+  return COMMENT_END.test(html) ? COMMENT_END.lastIndex : -1
+}
 
 /** The tags of `html`, as HTML finds them: none inside a comment or a value. */
 function* tags(html: string): Generator<{ name: string; end: boolean }> {
   for (let at = html.indexOf('<'); at !== -1; at = html.indexOf('<', at)) {
-    if (html.startsWith('<!--', at)) {
-      const close = html.indexOf('-->', at + 2)
-      if (close === -1) return
-      at = close + 3
-      continue
-    }
     const end = html[at + 1] === '/'
     NAME.lastIndex = at + (end ? 2 : 1)
     const name = NAME.exec(html)?.[0]
     if (name === undefined) {
-      at++
+      if (html.startsWith('<!--', at)) at = commentEnd(html, at)
+      // HTML reads these as a comment too, up to the next `>`.
+      else if (end || html[at + 1] === '!' || html[at + 1] === '?') {
+        const close = html.indexOf('>', at + 2)
+        at = close === -1 ? -1 : close + 1
+      } else at++
+      if (at === -1) return
       continue
     }
     PART.lastIndex = NAME.lastIndex
@@ -147,18 +192,26 @@ export function tooHeavy(html: string): boolean {
   if (html.length > HTML_MAX_LENGTH) return true
   const open: string[] = []
   for (const { name, end } of tags(html)) {
-    if (FLAT.has(name)) continue
+    if (VOID.has(name)) continue
     if (!end) {
+      if (SPECIAL.has(name)) close(open, ENDS_P)
+      // A heading ends one that is still the last open.
+      if (HEADINGS.has(name) && HEADINGS.has(open.at(-1) ?? '')) open.pop()
+      const ends = ENDS.get(name)
+      if (ends) close(open, ends)
       open.push(name)
       if (open.length > HTML_MAX_DEPTH) return true
       continue
     }
+    const names = HEADINGS.has(name) ? HEADINGS : null
     for (let i = open.length - 1; i >= 0; i--) {
-      if (open[i] === name) {
+      const each = open[i]!
+      if (names ? names.has(each) : each === name) {
         open.length = i
         break
       }
-      if (SPECIAL.has(open[i]!) && !SPECIAL.has(name)) break
+      if (SCOPES.has(each) && (each === 'table' || !TABLE_PARTS.has(name))) break
+      if (SPECIAL.has(each) && !SPECIAL.has(name)) break
     }
   }
   return false

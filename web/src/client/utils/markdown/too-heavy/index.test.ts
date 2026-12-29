@@ -26,7 +26,11 @@ test('an end tag closes its own name only', () => {
 
 test('elements that do not nest, ended or not', () => {
   expect(tooHeavy('<a name="s1">'.repeat(many))).toBe(false)
-  expect(tooHeavy('<h1><h6><button><nobr><p><li>'.repeat(many))).toBe(false)
+  for (const run of ['<h1><h6>', '<li><p>text', '<dt><p><dd>', '<p><b>bold</b>', '<ul><li><p>a</p></ul>']) {
+    expect(tooHeavy(run.repeat(many * 3))).toBe(false)
+  }
+  expect(tooHeavy(`<table>${'<tr><th>a<td><b>b</b>'.repeat(many * 3)}</table>`)).toBe(false)
+  expect(tooHeavy(`<ul>${'<li><a href=x>a</a> <code>b</code><li><p>c'.repeat(many * 3)}</ul>`)).toBe(false)
   expect(tooHeavy('<em>'.repeat(many))).toBe(true)
 })
 
@@ -132,4 +136,34 @@ test('a definition in other shapes', () => {
     `[${'x'.repeat(999)}]: /u "${title}"`,
   ]
   for (const definition of sound) expect(expandsTooFar(`${definition}\n\n${often}`)).toBe(true)
+})
+
+test('what HTML reads as a comment, and no more than that', () => {
+  for (const bogus of ['<!x </div>', '<?x </div>', '<![CDATA[ </div>', '</ </div>', '<!DOCTYPE </div>']) {
+    expect(tooHeavy(`<div>${bogus}\n`.repeat(many))).toBe(true)
+  }
+  for (const comment of ['<!--x--!>', '<!-->', '<!--->']) {
+    expect(tooHeavy(`${comment}${'<div>'.repeat(many)}-->`)).toBe(true)
+  }
+  expect(tooHeavy(`<!--!>${'<div>'.repeat(many)}-->`)).toBe(false)
+})
+
+test('an unquoted value holds a `=` and a quote', () => {
+  expect(tooHeavy(`<div x==">${'<div>'.repeat(many)}`)).toBe(true)
+  expect(tooHeavy(`<div x=a"b>${'<div>'.repeat(many)}`)).toBe(true)
+  expect(tooHeavy(`<div ="a>${'<div>'.repeat(many)}`)).toBe(true)
+})
+
+test('what a next or an end tag does not reach', () => {
+  for (const run of [
+    '<li><h1>',
+    '<li><ul>',
+    '<div><table></div>',
+    '<div><object></div>',
+    '<div><select></div>',
+    '<div><template></div>',
+    '<table><td></div><table>',
+  ]) {
+    expect(tooHeavy(run.repeat(many))).toBe(true)
+  }
 })
