@@ -249,6 +249,14 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     if (Math.abs(anchor.fy - 0.5) * height <= 1) anchor.fy = 0.5
     return anchor
   }
+  // The point of the drawing the reader has in the middle, and the scroll it was read at. A change of
+  // width lays out before the page hears of it, so it can not be read then.
+  let held = { fx: 0.5, fy: 0.5, left: 0, top: 0 }
+  let wide = 0
+  const hold = () => {
+    const { fx, fy } = middle()
+    held = { fx, fy, left: viewport.scrollLeft, top: viewport.scrollTop }
+  }
   const set = (next: number, anchor: Anchor, inMiddle = false) => {
     arrive()
     const to = clampZoom(next)
@@ -273,20 +281,33 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     }
     plus.setAttribute('aria-disabled', String(zoom >= ZOOM_MAX))
     minus.setAttribute('aria-disabled', String(zoom <= 1))
+    held.left = viewport.scrollLeft
+    held.top = viewport.scrollTop
   }
   const press = (to: number) => {
     // From what is on screen: the copy, when a press is still on its way.
     const from = (gliding ? copy : image).getBoundingClientRect()
     set(to, middle(), true)
+    hold()
     if (!view.matchMedia('(prefers-reduced-motion: reduce)').matches) glide(from)
   }
   const plus = button('md-plus', 'Zoom in', () => press(zoom * 1.5))
   const minus = button('md-minus', 'Zoom out', () => press(stepOut(zoom)))
   set(1, { fx: 0, fy: 0, x: 0, y: 0 })
 
+  viewport.addEventListener(
+    'scroll',
+    () => {
+      // Not one of the new width itself, nor of a `set`, which Safari reports up to a pixel off.
+      if (box.clientWidth !== wide) return
+      if (Math.abs(viewport.scrollLeft - held.left) <= 1 && Math.abs(viewport.scrollTop - held.top) <= 1) return
+      hold()
+    },
+    { signal },
+  )
+
   // A screen that unfolds or turns: the height kept for a zoomed drawing is that of its fitted size,
   // which goes with the width, and a glide on its way has the old places.
-  let wide = 0
   const resized = new view.ResizeObserver(() => {
     const now = box.clientWidth
     if (!now || now === wide) return
@@ -297,7 +318,8 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     if (zoom === 1) return
     const fitted = (Math.min(viewport.offsetWidth, width) * image.naturalHeight) / image.naturalWidth
     viewport.style.height = `${fitted + parseFloat(view.getComputedStyle(viewport).paddingBottom)}px`
-    set(zoom, middle(), true)
+    // Not noted again: a wider box may show the drawing whole, and the way back still has the place.
+    set(zoom, { fx: held.fx, fy: held.fy, x: 0, y: 0 }, true)
   })
   signal.addEventListener('abort', () => resized.disconnect(), { once: true })
 
@@ -309,6 +331,7 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
         const { zoom: wanted, anchor: at } = next!
         next = null
         set(wanted, at)
+        hold()
       })
     }
     next = { zoom: to, anchor }
