@@ -21,7 +21,7 @@ const RECORD = `(() => {
     if (!ring || Number(getComputedStyle(ring).opacity) < 0.5) return
     const frame = document.querySelector('#site')?.contentDocument
     const host = frame?.getElementById('agent-tunnel-file') ?? frame?.querySelector('agent-tunnel-md:not([data-layer])')
-    const article = host?.shadowRoot?.querySelector('.md')
+    const article = host?.shadowRoot?.querySelector('.md-raw:not([hidden])') ?? host?.shadowRoot?.querySelector('.md')
     if (article?.checkVisibility({ visibilityProperty: true }) && article.getBoundingClientRect().height > 0) window.__under++
   }
   requestAnimationFrame(tick)
@@ -99,11 +99,11 @@ export default {
       assertEqual(later.started, first.started, `${what}: never restarted`);
       assert(Math.max(...first.off) <= 1, `${what}: in the middle of the screen (${first.off})`);
     };
-    const gone = async (what: string) => {
+    const gone = async (what: string, shows = ".md h1") => {
       await until("the file shows", () =>
         inFrame<boolean>(
           page,
-          `!!(doc.getElementById('agent-tunnel-file') ?? doc.querySelector('agent-tunnel-md'))?.shadowRoot?.querySelector('.md h1')?.checkVisibility({ visibilityProperty: true })`,
+          `!!(doc.getElementById('agent-tunnel-file') ?? doc.querySelector('agent-tunnel-md'))?.shadowRoot?.querySelector('${shows}')?.checkVisibility({ visibilityProperty: true })`,
         ),
       );
       await until("the ring goes", () => page.evaluate<boolean>("!document.querySelector('#wait').classList.contains('on')"));
@@ -118,6 +118,16 @@ export default {
     await check("the first load");
     await page.send("Fetch.disable");
     await gone("the first load");
+
+    ctx.log("a file that opens as text");
+    // Away first: a new hash alone loads nothing.
+    await page.goto(provider.link);
+    await h1Is(page, "agent-tunnel fixture");
+    await hold();
+    await page.goto(`${provider.link}markdown/math.md#~raw`);
+    await check("as text");
+    await page.send("Fetch.disable");
+    await gone("as text", ".md-raw:not([hidden])");
 
     ctx.log("a layer over a page that is scrolled");
     await page.goto(provider.link);

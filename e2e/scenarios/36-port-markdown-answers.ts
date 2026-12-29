@@ -108,9 +108,10 @@ export default {
     await page.goto(`${provider.link}saved.md`);
     await h1Is(page, "Home");
     await until("it is saved", async () => readdirSync(downloads).includes("saved.md"));
+    // The ring has its second to finish, and the frame goes to the folder after one.
+    await until("no sign is left", async () => (await page.evaluate<number>(SIGNS)) === 0);
     await Bun.sleep(1000);
     assertEqual(readdirSync(downloads), ["saved.md"], "saved once");
-    assertEqual(await page.evaluate(SIGNS), 0, "no sign is left");
 
     ctx.log("a viewer that can not start");
     await page.send("Network.enable");

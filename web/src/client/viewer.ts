@@ -72,19 +72,17 @@ function setStatus(patch: Partial<BarModel> = {}): void {
  * 1 frame id per tab, kept across a refresh: the history entries from before
  * the refresh name it, so Back after a refresh still finds this shell.
  * `sessionStorage` is per tab, but a tab that a page opened with `window.open`
- * begins with a copy of it. The copy of a page that is there says so, and that
- * tab gets an id of its own.
+ * begins with a copy of it: a new load in a tab with an opener takes an id of
+ * its own. A refresh, and a tab the browser dropped and brings back, are no new
+ * load, and keep theirs. So does a tab the reader duplicated: 2 shells of the
+ * same share then answer to 1 id, and either serves it.
  */
 function tabFrameId(hash: string): string {
   const key = `agent-tunnel-frame:${hash}`
-  const held = `${key}:held`
-  const id = (sessionStorage.getItem(held) ? null : sessionStorage.getItem(key)) ?? newFrameId()
-  const hold = () => sessionStorage.setItem(held, '1')
+  const [load] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  const copied = load?.type === 'navigate' && window.opener !== null
+  const id = (copied ? null : sessionStorage.getItem(key)) ?? newFrameId()
   sessionStorage.setItem(key, id)
-  hold()
-  addEventListener('pagehide', () => sessionStorage.removeItem(held))
-  // Back from the browser's own cache: the page is there again.
-  addEventListener('pageshow', hold)
   return id
 }
 
@@ -162,6 +160,9 @@ let ring: Ring | null = null
 /** The Markdown file a link asked for, and its folder's frame URL, until the file's first answer. */
 let first: { path: string; folder: string } | null = null
 
+/** What a browser has to start a save, before the frame goes on. */
+const SAVE_MS = 1000
+
 /**
  * The first answer for the frame. For a file that is saved, not
  * shown, returns what leaves its folder behind it, once the file is all sent.
@@ -174,9 +175,8 @@ function firstAnswer(request: FetchRequest, head: [string, string][]): (() => vo
   if (!isDownload(disposition ?? null)) return null
   // No page loads for it, to end the ring.
   void ring?.done()
-  return () => {
-    if (siteFrame) siteFrame.src = folder
-  }
+  // Not at once: a navigation in the task of the file's last bytes may end the save.
+  return () => setTimeout(() => siteFrame && (siteFrame.src = folder), SAVE_MS)
 }
 
 async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId: string): Promise<void> {

@@ -464,8 +464,11 @@ export async function mount(options: Options): Promise<() => void> {
   const asRaw = isRaw(url.hash) || source.length > RENDERED_MAX_LENGTH
   show(true)
   if (asRaw) {
-    // The text is there already: the ring the page started has nothing to wait for.
-    if (!covered()) sign?.drop()
+    // As a drawn file: no text under a ring that has begun to show, and no ring for text that is soon there.
+    page.style.visibility = 'hidden'
+    signSoon()
+    await unsign()
+    page.style.visibility = ''
     return place
   }
   wanted = true
