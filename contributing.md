@@ -36,11 +36,12 @@ The web app shows a `.md` or `.markdown` file rendered. The code:
 
 - `client/markdown/`: the renderer and its stylesheet. The viewer imports it
   to draw over a page, and a file's own page runs it. It is a bundle of its
-  own, served under `/_agent-tunnel/`: the entry under a stable name, the
-  rest under hashed ones. The service worker leaves exactly those files alone.
+  own, served under `/_agent-tunnel/`: the entry and the parser under stable
+  names, the rest under hashed ones. The service worker leaves exactly those files alone.
 - The parser runs in a worker of its own, 1 for each file, ended after 5 s or
-  when the file is left: some inputs take it minutes. What the page itself
-  would take long on (`utils/markdown/too-heavy`) is not drawn either.
+  when the file is left: some inputs take it minutes. It also refuses, before
+  and after it parses, what is too heavy (`utils/markdown/too-heavy`). Raise
+  `PARSER_VERSION` at any change of what it answers.
 - `client/utils/markdown/`: 1 module per step: the parser, the sanitizer, then
   the passes over the sanitized nodes.
 

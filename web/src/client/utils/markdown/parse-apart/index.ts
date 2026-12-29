@@ -6,11 +6,30 @@ import type { Parsed } from '../parse/index.ts'
 
 export const PARSE_LIMIT_MS = 5000
 
-export type ParseResult = Parsed | 'slow' | 'failed' | 'cancelled'
+/**
+ * Of the messages between the page and the parser. They are served apart, so
+ * for a moment after a deploy 1 can be newer: then the file stays as text.
+ * Raise it at any change of `Answer`.
+ */
+export const PARSER_VERSION = 1
+
+export type Answer = { version: number } & (Parsed | { heavy: true })
+
+export type ParseResult = Parsed | 'heavy' | 'slow' | 'failed' | 'cancelled'
+
+/** What the page draws from what came: nothing it does not know. */
+function read(data: unknown): ParseResult {
+  const answer = data as { version?: unknown; heavy?: unknown; html?: unknown; frontMatter?: unknown } | null
+  if (answer?.version !== PARSER_VERSION) return 'failed'
+  if (answer.heavy === true) return 'heavy'
+  const { html, frontMatter } = answer
+  if (typeof html !== 'string' || (frontMatter !== null && typeof frontMatter !== 'string')) return 'failed'
+  return { html, frontMatter }
+}
 
 /** What is used of a `Worker`. */
 export type Parser = {
-  onmessage: ((event: MessageEvent<Parsed>) => void) | null
+  onmessage: ((event: MessageEvent<unknown>) => void) | null
   onerror: ((event: ErrorEvent) => void) | null
   postMessage: (source: string) => void
   terminate: () => void
@@ -39,7 +58,7 @@ export function parseApart(source: string, spawn: () => Parser, stop: AbortSigna
     const cancel = () => end('cancelled')
     const timer = setTimeout(() => end('slow'), limit)
     stop.addEventListener('abort', cancel)
-    parser.onmessage = (event) => end(event.data)
+    parser.onmessage = (event) => end(read(event.data))
     parser.onerror = (event) => {
       console.error(event.message ?? 'the parser did not start')
       end('failed')

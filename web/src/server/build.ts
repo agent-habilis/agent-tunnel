@@ -101,16 +101,18 @@ async function markdownBundle(
 }
 
 /**
- * The Markdown renderer: an entry under a stable name, with the cache headers
- * of the other scripts, and under names with their content hash, kept forever,
- * the parser's worker and the parts that only some files need. The entry holds
- * no import of them: it gets their addresses.
+ * The Markdown renderer: an entry and the parser's worker under stable names,
+ * with the cache headers of the other scripts, and the parts that only some
+ * files need under names with their content hash, kept forever. A page made by
+ * an older service worker may run only the files that worker knows: stable
+ * names for what no file does without. The entry holds no import of the other
+ * files: it gets their addresses.
  */
 async function markdown(): Promise<Assets> {
-  const part = (name: string, conditions?: string[]) => markdownBundle(`parts/${name}.ts`, `${name}-[hash].[ext]`, { conditions })
+  const part = (name: string) => markdownBundle(`parts/${name}.ts`, `${name}-[hash].[ext]`)
   // A worker has no `document`: not the packages' builds for a browser's page.
   const [parser, emoji, yaml, highlight] = await Promise.all([
-    part('parser', ['worker']),
+    markdownBundle('parts/parser.ts', 'parser.[ext]', { conditions: ['worker'] }),
     part('emoji'),
     part('yaml'),
     part('highlight'),
@@ -125,7 +127,8 @@ async function markdown(): Promise<Assets> {
   const immutable = { ...JS, 'cache-control': 'public, max-age=31536000, immutable' }
   return {
     [MARKDOWN_ENTRY]: compressed(entry.code, JS),
-    ...Object.fromEntries([parser, emoji, yaml, highlight].map((each) => [each.path, compressed(each.code, immutable)])),
+    [parser.path]: compressed(parser.code, JS),
+    ...Object.fromEntries([emoji, yaml, highlight].map((each) => [each.path, compressed(each.code, immutable)])),
   }
 }
 

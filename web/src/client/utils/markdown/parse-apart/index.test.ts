@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { parseApart, type Parser } from './index.ts'
+import { PARSER_VERSION, parseApart, type Parser } from './index.ts'
 
 function fake(answer?: (parser: Parser, source: string) => void) {
   const made = { terminated: 0, parser: null as unknown as Parser }
@@ -16,7 +16,9 @@ function fake(answer?: (parser: Parser, source: string) => void) {
 const never = new AbortController().signal
 
 test('the answer of the worker, which ends with it', async () => {
-  const { made, spawn } = fake((parser, source) => parser.onmessage!({ data: { html: source, frontMatter: null } } as never))
+  const { made, spawn } = fake((parser, source) =>
+    parser.onmessage!({ data: { version: PARSER_VERSION, html: source, frontMatter: null } } as never),
+  )
   expect(await parseApart('a', spawn, never)).toEqual({ html: 'a', frontMatter: null })
   expect(made.terminated).toBe(1)
 })
@@ -45,4 +47,19 @@ test('a worker that does not start, or breaks', async () => {
   const { made, spawn } = fake((parser) => parser.onerror!({ message: 'broken' } as never))
   expect(await parseApart('a', spawn, never)).toBe('failed')
   expect(made.terminated).toBe(1)
+})
+
+test('a parser of another build is not believed', async () => {
+  for (const data of [
+    { html: 'a', frontMatter: null },
+    { version: PARSER_VERSION + 1, html: 'a', frontMatter: null },
+    { version: PARSER_VERSION, html: 1, frontMatter: null },
+    { version: PARSER_VERSION },
+    null,
+  ]) {
+    const { spawn } = fake((parser) => parser.onmessage!({ data } as never))
+    expect(await parseApart('a', spawn, never)).toBe('failed')
+  }
+  const { spawn } = fake((parser) => parser.onmessage!({ data: { version: PARSER_VERSION, heavy: true } } as never))
+  expect(await parseApart('a', spawn, never)).toBe('heavy')
 })
