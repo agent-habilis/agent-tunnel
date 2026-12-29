@@ -130,15 +130,11 @@ enum Task {
 }
 
 fn main() -> ExitCode {
-    match plain_env::restarted() {
-        Ok(None) => {}
-        Ok(Some(exit)) => return exit,
-        Err(error) => {
-            util::output::error(&format!(
-                "cannot restart without cargo's variables: {error}"
-            ));
-            return ExitCode::FAILURE;
-        }
+    if let Err(error) = plain_env::restart() {
+        util::output::error(&format!(
+            "cannot restart without cargo's variables: {error}"
+        ));
+        return ExitCode::FAILURE;
     }
     let cli = Cli::parse();
     let sh = match Shell::new() {

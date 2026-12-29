@@ -6,7 +6,8 @@
 
 use std::ffi::OsStr;
 use std::io;
-use std::process::{Command, ExitCode};
+use std::os::unix::process::CommandExt as _;
+use std::process::Command;
 
 /// Whether `cargo run` sets `name` to describe the program that it runs.
 fn of_cargo_run(name: &OsStr) -> bool {
@@ -30,42 +31,33 @@ fn remove_cargo_run_variables(command: &mut Command) {
     }
 }
 
-/// Under `cargo run`, run this program again without its variables and return
-/// the exit of that run. A shell of `xshell` cannot remove a variable from each
-/// of its commands, and to change this process's own environment is `unsafe`.
-pub(crate) fn restarted() -> io::Result<Option<ExitCode>> {
+/// Under `cargo run`, replace this process with a run of the same program without
+/// its variables, so that its signals and exit are those of the runner. It
+/// returns only if there is nothing to remove, or on an error. A shell of
+/// `xshell` cannot remove a variable from each of its commands, and to change
+/// this process's own environment is `unsafe`.
+pub(crate) fn restart() -> io::Result<()> {
     if !std::env::vars_os().any(|(name, _)| of_cargo_run(&name)) {
-        return Ok(None);
+        return Ok(());
     }
     let mut command = Command::new(std::env::current_exe()?);
     command.args(std::env::args_os().skip(1));
     remove_cargo_run_variables(&mut command);
-    replace_with(command).map(Some)
-}
-
-/// Become `command`: its signals and its exit are those of the runner.
-#[cfg(unix)]
-fn replace_with(mut command: Command) -> io::Result<ExitCode> {
-    use std::os::unix::process::CommandExt as _;
-
     Err(command.exec())
-}
-
-#[cfg(not(unix))]
-fn replace_with(mut command: Command) -> io::Result<ExitCode> {
-    let succeeded = command.status()?.success();
-    Ok(if succeeded {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::process::Command;
 
-    use super::remove_cargo_run_variables;
+    use super::{of_cargo_run, remove_cargo_run_variables};
+
+    #[test]
+    fn what_a_person_sets_stays() {
+        for name in ["CARGO_TARGET_DIR", "CARGO_HOME", "CARGO_TERM_COLOR"] {
+            assert!(!of_cargo_run(name.as_ref()), "{name}");
+        }
+    }
 
     #[test]
     fn a_command_sees_no_variable_of_cargo_run() {
