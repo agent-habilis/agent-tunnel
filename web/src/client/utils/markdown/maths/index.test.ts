@@ -1,0 +1,27 @@
+import { expect, test } from 'bun:test'
+import katex from 'katex'
+
+import { FORMULA_MAX, FORMULAS_MAX, KATEX_OPTIONS, MATHS_MAX, splitFonts, withinLimits } from './index.ts'
+
+test('a file may hold so many formulas, so long', () => {
+  expect(withinLimits([1, FORMULA_MAX, FORMULA_MAX + 1, 1])).toEqual([true, true, false, true])
+  expect(withinLimits(Array(FORMULAS_MAX + 1).fill(1)).filter(Boolean)).toHaveLength(FORMULAS_MAX)
+  expect(withinLimits(Array(100).fill(FORMULA_MAX)).filter(Boolean)).toHaveLength(MATHS_MAX / FORMULA_MAX)
+})
+
+test('KaTeX ends a macro that calls itself, bounds a size, and makes no link', () => {
+  const render = (tex: string) => katex.renderToString(tex, { ...KATEX_OPTIONS, macros: {} })
+  expect(() => render('\\def\\a{\\a\\a}\\a')).toThrow('expansions')
+  expect(render('\\rule{100000em}{100000em}')).not.toContain('100000em;')
+  expect(render('\\href{javascript:alert(1)}{x}')).not.toContain('<a ')
+  expect(render('\\includegraphics{https://example.com/a.png}')).not.toContain('<img')
+})
+
+test('every font of KaTeX is found in its sheet', async () => {
+  const css = await Bun.file(Bun.resolveSync('katex/dist/katex.min.css', import.meta.dir)).text()
+  const { rules, faces } = splitFonts(css)
+  expect(faces).toHaveLength(20)
+  expect(faces).toContainEqual({ family: 'KaTeX_Main', weight: '700', style: 'italic', file: 'KaTeX_Main-BoldItalic' })
+  expect(rules).not.toContain('@font-face')
+  expect(rules).toContain('.katex')
+})

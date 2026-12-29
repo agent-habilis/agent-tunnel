@@ -1,4 +1,4 @@
-> Look for: typeset formulas. Until maths is supported, they show as written.
+> Look for: typeset formulas. And prices that stay text, and a broken formula that stays as written.
 
 # Maths
 
@@ -12,4 +12,6 @@ $$
 v = \frac{d}{t}
 ```
 
-Code form: $`\sqrt{a^2 + b^2}`$. A price of $5 is not maths.
+Code form: $`\sqrt{a^2 + b^2}`$. A day costs $5 and a week $10: no maths there.
+
+Broken: $\frac{1}{$ stays as written.

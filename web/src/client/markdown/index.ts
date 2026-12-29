@@ -6,6 +6,7 @@
  */
 import { findTarget, isRaw, targetIds } from '../utils/markdown/address/index.ts'
 import { drawDiagrams } from './diagrams.ts'
+import { drawMaths } from './maths.ts'
 import { drawAlerts } from '../utils/markdown/alerts/index.ts'
 import { HOST_TAG, SOURCE_ID } from '../utils/markdown/assets/index.ts'
 import { FILE_LAYER_DROPPED, FILE_LAYER_LEFT } from '../utils/file-layers/index.ts'
@@ -26,7 +27,7 @@ import css from './markdown.css' with { type: 'text' }
 /** The custom properties of system.css, from the build. */
 declare const MARKDOWN_TOKENS: string
 /** Where the parser and the parts that only some files need are served, from the build. */
-declare const MARKDOWN_PARTS: { parser: string; emoji: string; yaml: string; highlight: string; diagrams: string }
+declare const MARKDOWN_PARTS: { parser: string; emoji: string; yaml: string; highlight: string; diagrams: string; maths: string }
 
 export type Options = {
   /** An element of the document that shows the file: this window's, or a frame's. */
@@ -58,7 +59,7 @@ async function extras({ html, frontMatter }: Parsed, source: string): Promise<Ex
   const [emoji, yaml, highlight] = await Promise.all([
     hasShortcodes(source) ? load<typeof import('./parts/emoji.ts')>(MARKDOWN_PARTS.emoji) : undefined,
     frontMatter === null ? undefined : load<typeof import('./parts/yaml.ts')>(MARKDOWN_PARTS.yaml),
-    /language-/.test(html) ? load<typeof import('./parts/highlight.ts')>(MARKDOWN_PARTS.highlight) : undefined,
+    /language-(?!math)/.test(html) ? load<typeof import('./parts/highlight.ts')>(MARKDOWN_PARTS.highlight) : undefined,
   ])
   return { emoji: emoji && emoji.nameToEmoji, yaml, hljs: highlight && highlight.hljs }
 }
@@ -287,6 +288,12 @@ export async function mount(options: Options): Promise<() => void> {
         rendered = article(options, ready!.parsed, ready!.loaded)
         page.append(rendered)
         keptTop = keepPlace(root, host, url, mine.signal)
+        void drawMaths(rendered, {
+          load: () => load<typeof import('./parts/maths.ts')>(MARKDOWN_PARTS.maths),
+          signal: mine.signal,
+          note,
+          grew,
+        })
         drawDiagrams(rendered, {
           host,
           load: () => load<typeof import('./parts/diagrams.ts')>(MARKDOWN_PARTS.diagrams),

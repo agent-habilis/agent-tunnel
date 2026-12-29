@@ -607,3 +607,33 @@ details[open] > summary {
   transform: none;
   pointer-events: none;
 }
+
+/* A formula in a line is text of that line: KaTeX breaks it at its operators.
+   What a formula moves out to a side is cut at the article, and never covers
+   the switch above it. The room on each side holds a heading's `#`. */
+.md {
+  margin: 0 -16px;
+  padding: 0 16px;
+  overflow-x: clip;
+}
+
+.md-switch {
+  position: relative;
+  z-index: 1;
+}
+
+.md-math-display {
+  display: block;
+  margin: 0 0 16px;
+  overflow: auto hidden;
+  text-align: center;
+}
+
+.md-math-display > .katex-display {
+  margin: 0;
+  padding: 4px 0;
+}
+
+.md-math-error {
+  color: var(--orange);
+}

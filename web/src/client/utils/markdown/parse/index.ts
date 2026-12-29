@@ -3,6 +3,8 @@ import { frontmatter } from 'micromark-extension-frontmatter'
 import { gfm, gfmHtml } from 'micromark-extension-gfm'
 import type { CompileContext, HtmlExtension } from 'micromark-util-types'
 
+import { maths, mathsHtml } from '../maths/syntax.ts'
+
 declare module 'micromark-util-types' {
   interface TokenTypeMap {
     yaml: 'yaml'
@@ -39,8 +41,8 @@ export function parse(source: string): Parsed {
   }
   const html = micromark(source, {
     allowDangerousHtml: true,
-    extensions: [frontmatter(), gfm()],
-    htmlExtensions: [captureFrontMatter, gfmHtml({ clobberPrefix: '' })],
+    extensions: [frontmatter(), gfm(), maths()],
+    htmlExtensions: [captureFrontMatter, gfmHtml({ clobberPrefix: '' }), mathsHtml()],
   })
   return { html, frontMatter }
 }

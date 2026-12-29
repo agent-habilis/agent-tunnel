@@ -111,6 +111,19 @@ async function markdownBundle(
   return [first, ...chunks]
 }
 
+/** KaTeX's fonts, served by us under names with their content hash. */
+async function katexFonts(): Promise<{ name: string; path: string; bytes: Uint8Array<ArrayBuffer> }[]> {
+  const directory = path.join(path.dirname(Bun.resolveSync('katex/package.json', WEB)), 'dist', 'fonts')
+  const files = [...new Bun.Glob('*.woff2').scanSync({ cwd: directory })].sort()
+  return Promise.all(
+    files.map(async (file) => {
+      const bytes = await Bun.file(path.join(directory, file)).bytes()
+      const name = file.slice(0, -'.woff2'.length)
+      return { name, path: `${OWN_DIRECTORY}${name}-${Bun.hash(bytes).toString(36)}.woff2`, bytes }
+    }),
+  )
+}
+
 /**
  * The Markdown renderer: an entry and the parser's worker under stable names,
  * with the cache headers of the other scripts, and the parts that only some
@@ -121,14 +134,17 @@ async function markdownBundle(
  */
 async function markdown(): Promise<Assets> {
   const part = (name: string, splitting = false) => markdownBundle(`parts/${name}.ts`, `${name}-[hash].[ext]`, { splitting })
+  const fonts = await katexFonts()
+  const KATEX_FONTS = JSON.stringify(Object.fromEntries(fonts.map(({ name, path }) => [name, path])))
   // A worker has no `document`: not the packages' builds for a browser's page.
-  const [[parser], [emoji], [yaml], [highlight], diagrams] = await Promise.all([
+  const [[parser], [emoji], [yaml], [highlight], diagrams, [maths]] = await Promise.all([
     markdownBundle('parts/parser.ts', 'parser.[ext]', { conditions: ['worker'] }),
     part('emoji'),
     part('yaml'),
     part('highlight'),
     // Split by kind of diagram: a file loads only what it draws.
     part('diagrams', true),
+    markdownBundle('parts/maths.ts', 'maths-[hash].[ext]', { define: { KATEX_FONTS } }),
   ])
   const parts = {
     parser: parser.path,
@@ -136,6 +152,7 @@ async function markdown(): Promise<Assets> {
     yaml: yaml.path,
     highlight: highlight.path,
     diagrams: diagrams[0].path,
+    maths: maths.path,
   }
   const [entry] = await markdownBundle('index.ts', 'markdown.[ext]', {
     define: {
@@ -147,7 +164,15 @@ async function markdown(): Promise<Assets> {
   return {
     [MARKDOWN_ENTRY]: compressed(entry.code, JS),
     [parser.path]: compressed(parser.code, JS),
-    ...Object.fromEntries([emoji, yaml, highlight, ...diagrams].map((each) => [each.path, compressed(each.code, immutable)])),
+    ...Object.fromEntries(
+      [emoji, yaml, highlight, maths, ...diagrams].map((each) => [each.path, compressed(each.code, immutable)]),
+    ),
+    ...Object.fromEntries(
+      fonts.map(({ path, bytes }) => [
+        path,
+        { headers: { 'content-type': 'font/woff2', 'cache-control': immutable['cache-control'] }, identity: bytes },
+      ]),
+    ),
   }
 }
 

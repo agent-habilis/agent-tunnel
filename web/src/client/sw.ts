@@ -144,6 +144,8 @@ function markdownPolicy(): Record<string, string> {
       // The parser.
       `worker-src ${scripts}`,
       "style-src 'unsafe-inline'",
+      // A formula's.
+      `font-src ${scripts}`,
       // A diagram is an image made in the page.
       "img-src 'self' data: blob: https: http:",
       "base-uri 'none'",

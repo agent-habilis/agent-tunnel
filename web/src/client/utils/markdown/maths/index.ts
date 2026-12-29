@@ -1,0 +1,43 @@
+/** What a file's formulas may cost the page's thread, and how KaTeX is bounded. */
+export const FORMULAS_MAX = 1000
+export const FORMULA_MAX = 2000
+export const MATHS_MAX = 50_000
+
+export const KATEX_OPTIONS = {
+  // No `\href`, `\includegraphics` or HTML of the file's own.
+  trust: false,
+  /** Macros that call macros end here. */
+  maxExpand: 1000,
+  /** The largest size a formula may ask for, in em. */
+  maxSize: 50,
+  strict: 'ignore',
+  throwOnError: true,
+} as const
+
+/** Which of the formulas, in the order of the file, are within the limits. */
+export function withinLimits(lengths: readonly number[]): boolean[] {
+  let total = 0
+  return lengths.map((length, i) => {
+    if (i >= FORMULAS_MAX || length > FORMULA_MAX || total + length > MATHS_MAX) return false
+    total += length
+    return true
+  })
+}
+
+export type Face = { family: string; weight: string; style: string; file: string }
+
+/**
+ * KaTeX's sheet apart from its fonts: a `@font-face` in a shadow root does
+ * nothing, so the fonts are added to the document instead.
+ */
+export function splitFonts(css: string): { rules: string; faces: Face[] } {
+  const faces: Face[] = []
+  const rules = css.replace(/@font-face\s*\{([^}]*)\}/g, (_, body: string) => {
+    const read = (name: string) => new RegExp(`${name}\\s*:\\s*"?([^;"]+)"?`).exec(body)?.[1]?.trim()
+    const family = read('font-family')
+    const file = /url\(["']?fonts\/([\w-]+)\.woff2/.exec(body)?.[1]
+    if (family && file) faces.push({ family, file, weight: read('font-weight') ?? '400', style: read('font-style') ?? 'normal' })
+    return ''
+  })
+  return { rules, faces }
+}

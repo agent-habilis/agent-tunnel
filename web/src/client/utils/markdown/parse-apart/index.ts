@@ -13,7 +13,7 @@ export const PARSE_RETRY_MS = 30_000
  * for a moment after a deploy 1 can be newer: then the file stays as text.
  * Raise it at any change of `Answer`.
  */
-export const PARSER_VERSION = 1
+export const PARSER_VERSION = 2
 
 export type Answer = { version: number } & (Parsed | { heavy: true })
 
