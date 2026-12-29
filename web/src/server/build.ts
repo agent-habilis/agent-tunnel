@@ -77,33 +77,43 @@ async function designTokens(): Promise<string> {
   return tokens.join(';')
 }
 
-/**
- * The Markdown renderer: an entry under a stable name, with the cache headers
- * of the other scripts, and what it loads later under names with their content
- * hash, kept forever.
- */
-async function markdown(): Promise<Assets> {
+/** 1 bundle of client/markdown, whole: no chunk that 2 of them share. */
+async function markdownBundle(entry: string, naming: string, define: Record<string, string> = {}) {
   const result = await Bun.build({
-    entrypoints: [path.join(CLIENT, 'markdown', 'index.ts')],
+    entrypoints: [path.join(CLIENT, 'markdown', entry)],
     target: 'browser',
     minify: true,
-    splitting: true,
-    naming: { entry: 'markdown.[ext]', chunk: '[name]-[hash].[ext]' },
-    define: { MARKDOWN_TOKENS: JSON.stringify(await designTokens()) },
+    naming: { entry: naming },
+    define,
   })
   if (!result.success) {
     for (const log of result.logs) console.error(log)
-    throw new Error('the bundle of the Markdown renderer failed')
+    throw new Error(`the bundle of markdown/${entry} failed`)
   }
-  const immutable = { ...JS, 'cache-control': 'public, max-age=31536000, immutable' }
-  return Object.fromEntries(
-    await Promise.all(
-      result.outputs.map(async (output) => {
-        const name = `${OWN_DIRECTORY}${path.basename(output.path)}`
-        return [name, compressed(await output.text(), name === MARKDOWN_ENTRY ? JS : immutable)] as const
-      }),
-    ),
+  const [output] = result.outputs
+  if (!output) throw new Error(`the bundle of markdown/${entry} is empty`)
+  return { path: `${OWN_DIRECTORY}${path.basename(output.path)}`, code: await output.text() }
+}
+
+/**
+ * The Markdown renderer: an entry under a stable name, with the cache headers
+ * of the other scripts, and the parts that only some files need under names
+ * with their content hash, kept forever. The entry holds no import of a part:
+ * it gets their addresses, and a part that fails costs only itself.
+ */
+async function markdown(): Promise<Assets> {
+  const [emoji, yaml, highlight] = await Promise.all(
+    ['emoji', 'yaml', 'highlight'].map((part) => markdownBundle(`parts/${part}.ts`, `${part}-[hash].[ext]`)),
   )
+  const entry = await markdownBundle('index.ts', 'markdown.[ext]', {
+    MARKDOWN_TOKENS: JSON.stringify(await designTokens()),
+    MARKDOWN_PARTS: JSON.stringify({ emoji: emoji!.path, yaml: yaml!.path, highlight: highlight!.path }),
+  })
+  const immutable = { ...JS, 'cache-control': 'public, max-age=31536000, immutable' }
+  return {
+    [MARKDOWN_ENTRY]: compressed(entry.code, JS),
+    ...Object.fromEntries([emoji!, yaml!, highlight!].map((part) => [part.path, compressed(part.code, immutable)])),
+  }
 }
 
 /** The wasm client, at a path that carries its content hash. */

@@ -13,14 +13,17 @@ import { fixFootnotes } from '../utils/markdown/footnotes/index.ts'
 import { frontMatterTable } from '../utils/markdown/front-matter/index.ts'
 import { addHeadingAnchors } from '../utils/markdown/headings/index.ts'
 import { highlighted } from '../utils/markdown/highlight/index.ts'
-import { RENDERED_MAX_BYTES } from '../utils/markdown/kind/index.ts'
+import { nestsTooDeep, RENDERED_MAX_LENGTH } from '../utils/markdown/kind/index.ts'
 import { rewriteLinks } from '../utils/markdown/links/index.ts'
 import { parse, type Parsed } from '../utils/markdown/parse/index.ts'
 import { sanitize } from '../utils/markdown/sanitize/index.ts'
+import { siteRequest } from '../utils/route/index.ts'
 import css from './markdown.css' with { type: 'text' }
 
 /** The custom properties of system.css, from the build. */
 declare const MARKDOWN_TOKENS: string
+/** Where the parts that only some files need are served, from the build. */
+declare const MARKDOWN_PARTS: { emoji: string; yaml: string; highlight: string }
 
 export type Options = {
   /** An element of the document that shows the file: this window's, or a frame's. */
@@ -35,24 +38,25 @@ export type Options = {
 /** What a file needs beyond the parser, loaded only for a file that uses it. `null`: it did not load. */
 type Extras = {
   emoji?: Record<string, string> | null
-  yaml?: typeof import('js-yaml') | null
-  hljs?: (typeof import('highlight.js/lib/common'))['default'] | null
+  yaml?: typeof import('./parts/yaml.ts') | null
+  hljs?: (typeof import('./parts/highlight.ts'))['hljs'] | null
 }
 
 const LANGUAGE = 'code[class^="language-"]'
 
 async function extras({ html, frontMatter }: Parsed, source: string): Promise<Extras> {
-  const load = <T>(part: Promise<T>) =>
-    part.catch((error: unknown) => {
+  // Each by its full address, at run time: a part that does not load costs only itself.
+  const load = <T>(part: string): Promise<T | null> =>
+    (import(new URL(part, import.meta.url).href) as Promise<T>).catch((error: unknown) => {
       console.error(error)
       return null
     })
-  const [emoji, yaml, hljs] = await Promise.all([
-    hasShortcodes(source) ? load(import('gemoji').then((module) => module.nameToEmoji)) : undefined,
-    frontMatter === null ? undefined : load(import('js-yaml')),
-    /language-/.test(html) ? load(import('highlight.js/lib/common').then((module) => module.default)) : undefined,
+  const [emoji, yaml, highlight] = await Promise.all([
+    hasShortcodes(source) ? load<typeof import('./parts/emoji.ts')>(MARKDOWN_PARTS.emoji) : undefined,
+    frontMatter === null ? undefined : load<typeof import('./parts/yaml.ts')>(MARKDOWN_PARTS.yaml),
+    /language-/.test(html) ? load<typeof import('./parts/highlight.ts')>(MARKDOWN_PARTS.highlight) : undefined,
   ])
-  return { emoji, yaml, hljs }
+  return { emoji: emoji && emoji.nameToEmoji, yaml, hljs: highlight && highlight.hljs }
 }
 
 const RELOAD = 'A part of the page did not load. Reload to try again.'
@@ -82,7 +86,7 @@ function drawFrontMatter(fragment: DocumentFragment, frontMatter: string, { yaml
 }
 
 /** Colours in each code block of a language it knows, and a copy button on every block. */
-function drawCode(fragment: DocumentFragment, view: Window, { hljs }: Extras): void {
+function drawCode(fragment: DocumentFragment, { hljs }: Extras): void {
   const doc = fragment.ownerDocument
   for (const block of fragment.querySelectorAll('pre')) {
     const code = block.querySelector(LANGUAGE)
@@ -95,7 +99,6 @@ function drawCode(fragment: DocumentFragment, view: Window, { hljs }: Extras): v
     copy.type = 'button'
     copy.className = 'md-copy'
     copy.textContent = 'Copy'
-    copy.dataset['code'] = text
     box.append(block, copy)
     if (!code || !language) continue
     if (hljs === null) note(box, RELOAD)
@@ -104,7 +107,6 @@ function drawCode(fragment: DocumentFragment, view: Window, { hljs }: Extras): v
 }
 
 function article(options: Options, parsed: Parsed, loaded: Extras): HTMLElement {
-  const view = options.host.ownerDocument.defaultView!
   // Sanitized and changed here, where nothing loads, then taken into the page.
   const fragment = sanitize(parsed.html)
   useDarkImages(fragment)
@@ -114,7 +116,7 @@ function article(options: Options, parsed: Parsed, loaded: Extras): HTMLElement 
   // After the emoji: GitHub makes the id from the heading as it shows.
   addHeadingAnchors(fragment)
   rewriteLinks(fragment, options.url)
-  drawCode(fragment, view, loaded)
+  drawCode(fragment, loaded)
   if (parsed.frontMatter !== null) drawFrontMatter(fragment, parsed.frontMatter, loaded)
   const element = options.host.ownerDocument.createElement('article')
   element.className = 'md'
@@ -124,7 +126,8 @@ function article(options: Options, parsed: Parsed, loaded: Extras): HTMLElement 
 
 async function copy(button: HTMLButtonElement, view: Window): Promise<void> {
   try {
-    await view.navigator.clipboard.writeText(button.dataset['code'] ?? '')
+    // Read at the click: the block holds the text already.
+    await view.navigator.clipboard.writeText(button.parentElement?.querySelector('pre')?.textContent ?? '')
     button.textContent = 'Copied'
   } catch {
     button.textContent = 'Not copied'
@@ -132,33 +135,43 @@ async function copy(button: HTMLButtonElement, view: Window): Promise<void> {
   view.setTimeout(() => (button.textContent = 'Copy'), 2000)
 }
 
+type Kept = { open: boolean[]; top: number }
+
 /**
  * A reload, as a change of the file on disk makes, keeps the sections the
- * reader opened or closed, and the scroll of a layer.
+ * reader opened or closed, and the scroll. By share and path: the frame of a
+ * reload is another one. Returns the scroll to go back to, on a reload.
  */
-function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL): void {
+function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL): number | null {
   const view = host.ownerDocument.defaultView!
-  const key = `agent-tunnel-md:${url.pathname}`
+  const site = siteRequest(url)
+  const key = `agent-tunnel-md:${site ? `${site.hash}${site.path.split('?', 1)[0]}` : url.pathname}`
   const sections = [...root.querySelectorAll('details')]
+  const layer = host.hasAttribute('data-layer')
+  const scroller = () => (layer ? host : host.ownerDocument.scrollingElement!)
   try {
     const reloaded = view.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-    const kept = reloaded?.type === 'reload' ? view.sessionStorage.getItem(key) : null
-    if (kept) {
-      const open = JSON.parse(kept) as boolean[]
-      sections.forEach((section, i) => (section.open = open[i] ?? section.open))
+    const text = reloaded?.type === 'reload' ? view.sessionStorage.getItem(key) : null
+    const kept = text ? (JSON.parse(text) as Partial<Kept>) : null
+    sections.forEach((section, i) => (section.open = kept?.open?.[i] ?? section.open))
+    const save = () => {
+      // A layer that is covered keeps what it had.
+      if (host.hasAttribute('data-hidden')) return
+      const now: Kept = { open: sections.map((each) => each.open), top: scroller().scrollTop }
+      view.sessionStorage.setItem(key, JSON.stringify(now))
     }
-    for (const section of sections) {
-      section.addEventListener('toggle', () =>
-        view.sessionStorage.setItem(key, JSON.stringify(sections.map((each) => each.open))),
-      )
-    }
+    for (const section of sections) section.addEventListener('toggle', save)
+    ;(layer ? host : view).addEventListener('scroll', save, { passive: true })
+    return kept?.top ?? null
   } catch (error) {
     // No storage: the file shows as written.
     console.error(error)
+    return null
   }
 }
 
-export async function mount(options: Options): Promise<void> {
+/** Draw the file into `options.host`. Returns what scrolls to its place, once the host is in the page. */
+export async function mount(options: Options): Promise<() => void> {
   const { host, source, url, setHash } = options
   const doc = host.ownerDocument
   const view = doc.defaultView!
@@ -194,6 +207,7 @@ export async function mount(options: Options): Promise<void> {
   // Parsed, and its parts loaded, when the rendered view is first asked for.
   let ready: { parsed: Parsed; loaded: Extras } | null = null
   let wanted = false
+  let keptTop: number | null = null
 
   const prepare = async () => {
     if (ready) return
@@ -211,7 +225,7 @@ export async function mount(options: Options): Promise<void> {
       try {
         rendered = article(options, ready!.parsed, ready!.loaded)
         page.append(rendered)
-        keepPlace(root, host, url)
+        keptTop = keepPlace(root, host, url)
       } catch (error) {
         console.error(error)
         asRaw = true
@@ -236,7 +250,12 @@ export async function mount(options: Options): Promise<void> {
   // A link to a place in this file: scroll there, in this entry of the history.
   root.addEventListener('click', (event) => {
     const click = event as MouseEvent
-    if (click.defaultPrevented || click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey) return
+    if (click.defaultPrevented || click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) {
+      return
+    }
+    // A finger has no hover: a tap on a heading shows its link.
+    root.querySelector('.md-tapped')?.classList.remove('md-tapped')
+    ;(click.target as Element).closest('h1, h2, h3, h4, h5, h6')?.classList.add('md-tapped')
     const button = (click.target as Element).closest<HTMLButtonElement>('.md-copy')
     if (button) return void copy(button, view)
     const link = (click.target as Element).closest('a[href^="#"]')
@@ -247,24 +266,33 @@ export async function mount(options: Options): Promise<void> {
     scrollToPlace(root, hash)
   })
 
-  // A file too big to render at once shows raw; the switch still renders it.
-  const asRaw = isRaw(url.hash) || source.length > RENDERED_MAX_BYTES
-  // The source shows while the parts of the rendered view load.
-  show(true)
-  if (asRaw) return
-  wanted = true
-  raw.hidden = true
-  await prepare()
-  if (!wanted) return
-  show(false)
-
-  scrollToPlace(root, url.hash)
-  // Images above the heading move it: again when they are in.
-  if (targetId(url.hash) !== null) {
+  const place = () => {
+    if (keptTop !== null) {
+      const scroller = host.hasAttribute('data-layer') ? host : doc.scrollingElement!
+      scroller.scrollTop = keptTop
+      return
+    }
+    scrollToPlace(root, url.hash)
+    // Images above the heading move it: again when they are in.
+    if (targetId(url.hash) === null) return
     for (const image of root.querySelectorAll('img')) {
       if (!image.complete) image.addEventListener('load', () => scrollToPlace(root, url.hash), { once: true })
     }
   }
+
+  const never = nestsTooDeep(source)
+  buttons[0]!.disabled = never
+  // A file too big to render at once shows raw; the switch still renders it.
+  const asRaw = never || isRaw(url.hash) || source.length > RENDERED_MAX_LENGTH
+  // The source shows while the parts of the rendered view load.
+  show(true)
+  if (asRaw) return place
+  wanted = true
+  raw.hidden = true
+  await prepare()
+  if (wanted) show(false)
+  if (host.isConnected) place()
+  return place
 }
 
 /** Show the place a fragment names, opening the sections around it. */
@@ -283,15 +311,14 @@ async function mountOwnPage(): Promise<void> {
   const source = document.getElementById(SOURCE_ID)
   if (!source) return
   const host = document.createElement(HOST_TAG)
-  await mount({
+  const place = await mount({
     host,
     source: source.textContent ?? '',
     url: new URL(location.href),
     setHash: (hash) => history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`),
   })
   source.replaceWith(host)
-  // The place a fragment names exists in the page from now.
-  scrollToPlace(host.shadowRoot!, location.hash)
+  place()
 }
 
 if (typeof document !== 'undefined') void mountOwnPage()

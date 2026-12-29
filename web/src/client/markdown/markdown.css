@@ -12,8 +12,10 @@
   -webkit-text-size-adjust: 100%;
 }
 
+/* It takes the focus when it opens, and draws no ring for it. */
 :host([data-layer]) {
   all: initial !important;
+  outline: none !important;
   position: fixed !important;
   inset: 0 !important;
   z-index: 2147483647 !important;
@@ -403,7 +405,7 @@ details[open] > summary {
 /* A finger has no hover. */
 @media (hover: none) {
   .md-copy,
-  .md-anchor {
+  .md-tapped > .md-anchor {
     opacity: 1;
   }
 }
