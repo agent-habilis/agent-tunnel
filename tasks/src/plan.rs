@@ -115,7 +115,7 @@ impl Plan {
             ) => {
                 self.steps.insert(Step::Web);
             }
-            ([_] | ["docs", ..], "md") => {}
+            ([_] | ["docs" | ".changeset", ..], "md") => {}
             _ => self.full = true,
         }
     }
@@ -174,6 +174,7 @@ mod tests {
             "deny.toml",
             "crates/new/src/lib.rs",
             "a-new-folder/file",
+            ".changeset/config.json",
             "crates/agent-tunnel-wasm/Cargo.lock",
             "crates/agent-tunnel/Cargo.toml",
         ] {
@@ -198,7 +199,7 @@ mod tests {
 
     #[test]
     fn prose_selects_no_step_of_its_own() {
-        let got = plan(&["README.md", "docs/pipe.md"]);
+        let got = plan(&["README.md", "docs/pipe.md", ".changeset/a_change.md"]);
         assert_eq!(got, Plan::default());
     }
 }

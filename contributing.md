@@ -185,8 +185,8 @@ The gate, in order:
 
 `cargo task ci --changed` runs only the steps that the diff against
 `origin/main` can change the result of (`tasks/src/plan.rs`). Only Rust sources
-of `crates/`, the code and images of `web/` and `e2e/`, and Markdown at the root
-and in `docs/` select part of the gate. Each other path selects the whole gate.
+of `crates/`, the code and images of `web/` and `e2e/`, and Markdown at the root,
+in `docs/` and in `.changeset/` select part of the gate. Each other path selects the whole gate.
 It stops if a source names a source of another part in a string
 (`tasks/src/guard.rs`). Run the whole gate before you push.
 
