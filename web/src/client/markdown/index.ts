@@ -5,6 +5,7 @@
  * not meet.
  */
 import { isRaw, targetId } from '../utils/markdown/address/index.ts'
+import { drawDiagrams } from './diagrams.ts'
 import { drawAlerts } from '../utils/markdown/alerts/index.ts'
 import { HOST_TAG, SOURCE_ID } from '../utils/markdown/assets/index.ts'
 import { FILE_LAYER_DROPPED, FILE_LAYER_LEFT } from '../utils/file-layers/index.ts'
@@ -25,7 +26,7 @@ import css from './markdown.css' with { type: 'text' }
 /** The custom properties of system.css, from the build. */
 declare const MARKDOWN_TOKENS: string
 /** Where the parser and the parts that only some files need are served, from the build. */
-declare const MARKDOWN_PARTS: { parser: string; emoji: string; yaml: string; highlight: string }
+declare const MARKDOWN_PARTS: { parser: string; emoji: string; yaml: string; highlight: string; diagrams: string }
 
 export type Options = {
   /** An element of the document that shows the file: this window's, or a frame's. */
@@ -46,13 +47,14 @@ type Extras = {
 
 const LANGUAGE = 'code[class^="language-"]'
 
+// Each by its full address, at run time: a part that does not load costs only itself.
+const load = <T>(part: string): Promise<T | null> =>
+  (import(new URL(part, import.meta.url).href) as Promise<T>).catch((error: unknown) => {
+    console.error(error)
+    return null
+  })
+
 async function extras({ html, frontMatter }: Parsed, source: string): Promise<Extras> {
-  // Each by its full address, at run time: a part that does not load costs only itself.
-  const load = <T>(part: string): Promise<T | null> =>
-    (import(new URL(part, import.meta.url).href) as Promise<T>).catch((error: unknown) => {
-      console.error(error)
-      return null
-    })
   const [emoji, yaml, highlight] = await Promise.all([
     hasShortcodes(source) ? load<typeof import('./parts/emoji.ts')>(MARKDOWN_PARTS.emoji) : undefined,
     frontMatter === null ? undefined : load<typeof import('./parts/yaml.ts')>(MARKDOWN_PARTS.yaml),
@@ -268,6 +270,13 @@ export async function mount(options: Options): Promise<() => void> {
         rendered = article(options, ready!.parsed, ready!.loaded)
         page.append(rendered)
         keptTop = keepPlace(root, host, url, mine.signal)
+        drawDiagrams(rendered, {
+          host,
+          load: () => load<typeof import('./parts/diagrams.ts')>(MARKDOWN_PARTS.diagrams),
+          signal: mine.signal,
+          note,
+          grew,
+        })
       } catch (error) {
         console.error(error)
         asRaw = true
@@ -308,10 +317,20 @@ export async function mount(options: Options): Promise<() => void> {
     scrollToPlace(root, hash)
   })
 
+  const scroller = () => (host.hasAttribute('data-layer') ? host : doc.scrollingElement!)
+  /** Where the last placing left the scroll. */
+  let placed: number | null = null
+  /** A diagram came in: back to the place, unless the reader has moved since. */
+  function grew(): void {
+    if (placed !== null && scroller().scrollTop === placed) place()
+  }
   const place = () => {
+    jump()
+    placed = scroller().scrollTop
+  }
+  const jump = () => {
     if (keptTop !== null) {
-      const scroller = host.hasAttribute('data-layer') ? host : doc.scrollingElement!
-      scroller.scrollTop = keptTop
+      scroller().scrollTop = keptTop
       return
     }
     scrollToPlace(root, url.hash)

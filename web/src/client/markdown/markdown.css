@@ -485,3 +485,37 @@ details[open] > summary {
 .hljs-strong {
   font-weight: 600;
 }
+
+.md-viewport {
+  overflow: auto;
+  text-align: center;
+}
+
+.md-viewport > img {
+  max-width: none;
+  height: auto;
+  vertical-align: top;
+}
+
+.md-viewport[data-zoomed] {
+  text-align: left;
+  cursor: grab;
+}
+
+.md-zoom {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 16px;
+}
+
+.md-zoom > button {
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-xs);
+  background: var(--bg3);
+  color: var(--label2);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+}

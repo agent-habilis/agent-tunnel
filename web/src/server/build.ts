@@ -79,27 +79,36 @@ async function designTokens(): Promise<string> {
   return tokens.join(';')
 }
 
-/** 1 bundle of client/markdown, whole: no chunk that 2 of them share. */
+type Built = { path: string; code: string }
+
+/**
+ * 1 bundle of client/markdown: the entry first, then the chunks it was split
+ * into, if `splitting`. Without it, whole: no chunk that 2 of them share.
+ */
 async function markdownBundle(
   entry: string,
   naming: string,
-  { define, conditions }: Pick<Parameters<typeof Bun.build>[0], 'define' | 'conditions'> = {},
-) {
+  options: Pick<Parameters<typeof Bun.build>[0], 'define' | 'conditions' | 'splitting'> = {},
+): Promise<[Built, ...Built[]]> {
   const result = await Bun.build({
     entrypoints: [path.join(CLIENT, 'markdown', entry)],
     target: 'browser',
     minify: true,
-    naming: { entry: naming },
-    define,
-    conditions,
+    naming: { entry: naming, chunk: 'diagram-[hash].[ext]' },
+    ...options,
   })
   if (!result.success) {
     for (const log of result.logs) console.error(log)
     throw new Error(`the bundle of markdown/${entry} failed`)
   }
-  const [output] = result.outputs
-  if (!output) throw new Error(`the bundle of markdown/${entry} is empty`)
-  return { path: `${OWN_DIRECTORY}${path.basename(output.path)}`, code: await output.text() }
+  const built = await Promise.all(
+    [...result.outputs]
+      .sort((a, b) => Number(b.kind === 'entry-point') - Number(a.kind === 'entry-point'))
+      .map(async (output) => ({ path: `${OWN_DIRECTORY}${path.basename(output.path)}`, code: await output.text() })),
+  )
+  const [first, ...chunks] = built
+  if (!first) throw new Error(`the bundle of markdown/${entry} is empty`)
+  return [first, ...chunks]
 }
 
 /**
@@ -111,16 +120,24 @@ async function markdownBundle(
  * files: it gets their addresses.
  */
 async function markdown(): Promise<Assets> {
-  const part = (name: string) => markdownBundle(`parts/${name}.ts`, `${name}-[hash].[ext]`)
+  const part = (name: string, splitting = false) => markdownBundle(`parts/${name}.ts`, `${name}-[hash].[ext]`, { splitting })
   // A worker has no `document`: not the packages' builds for a browser's page.
-  const [parser, emoji, yaml, highlight] = await Promise.all([
+  const [[parser], [emoji], [yaml], [highlight], diagrams] = await Promise.all([
     markdownBundle('parts/parser.ts', 'parser.[ext]', { conditions: ['worker'] }),
     part('emoji'),
     part('yaml'),
     part('highlight'),
+    // Split by kind of diagram: a file loads only what it draws.
+    part('diagrams', true),
   ])
-  const parts = { parser: parser.path, emoji: emoji.path, yaml: yaml.path, highlight: highlight.path }
-  const entry = await markdownBundle('index.ts', 'markdown.[ext]', {
+  const parts = {
+    parser: parser.path,
+    emoji: emoji.path,
+    yaml: yaml.path,
+    highlight: highlight.path,
+    diagrams: diagrams[0].path,
+  }
+  const [entry] = await markdownBundle('index.ts', 'markdown.[ext]', {
     define: {
       MARKDOWN_TOKENS: JSON.stringify(await designTokens()),
       MARKDOWN_PARTS: JSON.stringify(parts),
@@ -130,7 +147,7 @@ async function markdown(): Promise<Assets> {
   return {
     [MARKDOWN_ENTRY]: compressed(entry.code, JS),
     [parser.path]: compressed(parser.code, JS),
-    ...Object.fromEntries([emoji, yaml, highlight].map((each) => [each.path, compressed(each.code, immutable)])),
+    ...Object.fromEntries([emoji, yaml, highlight, ...diagrams].map((each) => [each.path, compressed(each.code, immutable)])),
   }
 }
 
