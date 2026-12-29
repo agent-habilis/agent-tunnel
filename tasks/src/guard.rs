@@ -47,7 +47,7 @@ fn reaches_across(file: &str, text: &str, prose: &[String]) -> bool {
                 line.contains(&format!(".rs{quote}"))
                     || prose.iter().any(|name| {
                         // A path to it, or the bare name.
-                        line.contains(&format!("../{name}{quote}"))
+                        line.contains(&format!("/{name}{quote}"))
                             || line.contains(&format!("{quote}{name}{quote}"))
                     })
             })
@@ -61,11 +61,29 @@ fn reaches_across(file: &str, text: &str, prose: &[String]) -> bool {
 fn includes_a_source_above(code: &str) -> bool {
     INCLUDES
         .iter()
-        .flat_map(|marker| code.match_indices(marker))
-        .filter_map(|(at, _)| code[at..].split('"').nth(1))
+        .flat_map(|marker| {
+            code.match_indices(marker)
+                .map(|(at, found)| argument(&code[at + found.len()..]))
+        })
+        .flat_map(|argument| argument.split('"').skip(1).step_by(2))
         .any(|path| {
             path.contains("..") && Path::new(path).extension().is_some_and(|one| one == "rs")
         })
+}
+
+/// The argument at the start of `rest`: up to the parenthesis that closes a
+/// macro, or the bracket that closes `#[path`.
+fn argument(rest: &str) -> &str {
+    let mut open = 0_usize;
+    let end = rest.find(|next| {
+        match next {
+            '(' => open += 1,
+            ')' => open = open.saturating_sub(1),
+            _ => {}
+        }
+        open == 0 && (next == ')' || next == ']')
+    });
+    &rest[..end.unwrap_or(rest.len())]
 }
 
 /// The names of the Markdown files that `plan.rs` gives no step.
@@ -231,6 +249,7 @@ mod tests {
         for text in [
             "#[path = \"../../agent-tunnel-proto/src/head.rs\"]",
             "include!(\"../other.rs\");",
+            "include!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../agent-tunnel/src/mime.rs\"));",
             "const A: &str = include_str!(\n    \"../../x/src/lib.rs\"\n);",
         ] {
             assert!(reaches_across(RUST, text, &names()), "{text}");
@@ -245,7 +264,11 @@ mod tests {
 
     #[test]
     fn a_typescript_string_that_names_prose_with_no_step_is_a_hit() {
-        for line in ["read('../../README.md')", "join(ROOT, \"pipe.md\")"] {
+        for line in [
+            "read('../../README.md')",
+            "join(ROOT, \"pipe.md\")",
+            "join(ROOT, 'docs/pipe.md')",
+        ] {
             assert!(reaches_across(TS, line, &names()), "{line}");
         }
         for line in ["answers.set('/notes.md', 1)", "open('f.md')"] {
