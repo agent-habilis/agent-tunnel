@@ -96,3 +96,15 @@ test('a slow layer shows a sign, and it goes with the layer', async () => {
   await ready('a')
   expect(doc.querySelector('progress')).toBe(null)
 })
+
+test('the focus goes into the layer, and back to the link that opened it', async () => {
+  const { doc, layers, ready } = setup()
+  const link = doc.createElement('a')
+  link.href = 'a'
+  doc.body.append(link)
+  layers.open('a', 'a', link)
+  await ready('a')
+  expect(doc.activeElement?.getAttribute('data-of')).toBe('a')
+  layers.hide()
+  expect(doc.activeElement).toBe(link)
+})

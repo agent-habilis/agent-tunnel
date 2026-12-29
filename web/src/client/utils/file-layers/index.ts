@@ -10,8 +10,11 @@ export const FILE_LAYER = 'agent-tunnel-file'
 export type Layer = { element: HTMLElement; ready: Promise<void> }
 
 export type Layers = {
-  /** A new history entry, `id`, for the file at `url`: what was ahead of it can not be reached now. */
-  open: (id: string, url: string) => void
+  /**
+   * A new history entry, `id`, for the file at `url`: what was ahead of it can
+   * not be reached now. The focus goes back to `opener` when the entry is left.
+   */
+  open: (id: string, url: string, opener?: HTMLElement) => void
   /** Back or Forward came to the entry `id`. */
   restore: (id: string, url: string) => void
   /** The entry is the page's own: no layer shows. */
@@ -36,8 +39,22 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   /** The entry the history is at; `null` for the page's own. */
   let at: string | null = null
   let pending: Pending | null = null
+  /** The entry whose layer shows. */
+  let shown: string | null = null
+  /** By entry: the link that opened it, in the layer or page under it. */
+  const openers = new Map<string, HTMLElement>()
+
+  /** Back to the link that left the entry `id`; `false` if it is gone. */
+  const focusBack = (id: string | undefined) => {
+    const opener = id === undefined ? undefined : openers.get(id)
+    if (!opener?.isConnected) return false
+    opener.focus({ preventScroll: true })
+    return true
+  }
 
   const cover = (element: HTMLElement, covered: boolean) => {
+    element.tabIndex = -1
+    element.style.outline = 'none'
     element.toggleAttribute('data-hidden', covered)
     element.inert = covered
     element.style.visibility = covered ? 'hidden' : 'visible'
@@ -71,7 +88,10 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     const element = kept.get(id)!
     kept.delete(id)
     kept.set(id, element)
+    const back = shown !== null && trail.indexOf(id) < trail.indexOf(shown)
     only(id)
+    shown = id
+    if (!back || !focusBack(trail[trail.indexOf(id) + 1])) element.focus({ preventScroll: true })
     for (const [key] of kept) {
       if (kept.size <= max) break
       if (key !== id) drop(key)
@@ -108,9 +128,13 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   }
 
   return {
-    open(id, url) {
+    open(id, url, opener) {
       const ahead = trail.splice(at === null ? 0 : trail.indexOf(at) + 1)
-      for (const gone of ahead) drop(gone)
+      for (const gone of ahead) {
+        drop(gone)
+        openers.delete(gone)
+      }
+      if (opener) openers.set(id, opener)
       trail.push(id)
       at = id
       load(id, url)
@@ -124,6 +148,8 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
       at = null
       cancel()
       only(null)
+      if (shown !== null) focusBack(trail[0])
+      shown = null
     },
   }
 }

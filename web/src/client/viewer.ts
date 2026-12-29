@@ -33,7 +33,7 @@ import { changedPaths, Fingerprint, ShownAnswers, type Used } from './utils/show
 import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
-import { newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
+import { fileName, newFrameId, SHARE_PREFIX, shellLinkFor, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -419,7 +419,7 @@ function isInPlaceState(state: unknown): state is InPlaceState {
 /** What a link to `url` shows in place: an image, text, or nothing (it opens as a link does). */
 function inPlaceKind(url: URL): 'image' | 'text' | 'markdown' | null {
   if (!siteRequest(url)) return null
-  const name = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
+  const name = fileName(url.pathname)
   if (name === '') return null
   return isMarkdownName(name) ? 'markdown' : pageKind(contentType(name))
 }
@@ -446,7 +446,7 @@ function fileLayer(view: Window, src: string, id: string, sync: () => void): Lay
     element.style.cursor = 'zoom-out'
     const image = doc.createElement('img')
     image.src = src
-    image.alt = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
+    image.alt = fileName(url.pathname)
     image.setAttribute('style', 'display:block;max-width:100%;max-height:100%;object-fit:contain')
     element.append(image)
     // A tap on the image goes back, as Back does.
@@ -501,7 +501,7 @@ function openFilesInPlace(view: Window, sync: () => void): void {
     event.preventDefault()
     const state: InPlaceState = { agentTunnelFile: url.href, layer: Math.random().toString(36).slice(2) }
     view.history.pushState(state, '', url.href)
-    layers.open(state.layer, url.href)
+    layers.open(state.layer, url.href, link)
     sync()
   })
   // Back closes it, Forward opens it again: the same document all along.
@@ -515,7 +515,8 @@ function openFilesInPlace(view: Window, sync: () => void): void {
 /** The text of `src` into `into`, through the frame's fetch: JSON indented, and past 2 MB cut. */
 async function fillText(view: Window, src: string, into: HTMLElement): Promise<void> {
   try {
-    const response = await view.fetch(src)
+    // The file as it is now, not a kept copy: a layer stays as it is drawn.
+    const response = await view.fetch(src, { cache: 'no-cache' })
     const text = await response.text()
     const cut = text.length > TEXT_PAGE_MAX_BYTES
     const shown = cut ? `${text.slice(0, TEXT_PAGE_MAX_BYTES)}\n\n… cut: the file is longer.` : text
@@ -545,8 +546,8 @@ async function fillMarkdown(view: Window, url: URL, id: string, layer: HTMLEleme
   // The page's own fetch first, so catch-up sees the file; a strict policy of that page may refuse it.
   const [response, renderer] = await Promise.all([
     view
-      .fetch(url.href)
-      .catch(() => fetch(url.href))
+      .fetch(url.href, { cache: 'no-cache' })
+      .catch(() => fetch(url.href, { cache: 'no-cache' }))
       .catch((error: unknown) => error as Error),
     // By a full address at run time: the file is not part of this bundle.
     (import(new URL(MARKDOWN_ENTRY, location.origin).href) as Promise<typeof import('./markdown/index.ts')>).catch(
@@ -570,7 +571,7 @@ async function fillMarkdown(view: Window, url: URL, id: string, layer: HTMLEleme
   if (!response.ok) return say(`${response.status}: the file did not open.`)
   const type = response.headers.get('content-type')
   // A server that renders its Markdown itself: its own page, as a load of this address shows it.
-  if (!isMarkdown(decodeURIComponent(url.pathname.split('/').at(-1) ?? ''), type)) return view.location.reload()
+  if (!isMarkdown(fileName(url.pathname), type)) return view.location.reload()
   const source = await response.text()
   if (!layer.isConnected) return
   // Too big to hold twice: the file itself, as a load of this address shows it.
