@@ -428,6 +428,57 @@ const middles = (page: Page) =>
     })`,
   );
 
+/**
+ * The first flat diagram's box narrowed by `by` px: the height it keeps before and after, and how
+ * far what was in its middle has moved, as a share of the drawing's width.
+ */
+const narrowed = (page: Page, by: number) =>
+  onShort<{ before: string; after: string; drift: number }>(
+    page,
+    `box.style.width = ''
+    return new Promise((resolve) => {
+      const frames = (then) => win.requestAnimationFrame(() => win.requestAnimationFrame(then))
+      const share = () => {
+        const at = image.getBoundingClientRect()
+        return (viewport.getBoundingClientRect().left + viewport.clientWidth / 2 - at.left) / at.width
+      }
+      frames(() => {
+        const before = viewport.style.height
+        const held = share()
+        box.style.width = (box.clientWidth - ${by}) + 'px'
+        frames(() => resolve({ before, after: viewport.style.height, drift: Math.abs(share() - held) }))
+      })
+    })`,
+  );
+
+/** A wide bar on what scrolls the file, as Windows' at a browser zoom under 100%: it sets no new height. */
+async function besideABar(page: Page) {
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 466, height: 678, deviceScaleFactor: 1, mobile: false });
+  await inFrame(
+    page,
+    `((root) => {
+      for (const [at, rule] of [[root, ':host'], [doc.head, 'html']]) {
+        const style = doc.createElement('style')
+        style.className = 'wide-bar'
+        style.textContent = rule + '::-webkit-scrollbar { width: 22px }'
+        at.append(style)
+      }
+    })(${ROOT})`,
+  );
+  await until("the file scrolls beside a 22 px bar", () =>
+    inFrame<boolean>(
+      page,
+      `((host) => (host.hasAttribute('data-layer') ? host.offsetWidth - host.clientWidth : win.innerWidth - doc.documentElement.clientWidth) === 22)(${ROOT}.host)`,
+    ),
+  );
+  await onShort(page, "if (minus.getAttribute('aria-disabled') === 'true') plus.click()");
+  const bar = await narrowed(page, 22);
+  assertEqual(bar.after, bar.before, "narrower by the bar, the zoomed box keeps its height");
+  assert(bar.drift < 0.005, `and what was in its middle (off by ${bar.drift} of the drawing)`);
+  await onShort(page, "box.style.width = ''");
+  await inFrame(page, `[doc, ${ROOT}].forEach((at) => at.querySelectorAll('.wide-bar').forEach((style) => style.remove()))`);
+}
+
 /** A screen that unfolds, and folds again. */
 async function unfolded(page: Page) {
   const size = async (width: number, height: number) => {
@@ -463,45 +514,9 @@ async function unfolded(page: Page) {
   await size(951, 669);
   await size(466, 678);
   await until("the place is in the middle again", async () => Math.abs((await share()) - moved) < 0.005);
-  // A page's scrollbar that comes or goes: a new height for it could bring it back, without end.
-  const narrowed = (by: number) =>
-    onShort<{ before: string; after: string; drift: number }>(
-      page,
-      `box.style.width = ''
-      return new Promise((resolve) => {
-        const frames = (then) => win.requestAnimationFrame(() => win.requestAnimationFrame(then))
-        const share = () => {
-          const at = image.getBoundingClientRect()
-          return (viewport.getBoundingClientRect().left + viewport.clientWidth / 2 - at.left) / at.width
-        }
-        frames(() => {
-          const before = viewport.style.height
-          const held = share()
-          box.style.width = (box.clientWidth - ${by}) + 'px'
-          frames(() => resolve({ before, after: viewport.style.height, drift: Math.abs(share() - held) }))
-        })
-      })`,
-    );
-  const fold = await narrowed(60);
+  const fold = await narrowed(page, 60);
   assert(fold.after !== fold.before, `60 px narrower, the zoomed box takes a new height (${fold.before})`);
-  // A wide bar on what scrolls the file, as Windows' at a browser zoom under 100%.
-  await page.send("Emulation.setDeviceMetricsOverride", { width: 466, height: 678, deviceScaleFactor: 1, mobile: false });
-  await inFrame(
-    page,
-    `((root) => {
-      const style = doc.createElement('style')
-      style.id = 'wide-bar'
-      style.textContent = ':host::-webkit-scrollbar, html::-webkit-scrollbar { width: 22px }'
-      root.append(style)
-    })(${ROOT})`,
-  );
-  await until("the file scrolls beside a 22 px bar", () =>
-    inFrame<boolean>(page, `((host) => host.offsetWidth - host.clientWidth === 22 || win.innerWidth - doc.documentElement.clientWidth === 22)(${ROOT}.host)`),
-  );
-  const bar = await narrowed(22);
-  assertEqual(bar.after, bar.before, "narrower by the bar, it keeps its height");
-  assert(bar.drift < 0.005, `and what was in its middle (off by ${bar.drift} of the drawing)`);
-  await inFrame(page, `${ROOT}.querySelector('#wide-bar').remove()`);
+  await besideABar(page);
   await onShort(page, "box.style.width = ''");
   await inFrame(page, `${ROOT}.querySelectorAll('.md-diagram button.md-minus').forEach((minus) => { for (let i = 0; i < 8; i++) minus.click() })`);
   await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
@@ -708,5 +723,14 @@ export default {
     await h1Is(page, "agent-tunnel fixture");
     await inFrame(page, `(() => { const a = doc.createElement('a'); a.href = 'long.md'; doc.body.append(a); a.click() })()`);
     await until("150 steps draw", async () => (await seen(page)).images === 1, 40_000);
+
+    ctx.log("a wide scrollbar beside a zoomed diagram, on the file's own page: its document scrolls it, not a layer");
+    await inFrame(page, "void win.location.assign(new URL('markdown/mermaid.md', win.location.href))");
+    await until(
+      "it draws on its own page",
+      () => inFrame<boolean>(page, `!doc.getElementById('agent-tunnel-file') && ${ROOT}?.querySelectorAll('.md-viewport > img').length > 3`),
+      40_000,
+    );
+    await besideABar(page);
   },
 } satisfies Scenario;

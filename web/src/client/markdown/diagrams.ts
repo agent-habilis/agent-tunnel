@@ -316,10 +316,10 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
    * page. Read each time: it changes with the reader's zoom, and the page may style it.
    */
   const pageBar = () => {
-    for (let at: Element | undefined = box; at; at = at.parentElement ?? (at.getRootNode() as ShadowRoot).host) {
-      if (at === doc.documentElement || at === doc.body) break
-      if (/auto|scroll/.test(view.getComputedStyle(at).overflowY)) return (at as HTMLElement).offsetWidth - at.clientWidth
-    }
+    // The layer over a page scrolls the file itself; a file on its own page scrolls with its document.
+    // A scroller of the file's own, a table's, is not the page's.
+    const host = (box.getRootNode() as ShadowRoot).host as HTMLElement
+    if (/auto|scroll/.test(view.getComputedStyle(host).overflowY)) return host.offsetWidth - host.clientWidth
     return view.innerWidth - doc.documentElement.clientWidth
   }
 
