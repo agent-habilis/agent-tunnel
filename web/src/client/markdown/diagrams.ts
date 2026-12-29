@@ -177,10 +177,10 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
   const copy = image.cloneNode() as HTMLImageElement
   copy.alt = ''
   glider.append(copy)
-  let gliding: { run: Animation; left: number; top: number } | null = null
+  let gliding: Animation | null = null
   const arrive = () => {
     if (!gliding) return
-    gliding.run.cancel()
+    gliding.cancel()
     gliding = null
     glider.hidden = true
     viewport.removeAttribute('data-gliding')
@@ -210,19 +210,12 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
       [{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` }, { transform: 'none' }],
       { duration: GLIDE_MS, easing: 'ease-out' },
     )
-    gliding = { run, left: viewport.scrollLeft, top: viewport.scrollTop }
+    gliding = run
     run.onfinish = arrive
   }
-  // A scroll or a gesture of the reader's goes on from the drawing itself.
-  viewport.addEventListener(
-    'scroll',
-    () => {
-      // Not the scroll of the press itself, whose event comes after it.
-      if (gliding && (viewport.scrollLeft !== gliding.left || viewport.scrollTop !== gliding.top)) arrive()
-    },
-    { signal },
-  )
-  for (const type of ['pointerdown', 'touchstart', 'wheel'] as const) {
+  // The reader's own input goes on from the drawing itself. Not a `scroll` event: Safari sends one
+  // for the scroll of the press itself, a pixel off what it first read back.
+  for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const) {
     viewport.addEventListener(type, arrive, { passive: true, signal })
   }
   let zoom = 1
