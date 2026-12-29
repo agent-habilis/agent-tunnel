@@ -9,7 +9,7 @@ use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::process::{self, Command, ExitStatus, Output, Stdio};
 use std::sync::{Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use std::{env, thread};
 
 /// `metadata` names 1 crate by path and the task runner, in a folder of the stand-in: `wasm` for
@@ -23,6 +23,7 @@ BEGIN {
     wasm = all ~ /agent-tunnel-wasm\/Cargo.toml/
     if (ARGV[1] == "metadata") {
         if (all !~ / --locked( |$)/) print all >> (dir "/unlocked.log")
+        print all >> (dir "/metadata.log")
         app = wasm ? "tab" : "app"
         printf "{\"target_directory\":\"%s/%s\",\"packages\":[", dir, wasm ? "wasm" : "target"
         printf "{\"name\":\"%s\",\"id\":\"path+%s\",\"source\":null},", app, app
@@ -46,6 +47,7 @@ BEGIN {
 /// Each folder has `FAKE_KIB` KiB, and it fails when that is not a number.
 const FAKE_DU: &str = r#"#!/usr/bin/awk -f
 BEGIN {
+    print ARGV[2] >> (ENVIRON["FAKE_DIR"] "/du.log")
     if (ENVIRON["FAKE_KIB"] + 0 < 0) exit 1
     printf "%s\t%s\n", ENVIRON["FAKE_KIB"], ARGV[2]
     exit
@@ -93,7 +95,9 @@ impl Fake {
         command
     }
 
+    /// A start that comes long enough after the last one to measure the folders.
     fn run(&self, task: &str, kib: &str) -> Output {
+        drop(fs::remove_file(self.dir.join("target/tasks.checked")));
         self.command(task, kib)
             .output()
             .expect("cargo builds the runner before this test")
@@ -237,7 +241,7 @@ fn a_cleanup_that_left_less_than_the_limit_does_not_move_it() {
 }
 
 #[test]
-fn a_folder_past_twice_its_limit_is_named_at_each_start() {
+fn a_folder_past_twice_its_limit_is_named_at_each_check() {
     let fake = Fake::new("twice");
     for start in ["with a cleanup", "without one"] {
         let output = fake.run("test", &(45_u64 << 20).to_string());
@@ -362,4 +366,107 @@ fn a_folder_that_another_task_uses_is_still_named_when_it_is_too_large() {
         "`cargo task dev` can hold the lock for hours: {printed}"
     );
     assert_eq!(fake.cleaned(), "", "a folder in use keeps its files");
+}
+
+/// The lines that the stand-ins wrote to `log` since the last call.
+fn calls(fake: &Fake, log: &str) -> usize {
+    let path = fake.dir.join(log);
+    let count = fs::read_to_string(&path)
+        .unwrap_or_default()
+        .lines()
+        .count();
+    drop(fs::remove_file(path));
+    count
+}
+
+/// A start with no change to the record of the last check.
+fn next_start(fake: &Fake) -> (usize, usize) {
+    let output = fake.command("test", "1").output();
+    assert!(
+        output.is_ok_and(|output| output.status.success()),
+        "the task runs"
+    );
+    (calls(fake, "du.log"), calls(fake, "metadata.log"))
+}
+
+#[test]
+fn a_start_soon_after_a_check_measures_no_folder() {
+    let fake = Fake::new("young");
+    assert_eq!(
+        next_start(&fake).0,
+        2,
+        "no record yet: 1 du for each folder"
+    );
+    assert_eq!(
+        next_start(&fake),
+        (0, 1),
+        "no du, and only the metadata call that names the folder of the lock"
+    );
+}
+
+#[test]
+fn an_old_check_or_one_from_the_future_is_done_again() {
+    let fake = Fake::new("old");
+    next_start(&fake);
+    let now = SystemTime::now();
+    for (when, at) in [
+        ("31 minutes ago", now - Duration::from_mins(31)),
+        ("in 1 hour", now + Duration::from_hours(1)),
+    ] {
+        File::options()
+            .write(true)
+            .open(fake.dir.join("target/tasks.checked"))
+            .and_then(|record| record.set_modified(at))
+            .expect("the last start left the record");
+        assert_eq!(next_start(&fake).0, 2, "checked {when}");
+        assert_eq!(next_start(&fake).0, 0, "that check counts from now");
+    }
+}
+
+#[test]
+fn a_record_that_cannot_be_written_warns_and_the_cleanup_still_runs() {
+    let fake = Fake::new("no-record");
+    // A folder with that name, and its change time is new, as after a full disk.
+    fs::create_dir(fake.dir.join("target/tasks.checked")).expect("the new folder is writable");
+    let output = fake
+        .command("test", PAST)
+        .output()
+        .expect("cargo builds the runner before this test");
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "a cleanup is no check: {errors}");
+    assert!(
+        errors.contains("the cleanup of the target folder"),
+        "{errors}"
+    );
+    assert_ne!(
+        fake.cleaned(),
+        "",
+        "a full disk is when the cleanup is needed most"
+    );
+}
+
+#[test]
+fn a_held_lock_moves_the_next_check_to_5_minutes_later() {
+    let fake = Fake::new("held");
+    let lock = fake.lock();
+    lock.lock_shared().expect("no other process has this file");
+    next_start(&fake);
+    drop(lock);
+    let pass = |minutes: u64| {
+        let record = File::options()
+            .write(true)
+            .open(fake.dir.join("target/tasks.checked"))
+            .expect("the last start left the record");
+        let at = record.metadata().and_then(|data| data.modified());
+        let earlier = at.expect("a file has a change time") - Duration::from_mins(minutes);
+        record.set_modified(earlier).expect("the file is open");
+    };
+    pass(4);
+    assert_eq!(next_start(&fake).0, 0, "4 minutes is too soon");
+    pass(2);
+    assert_eq!(
+        next_start(&fake).0,
+        2,
+        "no cleanup ran, so 6 minutes is enough"
+    );
 }
