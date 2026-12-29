@@ -126,8 +126,6 @@ async function drawOne(box: Element, block: Element, source: string, { host, loa
 const CORNER = 8
 /** How long a press of + or − takes to reach its size. */
 const GLIDE_MS = 200
-/** The least change of width that a zoomed drawing's box takes a new height for: more than a scrollbar. */
-const RESIZE_MIN = 20
 
 /** A point of the drawing, as a share of its width and height, and where on screen to put it. */
 type Anchor = { fx: number; fy: number; x: number; y: number }
@@ -313,6 +311,18 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     { signal },
   )
 
+  /**
+   * The room the bar of what scrolls the file takes now: 0 with none, or with one that lies over the
+   * page. Read each time: it changes with the reader's zoom, and the page may style it.
+   */
+  const pageBar = () => {
+    for (let at: Element | undefined = box; at; at = at.parentElement ?? (at.getRootNode() as ShadowRoot).host) {
+      if (at === doc.documentElement || at === doc.body) break
+      if (/auto|scroll/.test(view.getComputedStyle(at).overflowY)) return (at as HTMLElement).offsetWidth - at.clientWidth
+    }
+    return view.innerWidth - doc.documentElement.clientWidth
+  }
+
   // A screen that unfolds or turns: the height kept for a zoomed drawing is that of its fitted size,
   // which goes with the width, and a glide on its way has the old places.
   const resized = new view.ResizeObserver(() => {
@@ -325,7 +335,9 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     if (zoom === 1) return
     // Not for the width of a scrollbar: the height can bring the page's own scrollbar in, which takes
     // the box narrower, and the smaller height for that takes it out again, a step each frame.
-    if (Math.abs(now - sized) >= RESIZE_MIN) {
+    // A loop needs the bar in sight as it takes the box narrower, so it is measured then.
+    const bar = pageBar()
+    if (Math.abs(now - sized) >= (bar ? bar + 4 : 0)) {
       sized = now
       const fitted = (Math.min(viewport.offsetWidth, width) * image.naturalHeight) / image.naturalWidth
       viewport.style.height = `${fitted + parseFloat(view.getComputedStyle(viewport).paddingBottom)}px`

@@ -482,11 +482,26 @@ async function unfolded(page: Page) {
         })
       })`,
     );
-  const bar = await narrowed(17);
-  assertEqual(bar.after, bar.before, "17 px narrower, the zoomed box keeps its height");
-  assert(bar.drift < 0.005, `and what was in its middle (off by ${bar.drift} of the drawing)`);
   const fold = await narrowed(60);
-  assert(fold.after !== fold.before, `60 px narrower, it takes a new one (${fold.before})`);
+  assert(fold.after !== fold.before, `60 px narrower, the zoomed box takes a new height (${fold.before})`);
+  // A wide bar on what scrolls the file, as Windows' at a browser zoom under 100%.
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 466, height: 678, deviceScaleFactor: 1, mobile: false });
+  await inFrame(
+    page,
+    `((root) => {
+      const style = doc.createElement('style')
+      style.id = 'wide-bar'
+      style.textContent = ':host::-webkit-scrollbar, html::-webkit-scrollbar { width: 22px }'
+      root.append(style)
+    })(${ROOT})`,
+  );
+  await until("the file scrolls beside a 22 px bar", () =>
+    inFrame<boolean>(page, `((host) => host.offsetWidth - host.clientWidth === 22 || win.innerWidth - doc.documentElement.clientWidth === 22)(${ROOT}.host)`),
+  );
+  const bar = await narrowed(22);
+  assertEqual(bar.after, bar.before, "narrower by the bar, it keeps its height");
+  assert(bar.drift < 0.005, `and what was in its middle (off by ${bar.drift} of the drawing)`);
+  await inFrame(page, `${ROOT}.querySelector('#wide-bar').remove()`);
   await onShort(page, "box.style.width = ''");
   await inFrame(page, `${ROOT}.querySelectorAll('.md-diagram button.md-minus').forEach((minus) => { for (let i = 0; i < 8; i++) minus.click() })`);
   await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
