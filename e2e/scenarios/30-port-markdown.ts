@@ -86,8 +86,7 @@ export default {
     // As a tab the system drops: its page ends with no `pagehide`, and comes back by a reload.
     ctx.log("a tab that was killed keeps its frame");
     const before = await inFrame<string>(page, frameId);
-    void page.send("Page.crash");
-    await Bun.sleep(1000);
+    await page.crash();
     await page.send("Page.reload");
     await h1Is(page, "Rendered by the server");
     assertEqual(await inFrame<string>(page, frameId), before, "the same frame id");
