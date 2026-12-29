@@ -241,8 +241,13 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
   const middle = (): Anchor => {
     const { x, y } = centre()
     const anchor = anchorAt(x, y)
+    const { width, height } = image.getBoundingClientRect()
+    // A drawing the box shows whole is held by its own middle: the box's middle is lower, by the strip
+    // kept for the control, and past the end of a short drawing, which would ride up out of the box.
+    anchor.fy = height <= viewport.clientHeight ? 0.5 : Math.min(1, Math.max(0, anchor.fy))
     // A scroll moves by whole pixels: not corrected, each step would add to the error of the one before.
-    if (Math.abs(anchor.fx - 0.5) * image.getBoundingClientRect().width <= 1) anchor.fx = 0.5
+    if (Math.abs(anchor.fx - 0.5) * width <= 1) anchor.fx = 0.5
+    if (Math.abs(anchor.fy - 0.5) * height <= 1) anchor.fy = 0.5
     return anchor
   }
   const set = (next: number, anchor: Anchor, inMiddle = false) => {
