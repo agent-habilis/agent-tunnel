@@ -124,6 +124,8 @@ async function drawOne(box: Element, block: Element, source: string, { host, loa
 
 /** How far the zoom control is from the edges of its box. */
 const CORNER = 8
+/** How long a press of + or − takes to reach its size. */
+const GLIDE_MS = 200
 
 /** A point of the drawing, as a share of its width and height, and where on screen to put it. */
 type Anchor = { fx: number; fy: number; x: number; y: number }
@@ -166,6 +168,63 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     stepper.append(element)
     return element
   }
+  // What a press shows on its way: a copy of the image, over the box and out of its scroll, so it
+  // adds no scrollbar, and the image itself is already where it goes: every sum reads that.
+  const glider = doc.createElement('div')
+  glider.className = 'md-glide'
+  glider.setAttribute('aria-hidden', 'true')
+  glider.hidden = true
+  const copy = image.cloneNode() as HTMLImageElement
+  copy.alt = ''
+  glider.append(copy)
+  let gliding: { run: Animation; left: number; top: number } | null = null
+  const arrive = () => {
+    if (!gliding) return
+    gliding.run.cancel()
+    gliding = null
+    glider.hidden = true
+    viewport.removeAttribute('data-gliding')
+  }
+  /** Show the way from `from`, where the drawing was on screen, to where it now is. */
+  const glide = (from: DOMRect) => {
+    const to = image.getBoundingClientRect()
+    const around = box.getBoundingClientRect()
+    const rect = viewport.getBoundingClientRect()
+    const left = rect.left + viewport.clientLeft
+    const top = rect.top + viewport.clientTop
+    Object.assign(glider.style, {
+      left: `${left - around.left - box.clientLeft}px`,
+      top: `${top - around.top - box.clientTop}px`,
+      width: `${viewport.clientWidth}px`,
+      height: `${viewport.clientHeight}px`,
+    })
+    Object.assign(copy.style, {
+      left: `${to.left - left}px`,
+      top: `${to.top - top}px`,
+      width: `${to.width}px`,
+      height: `${to.height}px`,
+    })
+    glider.hidden = false
+    viewport.setAttribute('data-gliding', '')
+    const run = copy.animate(
+      [{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` }, { transform: 'none' }],
+      { duration: GLIDE_MS, easing: 'ease-out' },
+    )
+    gliding = { run, left: viewport.scrollLeft, top: viewport.scrollTop }
+    run.onfinish = arrive
+  }
+  // A scroll or a gesture of the reader's goes on from the drawing itself.
+  viewport.addEventListener(
+    'scroll',
+    () => {
+      // Not the scroll of the press itself, whose event comes after it.
+      if (gliding && (viewport.scrollLeft !== gliding.left || viewport.scrollTop !== gliding.top)) arrive()
+    },
+    { signal },
+  )
+  for (const type of ['pointerdown', 'touchstart', 'wheel'] as const) {
+    viewport.addEventListener(type, arrive, { passive: true, signal })
+  }
   let zoom = 1
   const anchorAt = (x: number, y: number): Anchor => {
     const rect = image.getBoundingClientRect()
@@ -187,6 +246,7 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     return anchor
   }
   const set = (next: number, anchor: Anchor, inMiddle = false) => {
+    arrive()
     const to = clampZoom(next)
     // The box keeps its height while the drawing grows in it.
     if (zoom === 1 && to > 1) viewport.style.height = `${viewport.getBoundingClientRect().height}px`
@@ -210,8 +270,14 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     plus.setAttribute('aria-disabled', String(zoom >= ZOOM_MAX))
     minus.setAttribute('aria-disabled', String(zoom <= 1))
   }
-  const plus = button('md-plus', 'Zoom in', () => set(zoom * 1.5, middle(), true))
-  const minus = button('md-minus', 'Zoom out', () => set(stepOut(zoom), middle(), true))
+  const press = (to: number) => {
+    // From what is on screen: the copy, when a press is still on its way.
+    const from = (gliding ? copy : image).getBoundingClientRect()
+    set(to, middle(), true)
+    if (!view.matchMedia('(prefers-reduced-motion: reduce)').matches) glide(from)
+  }
+  const plus = button('md-plus', 'Zoom in', () => press(zoom * 1.5))
+  const minus = button('md-minus', 'Zoom out', () => press(stepOut(zoom)))
   set(1, { fx: 0, fy: 0, x: 0, y: 0 })
 
   // At most 1 change for each frame, however many events a gesture sends.
@@ -282,5 +348,5 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
   )
   box.classList.add('md-diagram')
   box.querySelector(':scope > .md-copy')?.remove()
-  box.prepend(viewport, controls)
+  box.prepend(viewport, glider, controls)
 }

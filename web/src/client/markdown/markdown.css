@@ -525,6 +525,24 @@ details[open] > summary {
   cursor: grab;
 }
 
+/* While its copy is on the way to it. Unseen, and still read out. */
+.md-viewport[data-gliding] > img {
+  opacity: 0;
+}
+
+/* Over the box's view of the drawing, and clipped as it is. */
+.md-glide {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.md-glide > img {
+  position: absolute;
+  max-width: none;
+  transform-origin: 0 0;
+}
+
 /*
  * 1 capsule for + and −, floating in the corner of the diagram's box, its
  * halves with the icon of .icon-btn--sm of system.css.
