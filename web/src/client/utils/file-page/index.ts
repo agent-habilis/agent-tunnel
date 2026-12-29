@@ -76,7 +76,9 @@ export function markdownPage(name: string, text: string): string {
   return page(
     name,
     'text',
-    `<pre id="${SOURCE_ID}">\n${escape(text)}</pre><script type="module" src="${MARKDOWN_ENTRY}"></script>`,
+    // Unseen for 1 s, so no load or Back flashes it; then it shows, if no renderer came.
+    `<style>#${SOURCE_ID}{visibility:hidden;animation:reveal 0s 1s forwards}@keyframes reveal{to{visibility:visible}}</style>` +
+      `<pre id="${SOURCE_ID}">\n${escape(text)}</pre><script type="module" src="${MARKDOWN_ENTRY}"></script>`,
   )
 }
 
