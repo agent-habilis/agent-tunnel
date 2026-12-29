@@ -117,6 +117,11 @@ export default {
     await until("a heading link scrolls to its heading", () =>
       inView<boolean>("Math.abs(md.querySelector('#user-content-stop-20').getBoundingClientRect().top) < 100"),
     );
+    // An anchor with a `name` and no `id`, as old files have them.
+    await inView("(md.querySelector('a[href=\\'#old-anchor\\']').click(), true)");
+    await until("a link to a named anchor scrolls to it", () =>
+      inView<boolean>("Math.abs(md.querySelector('a[name=user-content-old-anchor]').getBoundingClientRect().top) < 100"),
+    );
     await own("details.md", "Collapsed sections");
     await inView("(md.querySelector('details').open = true)");
     await until("the open section is noted", () =>
