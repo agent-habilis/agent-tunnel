@@ -140,9 +140,8 @@ test('a layer that is removed says so', () => {
 
 test('a dropped layer keeps none of the links that were in it', async () => {
   const { doc, layers, ready } = setup(2)
-  let id = 'a'
-  layers.open(id, id)
-  await ready(id)
+  layers.open('a', 'a')
+  await ready('a')
   for (const next of ['b', 'c', 'd', 'e', 'f']) {
     // A link of the file that shows, in its shadow root, as a rendered one has it.
     const link = doc.createElement('a')
