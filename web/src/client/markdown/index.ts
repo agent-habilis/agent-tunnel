@@ -180,12 +180,32 @@ async function copy(button: HTMLButtonElement, view: Window): Promise<void> {
 type Kept = { open: boolean[]; top: number }
 
 /**
+ * Whether the reader is back at a file they were reading: its page was
+ * reloaded, or it is the first one of a shell that was. Asked once, as the page
+ * starts: a later file of the same frame is not.
+ */
+function wasReloaded(view: Window): boolean {
+  const [load] = view.performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  let shells = false
+  try {
+    const shell = view.top as (Window & { agentTunnelReloaded?: boolean }) | null
+    if (shell && shell !== view && shell.agentTunnelReloaded) {
+      shells = true
+      shell.agentTunnelReloaded = false
+    }
+  } catch {
+    // Kept apart from its shell: only its own reload counts.
+  }
+  return load?.type === 'reload' || shells
+}
+
+/**
  * A reload, as a change of the file on disk makes, keeps the sections the
  * reader opened or closed, and the scroll. By share and path: the frame of a
  * reload is another one. A reload draws the file's own page, so that alone
  * restores: returns the scroll to go back to. A layer only notes its place.
  */
-function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL, signal: AbortSignal): number | null {
+function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL, reloaded: boolean, signal: AbortSignal): number | null {
   const view = host.ownerDocument.defaultView!
   const site = siteRequest(url)
   const key = `agent-tunnel-md:${site ? `${site.hash}${site.path.split('?', 1)[0]}` : url.pathname}`
@@ -193,8 +213,7 @@ function keepPlace(root: ShadowRoot, host: HTMLElement, url: URL, signal: AbortS
   const layer = host.hasAttribute('data-layer')
   const scroller = () => (layer ? host : host.ownerDocument.scrollingElement!)
   try {
-    const reloaded = view.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-    const text = !layer && reloaded?.type === 'reload' ? view.sessionStorage.getItem(key) : null
+    const text = !layer && reloaded ? view.sessionStorage.getItem(key) : null
     const kept = text ? (JSON.parse(text) as Partial<Kept>) : null
     sections.forEach((section, i) => (section.open = kept?.open?.[i] ?? section.open))
     const save = () => {
@@ -236,6 +255,8 @@ export async function mount(options: Options): Promise<() => void> {
   const doc = host.ownerDocument
   const view = doc.defaultView!
   const root = host.attachShadow({ mode: 'open' })
+  // A layer keeps no place, and takes no page's turn.
+  const reloaded = !host.hasAttribute('data-layer') && wasReloaded(view)
 
   // A constructed sheet of the page's window: a `style-src` of the page does not stop it.
   const sheet = new view.CSSStyleSheet()
@@ -376,7 +397,7 @@ export async function mount(options: Options): Promise<() => void> {
         rendered.setAttribute('data-staged', '')
         rendered.inert = true
         page.append(rendered)
-        keptTop = keepPlace(root, host, url, mine.signal)
+        keptTop = keepPlace(root, host, url, reloaded, mine.signal)
         staged = settle(rendered)
       } catch (error) {
         console.error(error)

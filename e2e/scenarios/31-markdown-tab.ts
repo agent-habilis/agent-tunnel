@@ -9,7 +9,7 @@ import { assert, assertEqual, until } from "../lib/wait";
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"></head><body><h1>Files</h1>
 <p><a id="docs" href="docs/">docs</a></p></body></html>`;
 
-const A = `# First\n\n[second](b.md) [part](#far-away)\n\n![dot](dot.svg)\n\n${"filler\n\n".repeat(60)}## Far away\n\nend\n\n${"filler\n\n".repeat(60)}`;
+const A = `# First\n\n[second](b.md) [part](#far-away)\n\n<details><summary>more</summary>\n\nhidden\n\n</details>\n\n![dot](dot.svg)\n\n${"filler\n\n".repeat(60)}## Far away\n\nend\n\n${"filler\n\n".repeat(60)}`;
 const DOT = `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>`;
 
 /** The file the tab shows, in its own shell: its heading, whether the raw view shows, and the renderer's page. */
@@ -21,6 +21,59 @@ const view = <T>(tab: Page, expression: string) =>
 const shows = (tab: Page, title: string) =>
   until(`the tab renders ${title}`, () => view<boolean>(tab, `root.querySelector('.md h1')?.textContent === '${title}'`));
 
+const TOP = "root.host.ownerDocument.scrollingElement.scrollTop";
+const SEEN = "root.querySelector('.md') && !root.querySelector('.md[data-staged]')";
+
+/** How tall the file is in each frame where it is seen. */
+const HEIGHTS = `(() => {
+  const heights = window.__heights = []
+  const tick = () => {
+    requestAnimationFrame(tick)
+    const host = document.querySelector('agent-tunnel-md:not([data-layer])')
+    if (host?.shadowRoot?.querySelector('.md')?.checkVisibility({ visibilityProperty: true })) heights.push(document.scrollingElement.scrollHeight)
+  }
+  requestAnimationFrame(tick)
+})()`;
+
+/** A reload keeps the scroll and an opened section; a file tapped after it starts at its top. */
+async function placeKept(tab: Page, where: string) {
+  const scrollTo = (top: number) => view(tab, `(${TOP} = ${top}, true)`);
+  const at = (what: string) =>
+    until(`${what} ${where}`, () =>
+      view<boolean>(
+        tab,
+        `${SEEN} && (${what === "the place is back" ? `root.querySelector('details').open && ${TOP} === 900` : "true"})`,
+      ),
+    );
+  await at("the file is seen");
+  await view(tab, "(root.querySelector('details').open = true)");
+  await scrollTo(900);
+  await Bun.sleep(300);
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: HEIGHTS });
+  await tab.reload();
+  await at("the place is back");
+  await Bun.sleep(1000);
+  const heights = await inFrame<number[]>(tab, "win.__heights");
+  assertEqual(new Set(heights).size, 1, `1 height after the reload ${where} (${[...new Set(heights)]})`);
+
+  // The other file gets a kept place, as a layer over this one. Loaded then in
+  // the frame as a page of its own, it is not one the reader is back at.
+  await view(tab, "(root.querySelector('a[href$=\"/b.md\"]').click(), true)");
+  await shows(tab, "Second");
+  await at("the next file is seen");
+  await view(tab, "(root.host.scrollTop = 500, true)");
+  await Bun.sleep(300);
+  await tab.evaluate("history.back()");
+  await shows(tab, "First");
+  await inFrame(tab, "void win.location.assign(new URL('b.md', win.location.href))");
+  await shows(tab, "Second");
+  await at("the next file is seen");
+  await Bun.sleep(500);
+  assertEqual(await view(tab, TOP), 0, `a file loaded after a reload starts at its top ${where}`);
+  await tab.evaluate("history.back()");
+  await shows(tab, "First");
+}
+
 export default {
   name: "folder-markdown-tab",
   checks:
@@ -28,7 +81,12 @@ export default {
   async run(ctx) {
     const dir = ctx.folder("site", { "index.html": PAGE });
     mkdirSync(join(dir, "docs"));
-    for (const [name, text] of Object.entries({ "a.md": A, "b.md": "# Second\n", "dot.svg": DOT, "n.txt": "plain\n" })) {
+    for (const [name, text] of Object.entries({
+      "a.md": A,
+      "b.md": `# Second\n\n${"filler\n\n".repeat(60)}`,
+      "dot.svg": DOT,
+      "n.txt": "plain\n",
+    })) {
       writeFileSync(join(dir, "docs", name), text);
     }
     const provider = await ctx.provider("provider", ["folder", dir]);
@@ -81,6 +139,9 @@ export default {
     await until("the heading link scrolls", () => view<boolean>(tab, atHeading));
     await tab.reload();
     await until("a reload opens at the heading", () => view<boolean>(tab, atHeading));
+
+    ctx.log("a reload keeps the scroll and the opened section");
+    await placeKept(tab, "in the listing's tab");
 
     ctx.log("no load and no Back shows the source");
     // In every frame of every document of the tab, from its start.
@@ -138,6 +199,7 @@ export default {
     await linked.goto(await tab.evaluate<string>("location.origin + location.pathname"));
     await shows(linked, "First");
     await floatingStatus(linked, "opened by its shell link");
+    await placeKept(linked, "in a tab of its shell link");
 
     ctx.log("a link that can not connect yet shows a sign, not only black");
     await provider.stop();

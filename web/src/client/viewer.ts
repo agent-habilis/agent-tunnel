@@ -112,6 +112,13 @@ export function startViewer(frame: HTMLIFrameElement): void {
   if (element) ring = loadingSign(element)
   // Where a page in the frame finds it.
   Object.assign(window, { agentTunnelWait: ring })
+  // A reload of the shell loads the frame's page anew, which can not tell: the first one is told.
+  const [load] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  Object.assign(window, { agentTunnelReloaded: load?.type === 'reload' })
+  frame.addEventListener('load', () => {
+    // Not the empty page the frame starts with.
+    if (frame.getAttribute('src')) Object.assign(window, { agentTunnelReloaded: false })
+  })
   // A page that never ends it, as an old renderer from the browser's cache.
   frame.addEventListener('load', () => ring?.limit(BACKSTOP_MS))
   const frameId = tabFrameId(route.hash)
