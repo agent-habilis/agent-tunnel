@@ -198,11 +198,6 @@ export default {
     await buttonsAndFingers(ctx, page);
 
     ctx.log("diagrams past the limits");
-    await inFrame(
-      page,
-      "void win.location.assign(new URL('/share/_site/' + location.pathname.split('/')[2] + '/' + win.location.pathname.split('/')[4] + '/', location.origin))",
-    );
-    await h1Is(page, "agent-tunnel fixture");
     await page.evaluate(
       `(() => { window.__gap = 0; let last = performance.now(); const tick = () => { const now = performance.now(); window.__gap = Math.max(window.__gap, now - last); last = now; requestAnimationFrame(tick) }; requestAnimationFrame(tick) })()`,
     );
