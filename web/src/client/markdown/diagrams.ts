@@ -10,6 +10,7 @@ import {
   HEIGHT_MAX,
   SOURCE_MAX,
   standalone,
+  stepOut,
   tooSlow,
   ZOOM_MAX,
 } from '../utils/markdown/diagram/index.ts'
@@ -121,6 +122,9 @@ async function drawOne(box: Element, block: Element, source: string, { host, loa
   block.setAttribute('hidden', '')
 }
 
+/** How far the zoom control is from the edges of its box. */
+const CORNER = 8
+
 /** A point of the drawing, as a share of its width and height, and where on screen to put it. */
 type Anchor = { fx: number; fy: number; x: number; y: number }
 
@@ -190,11 +194,19 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     const { x, y } = inMiddle ? centre() : anchor
     const rect = image.getBoundingClientRect()
     viewport.scrollBy(rect.left + anchor.fx * rect.width - x, rect.top + anchor.fy * rect.height - y)
+    // Clear of a scrollbar that takes room, so its thumb can be had.
+    const across = viewport.offsetWidth - viewport.clientWidth
+    const down = viewport.offsetHeight - viewport.clientHeight
+    // Else the style sheet's corner: no `style` on the control.
+    if (across || down || controls.hasAttribute('style')) {
+      controls.style.right = across ? `${CORNER + across}px` : ''
+      controls.style.bottom = down ? `${CORNER + down}px` : ''
+    }
     plus.setAttribute('aria-disabled', String(zoom >= ZOOM_MAX))
     minus.setAttribute('aria-disabled', String(zoom <= 1))
   }
   const plus = button('md-icon md-plus', 'Zoom in', () => set(zoom * 1.5, middle(), true))
-  const minus = button('md-icon md-minus', 'Zoom out', () => set(zoom / 1.5, middle(), true))
+  const minus = button('md-icon md-minus', 'Zoom out', () => set(stepOut(zoom), middle(), true))
   set(1, { fx: 0, fy: 0, x: 0, y: 0 })
 
   // At most 1 change for each frame, however many events a gesture sends.
@@ -209,16 +221,14 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
     }
     next = { zoom: to, anchor }
   }
-  viewport.addEventListener(
-    'wheel',
-    (event) => {
-      // A pinch on a trackpad comes as a wheel with Control; a plain wheel scrolls.
-      if (!event.ctrlKey) return
-      event.preventDefault()
-      soon((next?.zoom ?? zoom) * Math.exp(-event.deltaY / 100), anchorAt(event.clientX, event.clientY))
-    },
-    { passive: false, signal },
-  )
+  const wheel = (event: WheelEvent) => {
+    // A pinch on a trackpad comes as a wheel with Control; a plain wheel scrolls.
+    if (!event.ctrlKey) return
+    event.preventDefault()
+    soon((next?.zoom ?? zoom) * Math.exp(-event.deltaY / 100), anchorAt(event.clientX, event.clientY))
+  }
+  // Over the control too, which lies on the drawing.
+  for (const over of [viewport, controls]) over.addEventListener('wheel', wheel, { passive: false, signal })
 
   // 2 fingers zoom and move the drawing; 1 is the browser's own scroll.
   let pinch: { ids: string; apart: number; zoom: number; fx: number; fy: number } | null = null
@@ -248,7 +258,7 @@ function zoomable(box: Element, image: HTMLImageElement, width: number, signal: 
   }
   // Safari zooms the page by its own gesture events, whatever `touch-action` says.
   for (const type of ['gesturestart', 'gesturechange']) {
-    viewport.addEventListener(type, (event) => event.preventDefault(), { signal })
+    for (const over of [viewport, controls]) over.addEventListener(type, (event) => event.preventDefault(), { signal })
   }
 
   // A mouse drags.

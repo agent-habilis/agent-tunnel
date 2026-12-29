@@ -57,8 +57,17 @@ export const SVG_MAX = 1024 * 1024
 /** The tallest drawing shown, in CSS pixels, at the width it fits to. */
 export const HEIGHT_MAX = 20_000
 
-/** A zoom between the fitted size and the largest; `1` when a step back lands next to it, as from a pinched zoom. */
+/**
+ * A press of − from `zoom`: from a pinched zoom it lands on the fitted size, not
+ * beside it. A pinch has no such step: its many small ones would never leave 1.
+ */
+export function stepOut(zoom: number): number {
+  const next = zoom / 1.5
+  return next < 1.05 ? 1 : next
+}
+
+/** A zoom between the fitted size and the largest; `1` when a step back lands next to it. */
 export function clampZoom(zoom: number): number {
   const clamped = Math.min(ZOOM_MAX, Math.max(1, zoom))
-  return clamped < 1.05 ? 1 : clamped
+  return clamped < 1.001 ? 1 : clamped
 }

@@ -518,19 +518,19 @@ details[open] > summary {
   cursor: grab;
 }
 
-/* 1 capsule for + and −, as `.segmented` of system.css, its halves with the icon of .icon-btn--sm. */
-.md-zoom {
+/*
+ * 1 capsule for + and −, floating in the corner of the diagram's box, its
+ * halves with the icon of .icon-btn--sm of system.css.
+ */
+.md-diagram {
   --control-sm: 24px;
   --half: 28px;
   --hit: 28px;
   --control-text: 0.8125rem;
-  display: flex;
-  justify-content: flex-end;
-  margin: var(--space-2) 0 16px;
 }
 
 @media (pointer: coarse) {
-  .md-zoom {
+  .md-diagram {
     --control-sm: 32px;
     --half: 44px;
     --hit: 44px;
@@ -538,6 +538,20 @@ details[open] > summary {
   }
 }
 
+/* Kept free under the fitted drawing, for the capsule. A zoomed drawing passes under it, and scrolls clear of it. */
+.md-viewport {
+  padding-bottom: calc(var(--control-sm) + 16px);
+}
+
+.md-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  /* 2 fingers, 1 of them here, are not the page's zoom. */
+  touch-action: none;
+}
+
+/* The glass of the floating status and the site bar (home.css): a dark fill and a rim of light. */
 .md-stepper {
   position: relative;
   display: inline-flex;
@@ -546,7 +560,43 @@ details[open] > summary {
   padding: 2px;
   gap: 2px;
   border-radius: var(--radius-pill);
-  background: var(--fill3);
+  background: color-mix(in srgb, var(--bg) 64%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(200%);
+  backdrop-filter: blur(12px) saturate(200%);
+  box-shadow:
+    inset 0 1px 2px rgb(255 255 255 / 0.06),
+    inset 0 -1px 2px rgb(255 255 255 / 0.04);
+}
+
+.md-stepper::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.18),
+    rgb(255 255 255 / 0.07) 30%,
+    rgb(255 255 255 / 0.06) 70%,
+    rgb(255 255 255 / 0.1)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .md-stepper {
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* Between the halves. */

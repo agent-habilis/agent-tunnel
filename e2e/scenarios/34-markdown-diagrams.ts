@@ -70,6 +70,77 @@ const row = (page: Page) =>
     })(${ROOT}.querySelector('.md-diagram'))`,
   );
 
+type Corner = {
+  right: number;
+  bottom: number;
+  box: number;
+  inside: boolean;
+  under: number;
+  below: number;
+};
+
+/**
+ * Where the zoom control of the first diagram is in its box: from its right and
+ * bottom edges, and how far the drawing reaches under its top.
+ */
+const corner = (page: Page) =>
+  inFrame<Corner>(
+    page,
+    `((box) => {
+      const around = box.getBoundingClientRect()
+      const capsule = box.querySelector('.md-stepper').getBoundingClientRect()
+      const image = box.querySelector('img').getBoundingClientRect()
+      const next = box.nextElementSibling.getBoundingClientRect()
+      return {
+        right: Math.round(around.right - capsule.right),
+        bottom: Math.round(around.bottom - capsule.bottom),
+        box: Math.round(around.height),
+        inside: capsule.top >= around.top && capsule.left >= around.left,
+        under: Math.round(Math.min(image.bottom, around.bottom) - capsule.top),
+        below: Math.round(next.top - around.bottom),
+      }
+    })(${ROOT}.querySelector('.md-diagram'))`,
+  );
+
+/** In the box's corner over a strip kept free; zoomed, over the drawing; at the end of a scroll, clear of it. */
+async function inItsCorner(page: Page) {
+  const fitted = await corner(page);
+  assertEqual([fitted.right, fitted.bottom, fitted.inside], [8, 8, true], "the control is in the corner of the box");
+  assert(fitted.under <= -8, `fitted, it covers no part of the drawing (${fitted.under})`);
+  assertEqual(fitted.below, 16, "and adds no row under the box");
+  for (let i = 0; i < 3; i++) await press(page, 0);
+  const zoomed = await corner(page);
+  assertEqual([zoomed.right, zoomed.bottom, zoomed.box], [8, 8, fitted.box], "zoomed, the box and the control stay");
+  assert(zoomed.under > 0, `the drawing passes under it (${zoomed.under})`);
+  const scrollTo = (where: string) =>
+    inFrame(page, `((viewport) => viewport.scrollTo(${where}))(${ROOT}.querySelector('.md-viewport'))`);
+  await scrollTo("viewport.scrollWidth, viewport.scrollHeight");
+  const end = await corner(page);
+  assertEqual([end.right, end.bottom], [8, 8], "a scroll does not move it");
+  assert(end.under <= 0, `and brings the drawing's corner clear of it (${end.under})`);
+  for (let i = 0; i < 4; i++) await press(page, 1);
+  assertEqual(await corner(page), fitted, "− ends at the same layout");
+}
+
+/** 30 small steps of a trackpad pinch, 1 for each frame, from the fitted size. */
+async function slowPinch(page: Page) {
+  const width = (await state(page)).width;
+  await inFrame(
+    page,
+    `(async (viewport) => {
+      const rect = viewport.getBoundingClientRect()
+      for (let i = 0; i < 30; i++) {
+        viewport.dispatchEvent(new win.WheelEvent('wheel', { ctrlKey: true, deltaY: -1, bubbles: true, cancelable: true, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }))
+        await new Promise((resolve) => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)))
+      }
+    })(${ROOT}.querySelector('.md-viewport'))`,
+  );
+  const after = (await state(page)).width;
+  assert(after > width * 1.25, `a slow pinch leaves the fitted size (${width} to ${after})`);
+  await press(page, 1);
+  assertEqual((await state(page)).width, width, "and − brings it back");
+}
+
 /** For each code box: whether it holds a drawing, and whether it has a Copy button. */
 const boxes = (page: Page) =>
   inFrame<[boolean, boolean][]>(
@@ -219,7 +290,9 @@ async function buttonsAndFingers(ctx: Context, page: Page) {
     "as tall as before, a finger's width",
   );
   assert(fitted.plus.right <= fitted.minus.left, "the 2 do not overlap");
-  assertEqual(fitted.fromRight, 0, "at the right");
+  assertEqual(fitted.fromRight, 8, "in the corner");
+  await inItsCorner(page);
+  await slowPinch(page);
   const { data } = (await page.send("Page.captureScreenshot")) as { data: string };
   writeFileSync(join(ctx.folder("shot", {}), "phone.png"), Buffer.from(data, "base64"));
 
