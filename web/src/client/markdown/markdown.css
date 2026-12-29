@@ -97,6 +97,8 @@ h3,
 h4,
 h5,
 h6 {
+  /* It holds the float of its link: floats that pass from heading to heading make layout quadratic. */
+  display: flow-root;
   margin: 24px 0 16px;
   font-family: var(--font-display);
   font-weight: 600;
