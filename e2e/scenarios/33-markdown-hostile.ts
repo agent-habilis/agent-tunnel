@@ -12,6 +12,8 @@ const used = (definition: string) => `${definition}${"a".repeat(32_000)}\n\n${"[
 const AT_ONCE: Record<string, { text: string; drawn: boolean }> = {
   title: { text: used('[x]: /u "'), drawn: false },
   address: { text: used("> [x]: /"), drawn: false },
+  // A line of `>` this far in goes on with a title.
+  quoted: { text: `[x]: /u "a\n     >\n${"a".repeat(32_000)}"\n\n${"[x]".repeat(11_000)}`, drawn: false },
   // A `/` closes no `div`, and an end tag closes its own name only.
   slash: { text: "<div/>\n".repeat(120), drawn: false },
   stray: { text: "<div></x>\n".repeat(120), drawn: false },

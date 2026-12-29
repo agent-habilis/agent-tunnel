@@ -13,13 +13,32 @@ export const CELLS_MAX = 500_000
 
 /** The marks of a quote or a list item at the start of a line, and its indent. */
 const CONTAINERS = /^[ \t]*(?:(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))[ \t]*)*/
-const BLANK = /^[ \t>]*$/
+/** Not a line of `>`: far enough in, it goes on with a title. */
+const BLANK = /^[ \t]*$/
 /** A whole definition on 1 line, so plain that the next `[` line can not be part of it. */
 const COMPLETE = /^\[[^[\]\\]*\]:[ \t]*(?:<[^<>\\]*>|[^ \t<\\][^ \t\\]*)(?:[ \t]+(?:"[^"\\]*"|'[^'\\]*'|\([^()\\]*\)))?[ \t]*$/
-/** A line a definition can start on: its label ends in `]:`, or goes on to the next line. */
-const START = /^\[(?:[^\]\\]|\\.)*(?:\]:|\\?$)/
+/** The longest label micromark takes, line endings not counted. */
+const LABEL_MAX = 999
 /** A line that can be the one under a table's head. */
 const DELIMITER = /^[ \t]*[|:][ \t|:-]*$|^[ \t]*-[ \t|:-]*$/
+
+/**
+ * A definition's label from `from` in `line`, `length` characters of it before:
+ * `'closed'` where it ends in `]:`, its length so far where it goes on, `null`
+ * where it can be no label.
+ */
+function label(line: string, from: number, length: number): 'closed' | number | null {
+  for (let at = from; at < line.length; at++, length++) {
+    if (line[at] === ']') return line[at + 1] === ':' ? 'closed' : null
+    if (line[at] === '[') return null
+    if (line[at] === '\\' && at + 1 < line.length) {
+      at++
+      length++
+    }
+    if (length >= LABEL_MAX) return null
+  }
+  return length
+}
 
 /** Whether `source` may parse to far more than it is. */
 export function expandsTooFar(source: string): boolean {
@@ -30,6 +49,8 @@ export function expandsTooFar(source: string): boolean {
   /** The length so far of such a block, and whether it is 1 whole line of its own. */
   let block = 0
   let whole = false
+  /** The length of the block's label while no `]:` ended it, `null` after. */
+  let open: number | null = null
   /** The columns of the widest table that may be open, and the cells of all of them. */
   let columns = 0
   let cells = 0
@@ -37,16 +58,34 @@ export function expandsTooFar(source: string): boolean {
     if (BLANK.test(line)) {
       block = columns = 0
       whole = false
+      open = null
       continue
     }
     cells += columns
     const text = line.replace(CONTAINERS, '')
     if (text.includes('-') && DELIMITER.test(text)) columns = Math.max(columns, text.split('|').length)
     if (whole && text.startsWith('[')) block = 0
-    const starts = block === 0 && START.test(text)
-    whole = starts && COMPLETE.test(text)
-    if (block > 0 || starts) block += line.length + 1
-    longest = Math.max(longest, block)
+    whole = false
+    if (open === null) {
+      // What follows a label: its address, its title, more lines.
+      if (block > 0) block += line.length + 1
+    } else {
+      const end = label(text, 0, open)
+      // No definition after all. The line that shows it may start 1 of its own.
+      if (end === null) block = 0
+      else block += line.length + 1
+      open = typeof end === 'number' ? end : null
+    }
+    if (block === 0 && text.startsWith('[')) {
+      const end = label(text, 1, 0)
+      if (end !== null) {
+        block = line.length + 1
+        open = typeof end === 'number' ? end : null
+        whole = COMPLETE.test(text)
+      }
+    }
+    // A block counts once its label has ended: it is no definition before.
+    if (open === null) longest = Math.max(longest, block)
   }
   return uses * longest > DEFINITIONS_MAX || cells > CELLS_MAX
 }

@@ -70,3 +70,50 @@ test('what passes does not expand far', () => {
   expect(expandsTooFar(text)).toBe(false)
   expect(parse(text).html.length).toBeLessThan(10_000_000)
 })
+
+const often = '[x]'.repeat(3000)
+const title = 'a'.repeat(8000)
+
+test('a line of `>` inside a title goes on with it', () => {
+  for (const quote of ['     >', '\t>', '      > >']) {
+    for (const [open, close] of [
+      ['"', '"'],
+      ['(', ')'],
+    ]) {
+      const source = `[x]: /u ${open}a\n${quote}\n${title}${close}\n\n${often}`
+      expect(parse(source).html.length).toBeGreaterThan(8_000_000)
+      expect(expandsTooFar(source)).toBe(true)
+    }
+  }
+})
+
+test('micromark takes no label of 1000 characters, or with a `[`', () => {
+  const linked = (label: string) => parse(`[${label}]: /u\n\n[${label}]`).html.includes('href="/u"')
+  expect([linked('a'.repeat(999)), linked('a'.repeat(1000)), linked('a[b'), linked('a\\[b')]).toEqual([true, false, false, true])
+  // Line endings are not counted.
+  expect(linked(Array(999).fill('a').join('\n'))).toBe(true)
+})
+
+test('a `[` that opens no label is no definition', () => {
+  const rows = '  { "id": 0, "tags": ["a", "b"], "pos": [0, 0] },\n'.repeat(300)
+  expect(expandsTooFar(`\`\`\`json\n[\n${rows}]\n\`\`\`\n`)).toBe(false)
+  expect(expandsTooFar(`[\n${'a] b\n'.repeat(4000)}\n${often}`)).toBe(false)
+  expect(expandsTooFar(`[\n${'word '.repeat(300)}\n${title}\n${often}`)).toBe(false)
+})
+
+test('the line that ends a label may start a definition of its own', () => {
+  expect(expandsTooFar(`[\n[x]: /u "${title}"\n\n${often}`)).toBe(true)
+  expect(expandsTooFar(`[a\n[x]: /u\n"${title}"\n\n${often}`)).toBe(true)
+})
+
+test('a definition in other shapes', () => {
+  const sound = [
+    `[x]: /u\n"${title}"`,
+    `[x\ny\nz]: /u "${title}"`,
+    `[x\\]y]: /u "${title}"`,
+    `[x]: /u "a\nlazy ${title}"`,
+    `[x]: /u "a\r${title}"`,
+    `[${'x'.repeat(999)}]: /u "${title}"`,
+  ]
+  for (const definition of sound) expect(expandsTooFar(`${definition}\n\n${often}`)).toBe(true)
+})
