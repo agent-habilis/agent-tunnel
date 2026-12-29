@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
+import { Window } from 'happy-dom'
 import { parse } from '../parse/index.ts'
-import { expandsTooFar, HTML_MAX_DEPTH, HTML_MAX_LENGTH, tooHeavy } from './index.ts'
+import { expandsTooFar, HTML_MAX_DEPTH, HTML_MAX_LENGTH, tooDeep, tooHeavy } from './index.ts'
 
 const many = HTML_MAX_DEPTH + 20
 
@@ -26,7 +27,11 @@ test('an end tag closes its own name only', () => {
 
 test('elements that do not nest, ended or not', () => {
   expect(tooHeavy('<a name="s1">'.repeat(many))).toBe(false)
-  expect(tooHeavy('<h1><h6><button><nobr><p><li>'.repeat(many))).toBe(false)
+  for (const run of ['<h1><h6>', '<li><p>text', '<dt><p><dd>', '<p><b>bold</b>', '<ul><li><p>a</p></ul>']) {
+    expect(tooHeavy(run.repeat(many * 3))).toBe(false)
+  }
+  expect(tooHeavy(`<table>${'<tr><th>a<td><b>b</b>'.repeat(many * 3)}</table>`)).toBe(false)
+  expect(tooHeavy(`<ul>${'<li><a href=x>a</a> <code>b</code><li><p>c'.repeat(many * 3)}</ul>`)).toBe(false)
   expect(tooHeavy('<em>'.repeat(many))).toBe(true)
 })
 
@@ -106,6 +111,22 @@ test('the line that ends a label may start a definition of its own', () => {
   expect(expandsTooFar(`[a\n[x]: /u\n"${title}"\n\n${often}`)).toBe(true)
 })
 
+test('changelogs with escapes, or an address on the next line, are not 1 definition', () => {
+  const versions = Array.from({ length: 800 }, (_, i) => i)
+  const uses = versions.map((v) => `- [${v}] change`).join('\n')
+  const list = (definition: (v: number) => string) => `${uses}\n\n${versions.map(definition).join('\n')}`
+  expect(expandsTooFar(list((v) => `[v\\_${v}]: https://example.com/compare/v${v} "the \\"${v}\\" one"`))).toBe(false)
+  expect(expandsTooFar(list((v) => `[v\\]${v}]: https://example.com/compare/v${v}`))).toBe(false)
+  expect(expandsTooFar(list((v) => `[${v}]:\n  https://example.com/compare/v${v}`))).toBe(false)
+})
+
+test('an address on the next line, with a title still open, goes on', () => {
+  const rows = '[y]: /u\n'.repeat(half / 8)
+  for (const start of ['[x]:\n/u "', '[x]:\n/u "a\\"', '[x]: /u "a\\']) {
+    expect(expandsTooFar(`${start}\n${rows}"\n\n${often}`)).toBe(true)
+  }
+})
+
 test('a definition in other shapes', () => {
   const sound = [
     `[x]: /u\n"${title}"`,
@@ -116,4 +137,47 @@ test('a definition in other shapes', () => {
     `[${'x'.repeat(999)}]: /u "${title}"`,
   ]
   for (const definition of sound) expect(expandsTooFar(`${definition}\n\n${often}`)).toBe(true)
+})
+
+test('what HTML reads as a comment, and no more than that', () => {
+  for (const bogus of ['<!x </div>', '<?x </div>', '<![CDATA[ </div>', '</ </div>', '<!DOCTYPE </div>']) {
+    expect(tooHeavy(`<div>${bogus}\n`.repeat(many))).toBe(true)
+  }
+  for (const comment of ['<!--x--!>', '<!-->', '<!--->']) {
+    expect(tooHeavy(`${comment}${'<div>'.repeat(many)}-->`)).toBe(true)
+  }
+  expect(tooHeavy(`<!--!>${'<div>'.repeat(many)}-->`)).toBe(false)
+})
+
+test('an unquoted value holds a `=` and a quote', () => {
+  expect(tooHeavy(`<div x==">${'<div>'.repeat(many)}`)).toBe(true)
+  expect(tooHeavy(`<div x=a"b>${'<div>'.repeat(many)}`)).toBe(true)
+  expect(tooHeavy(`<div ="a>${'<div>'.repeat(many)}`)).toBe(true)
+})
+
+test('what a next or an end tag does not reach', () => {
+  for (const run of [
+    '<li><h1>',
+    '<li><ul>',
+    '<div><table></div>',
+    '<div><object></div>',
+    '<div><select></div>',
+    '<div><template></div>',
+    '<table><td></div><table>',
+  ]) {
+    expect(tooHeavy(run.repeat(many))).toBe(true)
+  }
+})
+
+test('the depth of the nodes themselves, whatever the text showed', () => {
+  const doc = new Window().document as unknown as Document
+  const nested = (depth: number) => {
+    const fragment = doc.createDocumentFragment()
+    let at: Node = fragment
+    for (let i = 0; i < depth; i++) at = at.appendChild(doc.createElement('div'))
+    return fragment
+  }
+  expect(tooDeep(nested(HTML_MAX_DEPTH))).toBe(false)
+  expect(tooDeep(nested(HTML_MAX_DEPTH + 1))).toBe(true)
+  expect(tooDeep(nested(20_000))).toBe(true)
 })

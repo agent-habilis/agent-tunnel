@@ -1,3 +1,5 @@
+import type { Ring } from '../loading-sign/index.ts'
+
 /**
  * The files shown in place, over the page: 1 layer for each history entry, kept
  * once drawn. Back and Forward switch them in the same turn, with nothing to
@@ -23,19 +25,34 @@ export type Layers = {
   restore: (id: string, url: string) => void
   /** The entry is the page's own: no layer shows. */
   hide: () => void
+  /** A click on `element` is the viewer's own: it passes while a file loads. */
+  pass: (element: Element) => void
+  /** How many links are kept, to give the focus back to. */
+  held: () => number
 }
 
 type Options = {
   build: (id: string, url: string) => Layer
-  /** What shows over the page while a layer takes long. */
-  sign: () => HTMLElement
+  /** The loading ring, over the page while a layer takes long. */
+  sign: Ring | null
   max?: number
-  slowMs?: number
+  /** How long a load may keep clicks from the page. */
+  limitMs?: number
+  /** The reader clicked past a load of the entry `id`, which is dropped: the address is to be what it was. */
+  abandon?: (id: string) => void
 }
 
-type Pending = { id: string; layer: Layer; sign: HTMLElement | null; timer: ReturnType<typeof setTimeout> }
+type Pending = {
+  id: string
+  layer: Layer
+  /** A new entry's, not one come back to. */
+  opened: boolean
+  /** Past the limit: clicks pass. */
+  free: boolean
+  limit: ReturnType<typeof setTimeout>
+}
 
-export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 }: Options): Layers {
+export function fileLayers(doc: Document, { build, sign, max = 10, limitMs = 10_000, abandon }: Options): Layers {
   /** The drawn layers, the longest unused first. */
   const kept = new Map<string, HTMLElement>()
   /** The ids of the entries of files, in the order of the history. */
@@ -45,7 +62,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   let pending: Pending | null = null
   /** The entry whose layer shows. */
   let shown: string | null = null
-  /** By entry: the link that opened it, in the layer or page under it. */
+  /** By entry: the link that opened it, in the layer or page under it, while that is there. */
   const openers = new Map<string, HTMLElement>()
 
   /** Back to the link that left the entry `id`; `false` if it is gone. */
@@ -64,6 +81,12 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     leave(element)
     tell(element, FILE_LAYER_DROPPED)
     element?.remove()
+    // A link held in it would keep all of it.
+    for (const [id, opener] of openers) {
+      let node: Node | null = opener
+      while (node && node !== element) node = node.parentNode ?? (node as ShadowRoot).host ?? null
+      if (element && node === element) openers.delete(id)
+    }
   }
 
   const cover = (element: HTMLElement, covered: boolean) => {
@@ -85,12 +108,12 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   /** Stop waiting for the layer that is being drawn, if any. */
   const settle = () => {
     if (!pending) return
-    clearTimeout(pending.timer)
-    pending.sign?.remove()
+    clearTimeout(pending.limit)
     pending = null
   }
 
   const cancel = () => {
+    if (pending) sign?.drop()
     remove(pending?.layer.element)
     settle()
   }
@@ -113,7 +136,35 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     }
   }
 
-  const load = (id: string, url: string) => {
+  /** The link of `pass`. */
+  let through: EventTarget | null = null
+  // While a file loads, the address is already its own: a link of what is still
+  // on screen would resolve against it, and its controls would write on the new
+  // entry. Back is no click. A file may never come, so not without end.
+  doc.defaultView!.addEventListener(
+    'click',
+    (event) => {
+      if (!pending || event.target === through) return
+      // With a modifier it opens elsewhere, or saves.
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (!pending.free) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
+      // The reader goes on: what comes late must not cover where they went.
+      const { id, opened } = pending
+      cancel()
+      if (!opened) return
+      trail.splice(trail.indexOf(id), 1)
+      openers.delete(id)
+      at = shown
+      abandon?.(id)
+    },
+    true,
+  )
+
+  const load = (id: string, url: string, opened = false) => {
     if (pending?.id === id) return
     cancel()
     if (shown !== null && shown !== id) leave(kept.get(shown))
@@ -124,18 +175,23 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
     const mine: Pending = {
       id,
       layer,
-      sign: null,
-      timer: setTimeout(() => {
-        mine.sign = sign()
-        doc.body.append(mine.sign)
-      }, slowMs),
+      opened,
+      free: false,
+      limit: setTimeout(() => (mine.free = true), limitMs),
     }
     pending = mine
-    const done = () => {
+    sign?.start()
+    const show = () => {
       if (pending !== mine) return
       settle()
       kept.set(id, layer.element)
       reveal(id)
+    }
+    // Ready: it shows when the ring is gone, never under it.
+    const done = () => {
+      if (pending !== mine) return
+      if (sign) void sign.done().then(show)
+      else show()
     }
     void layer.ready.then(done, (error: unknown) => {
       console.error(error)
@@ -144,6 +200,8 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
   }
 
   return {
+    held: () => openers.size,
+    pass: (element) => (through = element),
     open(id, url, opener) {
       const ahead = trail.splice(at === null ? 0 : trail.indexOf(at) + 1)
       for (const gone of ahead) {
@@ -153,7 +211,7 @@ export function fileLayers(doc: Document, { build, sign, max = 10, slowMs = 300 
       if (opener) openers.set(id, opener)
       trail.push(id)
       at = id
-      load(id, url)
+      load(id, url, true)
     },
     restore(id, url) {
       if (!trail.includes(id)) trail.push(id)

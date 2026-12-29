@@ -3,14 +3,21 @@ import { Window } from 'happy-dom'
 
 import { FILE_LAYER, fileLayers, FILE_LAYER_DROPPED, FILE_LAYER_LEFT } from './index.ts'
 
-function setup(max = 10) {
+function setup(max = 10, options: { limitMs?: number; abandon?: (id: string) => void } = {}) {
   const doc = new Window().document as unknown as Document
   const built: string[] = []
   const finish = new Map<string, () => void>()
+  const ring: string[] = []
+  const sign = {
+    start: () => void ring.push('start'),
+    done: async () => void ring.push('done'),
+    drop: () => void ring.push('drop'),
+    limit: () => {},
+  }
   const layers = fileLayers(doc, {
     max,
-    slowMs: 1,
-    sign: () => doc.createElement('progress'),
+    ...options,
+    sign,
     build(id) {
       built.push(id)
       const element = doc.createElement('div')
@@ -24,7 +31,7 @@ function setup(max = 10) {
   }
   const shown = () => doc.getElementById(FILE_LAYER)?.dataset['of'] ?? null
   const inPage = () => [...doc.querySelectorAll('div')].map((element) => element.dataset['of'])
-  return { doc, layers, built, ready, shown, inPage }
+  return { doc, layers, built, ready, shown, inPage, finish, ring }
 }
 
 test('what shows stays until the next is drawn', async () => {
@@ -88,13 +95,30 @@ test('only so many are kept, and a dropped one is built again', async () => {
   expect([shown(), built]).toEqual(['a', ['a', 'b', 'c', 'a']])
 })
 
-test('a slow layer shows a sign, and it goes with the layer', async () => {
-  const { doc, layers, ready } = setup()
+test('a load starts the ring, and ends it as it shows or is left', async () => {
+  const { layers, ready, ring } = setup()
   layers.open('a', 'a')
-  await Bun.sleep(10)
-  expect(doc.querySelector('progress')).not.toBe(null)
+  expect(ring).toEqual(['start'])
   await ready('a')
-  expect(doc.querySelector('progress')).toBe(null)
+  expect(ring).toEqual(['start', 'done'])
+  layers.open('b', 'b')
+  layers.hide()
+  expect(ring).toEqual(['start', 'done', 'start', 'drop'])
+})
+
+test('what is ready waits for the ring to go', async () => {
+  const doc = new Window().document as unknown as Document
+  const gone = Promise.withResolvers<void>()
+  const layers = fileLayers(doc, {
+    sign: { start: () => {}, done: () => gone.promise, drop: () => {}, limit: () => {} },
+    build: () => ({ element: doc.createElement('div'), ready: Promise.resolve() }),
+  })
+  layers.open('a', 'a')
+  await Bun.sleep(0)
+  expect(doc.getElementById(FILE_LAYER)).toBe(null)
+  gone.resolve()
+  await Bun.sleep(0)
+  expect(doc.getElementById(FILE_LAYER)).not.toBe(null)
 })
 
 test('the focus goes into the layer, and back to the link that opened it', async () => {
@@ -136,4 +160,89 @@ test('a layer that is removed says so', () => {
   doc.querySelector('[data-of="a"]')!.addEventListener(FILE_LAYER_DROPPED, () => dropped++)
   layers.hide()
   expect(dropped).toBe(1)
+})
+
+test('a dropped layer keeps none of the links that were in it', async () => {
+  const { doc, layers, ready } = setup(2)
+  layers.open('a', 'a')
+  await ready('a')
+  for (const next of ['b', 'c', 'd', 'e', 'f']) {
+    // A link of the file that shows, in its shadow root, as a rendered one has it.
+    const link = doc.createElement('a')
+    const layer = doc.getElementById(FILE_LAYER)!
+    ;(layer.shadowRoot ?? layer.attachShadow({ mode: 'open' })).append(link)
+    layers.open(next, next, link)
+    await ready(next)
+  }
+  // 2 layers are kept: of the links that opened 5 files, 1 is still in one.
+  expect(layers.held()).toBe(1)
+})
+
+test('while a file loads, what is still on screen takes no click', async () => {
+  const { doc, layers, ready } = setup()
+  const clicks: boolean[] = []
+  const button = doc.createElement('button')
+  doc.body.append(button)
+  button.addEventListener('click', () => clicks.push(true))
+  const click = () => {
+    const event = new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true })
+    button.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  layers.open('a', 'a')
+  // Its own relative address would resolve against the file that loads.
+  expect(click()).toBe(true)
+  expect(clicks).toEqual([])
+  await ready('a')
+  expect(click()).toBe(false)
+  layers.open('b', 'b')
+  layers.restore('a', 'a')
+  // Back, during a load: at once as it was.
+  expect(click()).toBe(false)
+  expect(clicks).toHaveLength(2)
+})
+
+test('a file that never comes blocks clicks for a while only, and then does not cover what the reader went to', async () => {
+  const abandoned: string[] = []
+  const { doc, layers, ready, shown, finish } = setup(10, { limitMs: 20, abandon: (id: string) => abandoned.push(id) })
+  const button = doc.createElement('button')
+  doc.body.append(button)
+  const click = (more: Record<string, boolean> = {}) => {
+    const event = new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true, ...more })
+    button.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  layers.open('a', 'a')
+  expect(click()).toBe(true)
+  // With a modifier it opens elsewhere: it passes, and the file still loads.
+  expect(click({ metaKey: true })).toBe(false)
+  await Bun.sleep(30)
+  expect(abandoned).toEqual([])
+  expect(click()).toBe(false)
+  expect(abandoned).toEqual(['a'])
+  finish.get('a')!()
+  await ready('a')
+  expect(shown()).toBe(null)
+})
+
+test('a file that comes late, with no click since, shows', async () => {
+  const { layers, ready, shown } = setup(10, { limitMs: 1 })
+  layers.open('a', 'a')
+  await Bun.sleep(10)
+  await ready('a')
+  expect(shown()).toBe('a')
+})
+
+test('the click that saves a download passes while the page under it is drawn', () => {
+  const { doc, layers } = setup()
+  const link = doc.createElement('a')
+  doc.body.append(link)
+  layers.open('a', 'a')
+  const click = () => {
+    const event = new doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true })
+    link.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  layers.pass(link)
+  expect(click()).toBe(false)
 })

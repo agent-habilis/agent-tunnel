@@ -1,10 +1,10 @@
 import type { Scenario } from "../lib/scenario";
-import { h1Is, inFrame, tap } from "../lib/viewer";
-import { assertEqual, until } from "../lib/wait";
+import { floatingStatus, h1Is, inFrame, tap } from "../lib/viewer";
+import { assert, assertEqual, until } from "../lib/wait";
 
 const HOME = `<!doctype html><html><head><meta charset="utf-8"></head><body><h1>Port</h1>
 <style>div { display: none !important } * { color: rgb(1, 2, 3) !important }</style>
-<p><a id="md" href="doc.md">md</a></p><p><a id="html" href="rendered.md">html</a></p></body></html>`;
+<p><a id="md" href="doc.md">md</a></p><p><a id="tab" href="doc.md" target="_blank" rel="noopener">tab</a></p><p><a id="html" href="rendered.md">html</a></p></body></html>`;
 
 const root = (expression: string) =>
   `((root) => root && (${expression}))((doc.getElementById('agent-tunnel-file') ?? doc.querySelector('agent-tunnel-md'))?.shadowRoot)`;
@@ -29,7 +29,8 @@ export default {
     });
     await ctx.adopt(app);
     const provider = await ctx.provider("provider", ["port", String(app.port)]);
-    const page = await (await ctx.chrome("viewer")).page();
+    const chrome = await ctx.chrome("viewer");
+    const page = await chrome.page();
     await page.goto(provider.link);
     await h1Is(page, "Port");
 
@@ -53,7 +54,43 @@ export default {
 
     await inFrame(page, "win.history.back()");
     await h1Is(page, "Port");
+    await tap(page, "#tab");
+    const tab = await chrome.openedPage("/doc.md");
+    await tab.front();
+    await floatingStatus(tab, "in a tab the site's link opened");
+    await until("it renders there", () => inFrame<boolean>(tab, root("root.querySelector('.md h1')?.textContent === 'Doc'")));
+    await tab.send("Page.close");
+    await page.front();
+
+    // With `window.open`, the new tab begins with a copy of this one's storage.
+    ctx.log("a tab the site's script opened has a frame of its own");
+    const frameId = "win.location.pathname.split('/')[4]";
+    const ours = await inFrame<string>(page, frameId);
+    await page.send("Runtime.evaluate", {
+      expression: "void document.querySelector('#site').contentWindow.open('doc.md')",
+      userGesture: true,
+    });
+    const opened = await chrome.openedPage("/doc.md");
+    await opened.front();
+    await floatingStatus(opened, "in a tab the site's script opened");
+    const theirs = await inFrame<string>(opened, frameId);
+    assert(theirs !== ours, `2 shells, 2 frames (${theirs} and ${ours})`);
+    await opened.reload();
+    await floatingStatus(opened, "after its refresh");
+    assertEqual(await inFrame<string>(opened, frameId), theirs, "and it keeps its own");
+    await opened.send("Page.close");
+    await page.front();
     await tap(page, "#html");
     await h1Is(page, "Rendered by the server");
+
+    // As a tab the system drops: its page ends with no `pagehide`, and comes back by a reload.
+    ctx.log("a tab that was killed keeps its frame");
+    const before = await inFrame<string>(page, frameId);
+    await page.crash();
+    await page.send("Page.reload");
+    await h1Is(page, "Rendered by the server");
+    assertEqual(await inFrame<string>(page, frameId), before, "the same frame id");
+    await inFrame(page, "win.history.back()");
+    await h1Is(page, "Port");
   },
 } satisfies Scenario;

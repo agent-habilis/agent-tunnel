@@ -24,7 +24,12 @@ test('a value that holds itself ends', () => {
 
 test('aliases repeat neither cells nor text without end', () => {
   const keys = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`k${i}`, 'x'.repeat(1000)]))
-  const drawn = frontMatterTable({ a: Array(3000).fill(keys) }, doc)!
-  expect(drawn.querySelectorAll('th, td').length).toBeLessThan(4100)
-  expect(drawn.textContent!.length).toBeLessThanOrEqual(512 * 1024)
+  expect(table({ a: Array(3000).fill(keys) })).toBe(null)
+})
+
+test('a table that would drop a value or a part of one is no table', () => {
+  const map = (length: number) => Object.fromEntries(Array.from({ length }, (_, i) => [`k${i}`, 'v']))
+  expect(table(map(1000))).not.toBe(null)
+  expect(table(map(1001))).toBe(null)
+  expect(table({ a: 'x'.repeat(513 * 1024) })).toBe(null)
 })

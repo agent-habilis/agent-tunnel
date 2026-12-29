@@ -168,11 +168,28 @@ type Message = {
 /** The reply to `Runtime.evaluate`. */
 type Evaluated = { result: RemoteObject; exceptionDetails?: ExceptionDetails };
 
+/**
+ * How long a command may take to be answered. One that a dead or replaced page was sent never is,
+ * and a scenario that waits for it only learns at its own limit, with no word of what it waited for.
+ */
+const REPLY_MS = 60_000;
+
+/** `reply`, or an error that names `what` once it has not come in `REPLY_MS`. */
+function answered<T>(reply: Promise<T>, what: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const limit = setTimeout(() => reject(new Error(`no reply in ${REPLY_MS}ms: ${what}`)), REPLY_MS);
+    // A command that is not waited for must not keep the run alive.
+    limit.unref();
+    void reply.then(resolve, reject).finally(() => clearTimeout(limit));
+  });
+}
+
 /** 1 tab: `send` a command and wait for its result. Console output goes to the browser's log. */
 export class Page {
   private nextId = 1;
   private readonly pending = new Map<number, (message: Message) => void>();
   private onLoad: (() => void) | null = null;
+  private onCrash: (() => void) | null = null;
 
   private constructor(private readonly socket: WebSocket) {}
 
@@ -186,6 +203,7 @@ export class Page {
     socket.onmessage = (event) => {
       const message: Message = JSON.parse(String(event.data));
       if (message.method === "Page.loadEventFired") page.onLoad?.();
+      if (message.method === "Inspector.targetCrashed") page.onCrash?.();
       if (message.method === "Runtime.consoleAPICalled") {
         const text = (message.params?.args ?? []).map((arg) => arg.value ?? arg.description ?? "").join(" ");
         log(`console.${message.params?.type} | ${text}`);
@@ -204,11 +222,12 @@ export class Page {
   }
 
   send(method: string, params: object = {}): Promise<unknown> {
-    return new Promise((resolve, reject) => {
+    const reply = new Promise((resolve, reject) => {
       const id = this.nextId++;
       this.pending.set(id, (message) => (message.error ? reject(new Error(message.error.message)) : resolve(message.result)));
       this.socket.send(JSON.stringify({ id, method, params }));
     });
+    return answered(reply, `${method} ${JSON.stringify(params).slice(0, 160)}`);
   }
 
   /** Evaluate `expression` in the page, await a promise it returns, and return its value. */
@@ -229,8 +248,21 @@ export class Page {
   private async load(command: string, params: object = {}) {
     const loaded = new Promise<void>((resolve) => (this.onLoad = resolve));
     await this.send(command, params);
-    await loaded;
+    await answered(loaded, `the load after ${command}`);
     this.onLoad = null;
+  }
+
+  /**
+   * Kill the tab's process, and resolve once it is gone. A command sent before that may be lost
+   * with it, and is then never answered: the crash itself never is.
+   */
+  async crash() {
+    const gone = new Promise<void>((resolve) => (this.onCrash = resolve));
+    await this.send("Inspector.enable");
+    // Never answered, so not waited for.
+    this.socket.send(JSON.stringify({ id: this.nextId++, method: "Page.crash" }));
+    await answered(gone, "the crash of the tab");
+    this.onCrash = null;
   }
 
   navigate(url: string) {

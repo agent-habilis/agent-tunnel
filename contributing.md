@@ -49,6 +49,13 @@ Rules for a change there:
 
 - The sanitizer's allow list is the only door for the file's HTML. No pass
   sets `innerHTML`, and a pass that writes an address checks its scheme.
+- Maths is parsed in the worker (`utils/markdown/maths/syntax.ts`) into
+  `code` elements, and drawn on the page by KaTeX (`client/markdown/maths.ts`),
+  whose fonts we serve. The limits are in `utils/markdown/maths`.
+- A diagram is drawn by Mermaid on the page's thread and shown as an image
+  (`client/markdown/diagrams.ts`). The settings a file may not change are in
+  `parts/diagrams.ts`; the limits are in `utils/markdown/diagram`. A new
+  Mermaid version may bring a layout with no limit: time it before.
 - happy-dom tests the passes. The sanitizer counts only in a real browser:
   the `folder-markdown` scenarios.
 - A new feature goes in `utils/markdown/features`, with an example in

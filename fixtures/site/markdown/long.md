@@ -2,6 +2,7 @@
 
 # A long file
 
+- [An anchor with a `name`, as old files have them](#old-anchor)
 - [Stop 1](#stop-1)
 - [Stop 2](#stop-2)
 - [Stop 3](#stop-3)
@@ -88,6 +89,8 @@ Trains call here every 7 minutes. The shelter seats 21, and the next stop is a s
 ## Stop 14
 
 Trains call here every 8 minutes. The shelter seats 22, and the next stop is a short walk along the canal.
+
+<a name="old-anchor"></a>
 
 ## Stop 15
 

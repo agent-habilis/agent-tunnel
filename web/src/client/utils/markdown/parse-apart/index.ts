@@ -5,13 +5,15 @@
 import type { Parsed } from '../parse/index.ts'
 
 export const PARSE_LIMIT_MS = 5000
+/** For a reader who asks again for a file that was too slow: a slow phone, a long file. */
+export const PARSE_RETRY_MS = 30_000
 
 /**
  * Of the messages between the page and the parser. They are served apart, so
  * for a moment after a deploy 1 can be newer: then the file stays as text.
  * Raise it at any change of `Answer`.
  */
-export const PARSER_VERSION = 1
+export const PARSER_VERSION = 2
 
 export type Answer = { version: number } & (Parsed | { heavy: true })
 

@@ -50,8 +50,8 @@ export function splitSrcset(srcset: string): { address: string; descriptor: stri
     return found
   }
   while (at < srcset.length) {
-    take(/[\s,]*/y)
-    const address = take(/\S*/y)
+    take(/[\t\n\f\r ,]*/y)
+    const address = take(/[^\t\n\f\r ]*/y)
     if (address === '') break
     const bare = address.replace(/,+$/, '')
     const descriptor = bare === address ? take(/(?:\([^)]*\)?|[^,(])*/y).trim() : ''

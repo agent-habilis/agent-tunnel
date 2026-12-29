@@ -4,7 +4,7 @@
 // Each takes a viewer that shows the sample site's home, and leaves it on some other page.
 
 import type { Page } from "./chrome";
-import { click, h1Is, inFrame, shellPath, tap } from "./viewer";
+import { click, floatingStatus, h1Is, inFrame, shellPath, tap } from "./viewer";
 import { assert, assertEqual, until } from "./wait";
 
 type Log = (message: string) => void;
@@ -169,14 +169,13 @@ export async function checkListing(page: Page, opened: (suffix: string) => Promi
     "text/plain",
     "the tab gets the file itself, not a page about it",
   );
-  // A Markdown file gets its rendered page.
+  // A Markdown file shows rendered, in a shell of its own with the floating status.
   await tap(page, 'a[href="guide.md"]');
   const guide = await opened("/files/docs/guide.md");
   await until("the Markdown file shows rendered in its tab", () =>
-    guide.evaluate<boolean>(
-      `document.querySelector('agent-tunnel-md')?.shadowRoot?.querySelector('.md h1')?.textContent === 'Guide'`,
-    ),
+    inFrame<boolean>(guide, `doc.querySelector('agent-tunnel-md')?.shadowRoot?.querySelector('.md h1')?.textContent === 'Guide'`),
   );
+  await floatingStatus(guide, "in the Markdown file's tab");
   assertEqual(await shellPath(page), `${root}files/docs/`, "the listing stays where it was");
 }
 
