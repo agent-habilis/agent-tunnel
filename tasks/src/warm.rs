@@ -1,5 +1,6 @@
 //! A new checkout that builds no dependency again.
 
+use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf, absolute};
@@ -20,6 +21,7 @@ struct Copy {
     from: PathBuf,
     to: PathBuf,
     half: PathBuf,
+    crates: Vec<(PathBuf, BTreeSet<String>)>,
 }
 
 /// The records of the cleanup and the lock are of the folder that they are in.
@@ -44,22 +46,45 @@ pub(crate) fn run(sh: &Shell, checkout: &Path) -> TaskOutcome {
             return Err(format!("the checkout already has {taken}; delete it first").into());
         }
         if from.exists() {
+            // Read before a copy, so that a failure leaves no folder.
+            let crates = crates_of_both(sh, &checkout, workspace)?;
             copies.push(Copy {
                 workspace,
                 from,
                 to,
                 half,
+                crates,
             });
         }
     }
     // Each copy is ready before the first one gets its name.
     for copy in &copies {
-        prepare(sh, &checkout, copy)?;
+        prepare(sh, copy)?;
     }
     for copy in &copies {
         fs::rename(&copy.half, &copy.to)?;
     }
     Ok(())
+}
+
+/// The crates of the workspace, here and in `checkout`, each with its manifest. The copy holds
+/// builds of this checkout's crates, and can hold builds of a crate that was renamed or deleted
+/// here and that the other checkout still has.
+fn crates_of_both(
+    sh: &Shell,
+    checkout: &Path,
+    workspace: &Workspace,
+) -> Result<Vec<(PathBuf, BTreeSet<String>)>, Failure> {
+    [repo_root().as_path(), checkout]
+        .into_iter()
+        .map(|root| {
+            let manifest = root.join(workspace.folder).join("Cargo.toml");
+            let crates = local_crates(sh, &manifest, None).map_err(|error| {
+                format!("cannot read the crates of {}: {error}", root.display())
+            })?;
+            Ok((manifest, crates))
+        })
+        .collect()
 }
 
 fn own_manifest(workspace: &Workspace) -> PathBuf {
@@ -97,12 +122,13 @@ fn refuse_a_stranger(sh: &Shell, checkout: &Path) -> TaskOutcome {
 
 /// Cargo trusts the age of a file, so a copied build of this checkout's crates can count as one of
 /// the other checkout's, whose sources differ. The copy gets its name only without those crates.
-fn prepare(sh: &Shell, checkout: &Path, copy: &Copy) -> TaskOutcome {
+fn prepare(sh: &Shell, copy: &Copy) -> TaskOutcome {
     let Copy {
         workspace,
         from,
         to,
         half,
+        crates,
     } = copy;
     output::status("Warming", &to.display().to_string());
     // A clone on APFS and on Btrfs: it takes no time and no space.
@@ -116,18 +142,11 @@ fn prepare(sh: &Shell, checkout: &Path, copy: &Copy) -> TaskOutcome {
         sh.remove_path(half.join(record))?;
     }
     keep_what_clean_reaches(half, workspace.triple)?;
-    // The copy holds builds of this checkout's crates, and can hold builds of a crate that was
-    // renamed or deleted here and that the other checkout still has.
-    let manifests = [
-        own_manifest(workspace),
-        checkout.join(workspace.folder).join("Cargo.toml"),
-    ];
     // Not `--target-dir`: with it, cargo refuses a folder without its `CACHEDIR.TAG`.
     let _env = sh.push_env("CARGO_TARGET_DIR", half);
     let no_folder: [&OsStr; 0] = [];
-    for manifest in &manifests {
-        let crates = local_crates(sh, manifest, None)?;
-        remove_crates(sh, manifest, workspace.triple, &no_folder, &crates)?;
+    for (manifest, packages) in crates {
+        remove_crates(sh, manifest, workspace.triple, &no_folder, packages)?;
     }
     remove_outputs(half)?;
     if let Some(triple) = workspace.triple {

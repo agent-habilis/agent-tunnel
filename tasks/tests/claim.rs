@@ -27,6 +27,8 @@ BEGIN {
         print all >> (dir "/metadata.log")
         app = wasm ? "tab" : "app"
         at = index(all, "--manifest-path " dir "/new/") ? "new/" : ""
+        # As a lockfile that does not fit, or no network: only the list of all packages fails.
+        if (at != "" && ENVIRON["FAKE_NEW_UNREADABLE"] != "" && all !~ / --no-deps( |$)/) exit 101
         printf "{\"target_directory\":\"%s/%s%s\",\"packages\":[", dir, at, wasm ? "wasm" : "target"
         printf "{\"name\":\"%s\",\"id\":\"path+%s%s\",\"source\":null},", app, at, app
         printf "{\"name\":\"far\",\"id\":\"registry+far\",\"source\":\"registry\"},"
@@ -673,4 +675,19 @@ fn warm_says_that_this_checkout_is_the_source() {
         "{printed}"
     );
     assert!(!printed.contains("delete"), "{printed}");
+}
+
+#[test]
+fn warm_reads_the_crates_of_both_checkouts_before_it_copies() {
+    let (fake, new) = warm_fake("warm-unreadable");
+    let mut command = fake.command("warm", PAST);
+    command.arg(&new).env("FAKE_NEW_UNREADABLE", "1");
+    let output = command.output().expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{printed}");
+    assert!(
+        printed.contains("cannot read the crates of") && printed.contains("warm-unreadable/new"),
+        "{printed}"
+    );
+    assert!(!new.join("target.tmp").exists(), "nothing was copied");
 }
