@@ -743,4 +743,8 @@ fn warm_says_that_the_2_checkouts_share_the_target_folder() {
         !output.status.success() && printed.contains("share the target folder"),
         "{printed}"
     );
+    assert!(
+        printed.contains("nothing to warm") && !printed.contains("delete"),
+        "{printed}"
+    );
 }

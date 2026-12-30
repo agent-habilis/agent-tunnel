@@ -47,7 +47,10 @@ pub(crate) fn run(sh: &Shell, checkout: &Path) -> TaskOutcome {
         };
         if to == from {
             let shared = from.display();
-            return Err(format!("the 2 checkouts share the target folder {shared}").into());
+            return Err(format!(
+                "the 2 checkouts share the target folder {shared}: nothing to warm"
+            )
+            .into());
         }
         if let Some(link) = linked_folder(&from, 3)? {
             let link = link.display();
