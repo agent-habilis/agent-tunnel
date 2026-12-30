@@ -29,7 +29,12 @@ BEGIN {
         at = index(all, "--manifest-path " dir "/new/") ? "new/" : ""
         # As a lockfile that does not fit, or no network: only the list of all packages fails.
         if (at != "" && ENVIRON["FAKE_NEW_UNREADABLE"] != "" && all !~ / --no-deps( |$)/) exit 101
-        printf "{\"target_directory\":\"%s/%s%s\",\"packages\":[", dir, at, wasm ? "wasm" : "target"
+        target = at (wasm ? "wasm" : "target")
+        # As a shared `target-dir`, and as a cargo config that only the new checkout reads.
+        if (ENVIRON["FAKE_SHARED"] != "") target = wasm ? "wasm" : "target"
+        "/bin/pwd" | getline cwd
+        if (ENVIRON["FAKE_NEW_CONFIG"] != "" && cwd ~ /\/new(\/|$)/) target = "new/custom" (wasm ? "-wasm" : "")
+        printf "{\"target_directory\":\"%s/%s\",\"packages\":[", dir, target
         printf "{\"name\":\"%s\",\"id\":\"path+%s%s\",\"source\":null},", app, at, app
         printf "{\"name\":\"far\",\"id\":\"registry+far\",\"source\":\"registry\"},"
         printf "{\"name\":\"tasks\",\"id\":\"path+tasks\",\"source\":null}]}"
@@ -514,7 +519,7 @@ fn warm_fake(name: &str) -> (Fake, PathBuf) {
         fs::write(fake.dir.join(file), "").expect("the folder is writable");
     }
     let new = fake.dir.join("new");
-    fs::create_dir(&new).expect("the folder is writable");
+    fs::create_dir_all(new.join("crates/agent-tunnel-wasm")).expect("the folder is writable");
     (fake, new)
 }
 
@@ -687,4 +692,55 @@ fn warm_reads_the_crates_of_both_checkouts_before_it_copies() {
         "{printed}"
     );
     assert!(!new.join("target.tmp").exists(), "nothing was copied");
+}
+
+#[test]
+fn warm_refuses_a_target_folder_with_a_link_to_a_folder() {
+    for (name, link) in [
+        ("warm-link", "target"),
+        ("warm-link-profile", "target/debug"),
+    ] {
+        let (fake, new) = warm_fake(name);
+        let elsewhere = fake.dir.join("elsewhere");
+        fs::rename(fake.dir.join(link), &elsewhere).expect("the folder is writable");
+        symlink(&elsewhere, fake.dir.join(link)).expect("the folder is writable");
+        let program = fake.dir.join("target/debug/agent-tunnel");
+        let output = fake.command("warm", PAST).arg(&new).output();
+        let output = output.expect("the runner starts");
+        let printed = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            program.is_file(),
+            "{link}: warm removed a build of the source"
+        );
+        assert!(
+            !output.status.success() && printed.contains("is a link"),
+            "{link}: {printed}"
+        );
+        assert!(!new.join("target").exists(), "{link}");
+    }
+}
+
+#[test]
+fn warm_puts_the_copy_where_cargo_builds_in_the_new_checkout() {
+    let (fake, new) = warm_fake("warm-config");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).env("FAKE_NEW_CONFIG", "1").output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{printed}");
+    assert!(new.join("custom/debug/build/built").is_file(), "{printed}");
+    assert!(!new.join("target").exists());
+}
+
+#[test]
+fn warm_says_that_the_2_checkouts_share_the_target_folder() {
+    let (fake, new) = warm_fake("warm-shared");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).env("FAKE_SHARED", "1").output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && printed.contains("share the target folder"),
+        "{printed}"
+    );
 }
