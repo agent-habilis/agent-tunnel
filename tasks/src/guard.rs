@@ -14,13 +14,18 @@ use crate::util::{git, repo_root};
 /// What makes a Rust source compile the text of another file.
 const INCLUDES: [&str; 4] = ["#[path", "include!", "include_str!", "include_bytes!"];
 
-/// How a TypeScript source reads a file, or builds the path of one.
-const READERS: [&str; 5] = [
+/// How a TypeScript source reads a file, builds the path of one, or starts a process that can read
+/// one.
+const READERS: [&str; 9] = [
     "node:fs",
     "Bun.file",
     "import.meta.dir",
     "join(",
     "resolve(",
+    "Bun.spawn",
+    "node:child_process",
+    "from 'bun'",
+    "from \"bun\"",
 ];
 
 /// Whether the source at `file` names a source of another part in a string.
@@ -315,6 +320,10 @@ mod tests {
             "const ROOT = import.meta.dir",
             "join(ROOT, name)",
             "resolve(ROOT, name)",
+            "Bun.spawn(['cat', name])",
+            "import { execFile } from 'node:child_process'",
+            "import { $ } from 'bun'",
+            "import { spawn } from \"bun\"",
         ] {
             let text = format!("{reader}\nconst name = 'README.md'");
             assert!(reaches_across(TS, &text, &names()), "{text}");
