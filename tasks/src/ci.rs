@@ -60,9 +60,5 @@ pub(crate) fn run(sh: &Shell, plan: &Plan) -> TaskOutcome {
     if bun && plan.runs(Step::Web) {
         crate::web::run(sh)?;
     }
-
-    if plan.full {
-        crate::util::sweep_stale_artifacts(sh);
-    }
     Ok(())
 }

@@ -27,21 +27,28 @@ jobs:
         with:
           persist-credentials: false
 
+      # The cache key of rust-cache skips the root Cargo.toml, and a full match saves nothing.
+      - id: profiles
+        run: echo "hash=$(awk '/^\[/{p=/^\[profile\./} p && !/^(#|$)/' Cargo.toml | sha256sum | cut -c1-8)" >> "$GITHUB_OUTPUT"
+
       # Reads rust-toolchain.toml (the nightly, clippy, rustfmt and the wasm32
       # target): do not duplicate the version here. The wasm client is a
       # workspace of its own, so its build is cached apart.
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
+          cache-key: ${{ steps.profiles.outputs.hash }}
           cache-workspaces: |
             .
             crates/agent-tunnel-wasm
+          # A cache of a pull request is a second copy that only that pull request reads.
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Prebuilt binaries: `cargo install` would compile each for minutes.
       # cargo-deny is pinned, so a new release does not change the gate
       # without a commit.
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny@0.20.2,cargo-sweep
+          tool: cargo-deny@0.20.2
 
       # The version is `packageManager` in the root package.json.
       - uses: oven-sh/setup-bun@v2
@@ -97,8 +104,15 @@ jobs:
         with:
           persist-credentials: false
 
+      # The cache key of rust-cache skips the root Cargo.toml, and a full match saves nothing.
+      - id: profiles
+        run: echo "hash=$(awk '/^\[/{p=/^\[profile\./} p && !/^(#|$)/' Cargo.toml | sha256sum | cut -c1-8)" >> "$GITHUB_OUTPUT"
+
       # Reads rust-toolchain.toml; Kani brings the nightly it pins itself.
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache-key: ${{ steps.profiles.outputs.hash }}
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Cache Kani
         id: kani-cache

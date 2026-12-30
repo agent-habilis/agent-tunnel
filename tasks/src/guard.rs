@@ -14,6 +14,15 @@ use crate::util::{git, repo_root};
 /// What makes a Rust source compile the text of another file.
 const INCLUDES: [&str; 4] = ["#[path", "include!", "include_str!", "include_bytes!"];
 
+/// How a TypeScript source reads a file, or builds the path of one.
+const READERS: [&str; 5] = [
+    "node:fs",
+    "Bun.file",
+    "import.meta.dir",
+    "join(",
+    "resolve(",
+];
+
 /// Whether the source at `file` names a source of another part in a string.
 /// Coarse, with no parser: a person decides what a hit means. `prose` are the
 /// names of the Markdown files that select no step.
@@ -43,18 +52,26 @@ fn reaches_across(file: &str, text: &str, prose: &[String]) -> bool {
                     || is_a_source_above(string)
             }) || includes_a_source_above(&code.join(" "))
         }
-        "ts" | "tsx" => code.iter().any(|line| {
-            ['\'', '"', '`'].iter().any(|quote| {
-                line.contains(&format!(".rs{quote}"))
-                    || prose.iter().any(|name| {
-                        // A path to it, or the bare name.
-                        line.contains(&format!("/{name}{quote}"))
-                            || line.contains(&format!("{quote}{name}{quote}"))
-                    })
-            })
-        }),
+        "ts" | "tsx" => typescript_reaches_across(&code, prose),
         _ => false,
     }
+}
+
+/// A bare prose name is no proof of a read: the web app shows Markdown, so `README.md` is also
+/// plain data. It counts only in a source that can reach a file. A path to prose always counts.
+fn typescript_reaches_across(code: &[&str], prose: &[String]) -> bool {
+    let reads = code
+        .iter()
+        .any(|line| READERS.iter().any(|reader| line.contains(reader)));
+    code.iter().any(|line| {
+        ['\'', '"', '`'].iter().any(|quote| {
+            line.contains(&format!(".rs{quote}"))
+                || prose.iter().any(|name| {
+                    line.contains(&format!("/{name}{quote}"))
+                        || reads && line.contains(&format!("{quote}{name}{quote}"))
+                })
+        })
+    })
 }
 
 /// An include or a `#[path` of a Rust source that is above this one: that of
@@ -280,6 +297,27 @@ mod tests {
             "include_str!(\"../../fixtures/a.json\")",
         ] {
             assert!(!reaches_across(RUST, text, &names()), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_bare_prose_name_in_a_source_that_reads_nothing_is_no_hit() {
+        let text = "import { isMarkdown } from './index.ts'\n\
+                    expect(isMarkdown('README.md', 'text/markdown')).toBe(true)";
+        assert!(!reaches_across(TS, text, &names()), "{text}");
+    }
+
+    #[test]
+    fn a_bare_prose_name_in_a_source_that_can_read_a_file_is_a_hit() {
+        for reader in [
+            "import { readFile } from 'node:fs/promises'",
+            "await Bun.file(name).text()",
+            "const ROOT = import.meta.dir",
+            "join(ROOT, name)",
+            "resolve(ROOT, name)",
+        ] {
+            let text = format!("{reader}\nconst name = 'README.md'");
+            assert!(reaches_across(TS, &text, &names()), "{text}");
         }
     }
 

@@ -98,11 +98,3 @@ pub(crate) fn wasm_clang(sh: &Shell) -> Option<String> {
         .ok()?;
     (!version.contains("Apple clang")).then(|| "clang".to_owned())
 }
-
-/// Prune `target/` artifacts not touched in the last week. Best-effort:
-/// installs `cargo-sweep` on demand and never aborts the calling task.
-pub(crate) fn sweep_stale_artifacts(sh: &Shell) {
-    ensure_installed(sh, "cargo-sweep", &["sweep", "--version"]);
-    output::status("Pruning", "build artifacts older than 7 days");
-    let _ = cmd!(sh, "cargo sweep --time 7").quiet().run();
-}

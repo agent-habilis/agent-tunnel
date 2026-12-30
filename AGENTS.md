@@ -45,6 +45,9 @@ What the fast steps do not check:
 What makes the next build slow: `cargo clean`, a new target folder, other
 `RUSTFLAGS`, or another profile such as `--release`.
 
+A direct `cargo` or `bun` command takes no lock, so the cleanup that a second
+`cargo task` runs can remove files under it.
+
 If a result is red, run only the red test again, by its name, with step 1.
 
 The integration tests are in `crates/agent-tunnel/tests/` (`pipe`, `serve`,

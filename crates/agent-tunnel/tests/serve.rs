@@ -7,14 +7,16 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
+use agent_tunnel::http_acceptor::HttpAcceptor;
 use agent_tunnel::origin::Origin;
 use agent_tunnel::path;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
 use agent_tunnel::signal_acceptor;
 use agent_tunnel::site::Site;
 use agent_tunnel_proto::{HTTP_ALPN, RequestHead, ResponseHead, encode_head, read_head};
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use brotli_decompressor::Decompressor;
 use flate2::read::GzDecoder;
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{Connection, presets};
@@ -120,6 +122,66 @@ async fn a_native_client_gets_files_over_quic() -> Result<()> {
 
     connection.close(0u32.into(), b"done");
     Ok(provider.shutdown().await?)
+}
+
+#[tokio::test]
+async fn a_client_with_no_webrtc_path_gets_its_first_answer_at_once() -> Result<()> {
+    let dir = fixture()?;
+    let provider = provider(dir.path()).await?;
+
+    let client = Endpoint::builder(presets::Minimal)
+        .relay_mode(RelayMode::Disabled)
+        .bind()
+        .await?;
+    let connection = client
+        .connect(provider.endpoint().addr(), HTTP_ALPN)
+        .await?;
+
+    let connected = Instant::now();
+    let (head, _) = get(&connection, "/").await?;
+    let waited = connected.elapsed();
+    assert_eq!(
+        head.status, 200,
+        "no wait for the path label stands before the answer"
+    );
+    assert!(
+        waited < Duration::from_secs(2),
+        "the path label held the first answer back for {waited:?}"
+    );
+
+    connection.close(0u32.into(), b"done");
+    Ok(provider.shutdown().await?)
+}
+
+#[tokio::test]
+async fn a_client_that_leaves_before_the_path_settles_ends_the_accept_at_once() -> Result<()> {
+    use habilis_network_iroh_webrtc_transport::iroh::protocol::ProtocolHandler as _;
+
+    let dir = fixture()?;
+    let server = Endpoint::builder(presets::Minimal)
+        .relay_mode(RelayMode::Disabled)
+        .alpns(vec![HTTP_ALPN.to_vec()])
+        .bind()
+        .await?;
+    let client = Endpoint::builder(presets::Minimal)
+        .relay_mode(RelayMode::Disabled)
+        .bind()
+        .await?;
+    let handle = WebRtcHandle::new(WebRtcTransport::new(server.id()));
+    let acceptor = HttpAcceptor::new(Origin::Folder(Site::open(dir.path())?), handle, None);
+    let incoming = async { anyhow::Ok(server.accept().await.context("a client")?.await?) };
+    let dialed = async { anyhow::Ok(client.connect(server.addr(), HTTP_ALPN).await?) };
+    let (accepted, connection) = tokio::try_join!(incoming, dialed)?;
+    connection.close(0u32.into(), b"gone");
+
+    let started = Instant::now();
+    acceptor.accept(accepted).await?;
+    let waited = started.elapsed();
+    assert!(
+        waited < Duration::from_secs(2),
+        "the accept of a client that left ran {waited:?}"
+    );
+    Ok(())
 }
 
 fn header<'a>(head: &'a ResponseHead, name: &str) -> Option<&'a str> {
@@ -337,7 +399,7 @@ async fn a_client_finds_the_provider_by_id_alone() -> Result<()> {
         .address_lookup(PkarrResolver::n0_dns())
         .bind()
         .await?;
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let connection = client
         .connect(EndpointAddr::new(provider.endpoint().id()), HTTP_ALPN)
         .await?;

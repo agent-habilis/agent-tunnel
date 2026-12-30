@@ -26,13 +26,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # The cache key of rust-cache skips the root Cargo.toml, and a full match saves nothing.
+      - id: profiles
+        run: echo "hash=$(awk '/^\[/{p=/^\[profile\./} p && !/^(#|$)/' Cargo.toml | sha256sum | cut -c1-8)" >> "$GITHUB_OUTPUT"
+
       # The toolchain, components and the wasm32 target from rust-toolchain.toml. The wasm
       # crate is a workspace of its own, so its build is cached apart.
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
+          cache-key: ${{ steps.profiles.outputs.hash }}
           cache-workspaces: |
             .
             crates/agent-tunnel-wasm
+          # A cache of a pull request is a second copy that only that pull request reads.
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The version is `packageManager` in the root package.json.
       - uses: oven-sh/setup-bun@v2
