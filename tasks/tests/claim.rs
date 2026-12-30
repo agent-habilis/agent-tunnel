@@ -72,18 +72,15 @@ printf "%s\n%s\n", $at =~ /stranger$/ ? "/other/.git" : "/here/.git", $at;
 "#;
 
 /// Each folder has `FAKE_KIB` KiB, and it fails when that is not a number.
-const FAKE_DU: &str = r#"#!/usr/bin/awk -f
-BEGIN {
-    print ARGV[2] >> (ENVIRON["FAKE_DIR"] "/du.log")
-    # As `du`: without -H, a link that it is given has no size.
-    if (ARGV[1] !~ /H/ && system("/bin/test -L \"" ARGV[2] "\"") == 0) {
-        printf "0\t%s\n", ARGV[2]
-        exit
-    }
-    if (ENVIRON["FAKE_KIB"] + 0 < 0) exit 1
-    printf "%s\t%s\n", ENVIRON["FAKE_KIB"], ARGV[2]
-    exit
-}
+const FAKE_DU: &str = r#"#!/usr/bin/perl
+# Not awk: an `awk` reads the -sk of `du` as an option of its own.
+my ($flags, $folder) = @ARGV;
+open(my $log, ">>", "$ENV{FAKE_DIR}/du.log") or die;
+print $log "$folder\n";
+# As `du`: without -H, a link that it is given has no size.
+if (-l $folder && $flags !~ /H/) { print "0\t$folder\n"; exit }
+exit 1 if $ENV{FAKE_KIB} < 0;
+print "$ENV{FAKE_KIB}\t$folder\n";
 "#;
 
 /// 30 GiB, past the limit.
