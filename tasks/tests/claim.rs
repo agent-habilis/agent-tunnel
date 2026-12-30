@@ -28,7 +28,7 @@ BEGIN {
         app = wasm ? "tab" : "app"
         at = index(all, "--manifest-path " dir "/new/") ? "new/" : ""
         printf "{\"target_directory\":\"%s/%s%s\",\"packages\":[", dir, at, wasm ? "wasm" : "target"
-        printf "{\"name\":\"%s\",\"id\":\"path+%s\",\"source\":null},", app, app
+        printf "{\"name\":\"%s\",\"id\":\"path+%s%s\",\"source\":null},", app, at, app
         printf "{\"name\":\"far\",\"id\":\"registry+far\",\"source\":\"registry\"},"
         printf "{\"name\":\"tasks\",\"id\":\"path+tasks\",\"source\":null}]}"
         exit
@@ -47,6 +47,16 @@ BEGIN {
     if (ENVIRON["FAKE_STAY"] != "") {
         system("/usr/bin/touch " dir "/started; exec /bin/sleep 60")
     }
+    exit
+}
+"#;
+
+/// Each checkout shares 1 repository, but for one with the name `stranger`.
+const FAKE_GIT: &str = r#"#!/usr/bin/awk -f
+BEGIN {
+    # awk takes the -C before the path as an option of its own.
+    for (i = 1; i < ARGC; i++) if (ARGV[i] ~ /^\//) at = ARGV[i]
+    printf "%s\n%s\n", at ~ /stranger$/ ? "/other/.git" : "/here/.git", at
     exit
 }
 "#;
@@ -483,6 +493,13 @@ fn a_held_lock_moves_the_next_check_to_5_minutes_later() {
 fn warm_fake(name: &str) -> (Fake, PathBuf) {
     let fake = Fake::new(name);
     symlink("/bin/cp", fake.dir.join("cp")).expect("the folder is writable");
+    let git = fake.dir.join("git");
+    fs::write(&git, FAKE_GIT).expect("the folder is writable");
+    fs::set_permissions(&git, fs::Permissions::from_mode(0o755))
+        .expect("this process owns the file");
+    for record in ["tasks.cleaned", "tasks.checked"] {
+        fs::write(fake.dir.join("target").join(record), "1").expect("the folder is writable");
+    }
     for folder in ["target/debug", "target/kani", "wasm/wasm32-unknown-unknown"] {
         fs::create_dir_all(fake.dir.join(folder)).expect("the folder is writable");
         fs::write(fake.dir.join(folder).join("built"), "").expect("the folder is writable");
@@ -508,14 +525,20 @@ fn warm_gives_a_checkout_the_build_without_the_crates_of_this_repository() {
         !new.join("target/kani").exists(),
         "`cargo clean` does not reach it"
     );
-    assert!(!new.join("target.warming").exists());
+    assert!(!new.join("target.tmp").exists());
+    for record in ["tasks.lock", "tasks.cleaned", "tasks.checked"] {
+        assert!(
+            !new.join("target").join(record).exists(),
+            "{record} is of the source"
+        );
+    }
     let log = fake.cleaned();
     let wasm = "--target wasm32-unknown-unknown -p path+tab -p path+tasks";
     for expected in [
-        "--profile dev -p path+app -p path+tasks in new/target.warming",
-        "--profile release -p path+app -p path+tasks in new/target.warming",
-        &format!("--profile dev {wasm} in new/wasm.warming"),
-        &format!("--profile release {wasm} in new/wasm.warming"),
+        "--profile dev -p path+app -p path+tasks in new/target.tmp",
+        "--profile release -p path+app -p path+tasks in new/target.tmp",
+        &format!("--profile dev {wasm} in new/wasm.tmp"),
+        &format!("--profile release {wasm} in new/wasm.tmp"),
     ] {
         assert!(log.contains(expected), "{expected}: {log}");
     }
@@ -574,4 +597,40 @@ fn warm_waits_while_a_task_uses_the_folder_that_it_copies() {
     lock.unlock().expect("this test holds the lock");
     assert!(runner.wait().expect("the runner is a child").success());
     assert!(new.join("target/debug/built").is_file());
+}
+
+#[test]
+fn warm_refuses_a_folder_that_is_no_checkout_of_this_repository() {
+    let (fake, _) = warm_fake("warm-stranger");
+    let stranger = fake.dir.join("stranger");
+    fs::create_dir(&stranger).expect("the folder is writable");
+    let output = fake
+        .command("warm", PAST)
+        .arg(&stranger)
+        .output()
+        .expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && printed.contains("no checkout of this repository"),
+        "{printed}"
+    );
+    assert!(!stranger.join("target").exists());
+}
+
+#[test]
+fn warm_names_the_folder_of_a_run_that_stopped_and_keeps_it() {
+    let (fake, new) = warm_fake("warm-half");
+    fs::create_dir(new.join("target.tmp")).expect("the folder is writable");
+    let output = fake
+        .command("warm", PAST)
+        .arg(&new)
+        .output()
+        .expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && printed.contains("new/target.tmp"),
+        "{printed}"
+    );
+    assert!(new.join("target.tmp").is_dir(), "a person deletes it");
+    assert!(!new.join("target").exists());
 }
