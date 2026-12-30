@@ -1,5 +1,8 @@
 //! The tools a task needs: whether they are here, and getting them.
 
+use std::fs;
+use std::path::Path;
+
 use xshell::{Shell, cmd};
 
 use crate::TaskOutcome;
@@ -39,8 +42,8 @@ const BUN_MINIMUM: (u32, u32) = (1, 5);
 
 /// Make the repo's Bun workspace ready: a recent enough Bun, and the root
 /// `node_modules` (the type declarations of Bun, its only dev dependency).
-/// The install runs on a cold checkout only, so the network stays off the
-/// critical path of a gate that otherwise needs none.
+/// The install runs on a cold checkout and after a change of `bun.lock` only, so the network stays
+/// off the critical path of a gate that otherwise needs none.
 pub(crate) fn bun_workspace(sh: &Shell) -> TaskOutcome {
     let version = cmd!(sh, "bun --version").quiet().read()?;
     let mut parts = version.trim().split('.').map(str::parse::<u32>);
@@ -56,10 +59,25 @@ pub(crate) fn bun_workspace(sh: &Shell) -> TaskOutcome {
         .into());
     }
     let _guard = sh.push_dir(repo_root());
-    if !sh.path_exists("node_modules") {
+    install_if_stale(&repo_root(), || {
         output::status("Installing", "the Bun workspace");
         cmd!(sh, "bun install --frozen-lockfile").quiet().run()?;
+        Ok(())
+    })
+}
+
+/// The lockfile of the last install is kept in `node_modules`, so that an install that failed or
+/// never ran leaves none.
+fn install_if_stale(root: &Path, install: impl FnOnce() -> TaskOutcome) -> TaskOutcome {
+    let lock = fs::read(root.join("bun.lock"))?;
+    let modules = root.join("node_modules");
+    let installed = modules.join(".tasks-bun.lock");
+    if fs::read(&installed).is_ok_and(|last| last == lock) {
+        return Ok(());
     }
+    install()?;
+    fs::create_dir_all(&modules)?;
+    fs::write(installed, lock)?;
     Ok(())
 }
 
@@ -97,4 +115,36 @@ pub(crate) fn wasm_clang(sh: &Shell) -> Option<String> {
         .read()
         .ok()?;
     (!version.contains("Apple clang")).then(|| "clang".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, process};
+
+    use super::install_if_stale;
+
+    #[test]
+    fn the_install_runs_again_only_when_the_lockfile_changed() {
+        let root = env::temp_dir().join(format!("tasks-install-{}", process::id()));
+        fs::create_dir(&root).expect("an old folder could hold another lockfile");
+        let mut installed = [false; 5];
+        let starts = [
+            ("a", false),
+            ("a", false),
+            ("b", true),
+            ("b", false),
+            ("b", false),
+        ];
+        for (slot, (lock, fails)) in installed.iter_mut().zip(starts) {
+            fs::write(root.join("bun.lock"), lock).expect("the new folder is writable");
+            let install = || {
+                *slot = true;
+                fs::create_dir_all(root.join("node_modules"))?;
+                (!fails).then_some(()).ok_or_else(|| "no network".into())
+            };
+            assert_eq!(install_if_stale(&root, install).is_err(), fails);
+        }
+        fs::remove_dir_all(&root).expect("this test made the folder");
+        assert_eq!(installed, [true, false, true, true, false]);
+    }
 }

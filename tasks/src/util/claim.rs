@@ -39,12 +39,12 @@ pub(crate) enum Claim {
 }
 
 /// A workspace of this repository, and what its builds leave in its target folder.
-struct Workspace {
-    folder: &'static str,
-    triple: Option<&'static str>,
+pub(crate) struct Workspace {
+    pub(crate) folder: &'static str,
+    pub(crate) triple: Option<&'static str>,
 }
 
-const WORKSPACES: [Workspace; 2] = [
+pub(crate) const WORKSPACES: [Workspace; 2] = [
     Workspace {
         folder: "",
         triple: None,
@@ -75,7 +75,7 @@ fn warn(error: &dyn Error) {
 
 fn lock_target(sh: &Shell, claim: Claim) -> Outcome<File> {
     // 1 lock for both workspaces: a task of one can run the programs of the other.
-    let target = target_folder(sh, &WORKSPACES[0])?;
+    let target = target_folder(sh, &manifest_of(&WORKSPACES[0]))?;
     fs::create_dir_all(&target)?;
     let lock = File::create(target.join("tasks.lock"))?;
     if matches!(claim, Claim::CleanFirst) && check_is_due(&target) {
@@ -147,17 +147,20 @@ fn warn_of_each(sh: &Shell) {
 }
 
 fn warn_of(sh: &Shell, workspace: &Workspace) -> Outcome<()> {
-    let target = target_folder(sh, workspace)?;
+    let target = target_folder(sh, &manifest_of(workspace))?;
     if target.exists() {
         warn_if_too_large(&target, kib(sh, &target)?);
     }
     Ok(())
 }
 
+fn manifest_of(workspace: &Workspace) -> PathBuf {
+    repo_root().join(workspace.folder).join("Cargo.toml")
+}
+
 /// What cargo says. It reads its configs, so no variable and no default here can name another
 /// target folder than the one that it builds in.
-fn metadata(sh: &Shell, workspace: &Workspace, flags: &[&str]) -> Outcome<serde_json::Value> {
-    let manifest = repo_root().join(workspace.folder).join("Cargo.toml");
+fn metadata(sh: &Shell, manifest: &Path, flags: &[&str]) -> Outcome<serde_json::Value> {
     let printed = cmd!(
         sh,
         "cargo metadata --locked --manifest-path {manifest} --format-version 1 {flags...}"
@@ -167,29 +170,33 @@ fn metadata(sh: &Shell, workspace: &Workspace, flags: &[&str]) -> Outcome<serde_
     Ok(serde_json::from_str(&printed)?)
 }
 
-fn target_folder(sh: &Shell, workspace: &Workspace) -> Outcome<PathBuf> {
-    let metadata = metadata(sh, workspace, &["--no-deps"])?;
+pub(crate) fn target_folder(sh: &Shell, manifest: &Path) -> Outcome<PathBuf> {
+    let metadata = metadata(sh, manifest, &["--no-deps"])?;
     let target = metadata["target_directory"].as_str();
     Ok(target.ok_or("cargo names no target folder")?.into())
 }
 
 /// The package ids of the crates that are built from this repository: the members of the workspace, and those that it
-/// reaches by path. A name that a dependency has too is ambiguous to `-p`, an id is not. This
-/// program runs from a target folder, so its own crate stays.
-fn local_crates(sh: &Shell, workspace: &Workspace) -> Outcome<BTreeSet<String>> {
-    let metadata = metadata(sh, workspace, &[])?;
+/// reaches by path, but not the one named `keep`. A name that a dependency has too is ambiguous to
+/// `-p`, an id is not.
+pub(crate) fn local_crates(
+    sh: &Shell,
+    manifest: &Path,
+    keep: Option<&str>,
+) -> Outcome<BTreeSet<String>> {
+    let metadata = metadata(sh, manifest, &[])?;
     let packages = metadata["packages"].as_array().ok_or("no package list")?;
     Ok(packages
         .iter()
         .filter(|package| package["source"].is_null())
-        .filter(|package| package["name"] != env!("CARGO_PKG_NAME"))
+        .filter(|package| keep.is_none_or(|keep| package["name"] != keep))
         .filter_map(|package| package["id"].as_str())
         .map(str::to_owned)
         .collect())
 }
 
 fn clean_if_large(sh: &Shell, workspace: &Workspace) -> Outcome<()> {
-    let target = target_folder(sh, workspace)?;
+    let target = target_folder(sh, &manifest_of(workspace))?;
     if !target.exists() {
         return Ok(());
     }
@@ -246,14 +253,9 @@ fn warn_if_too_large(target: &Path, kib: u64) {
 }
 
 fn remove_local_crates(sh: &Shell, workspace: &Workspace, target: &Path) -> Outcome<()> {
-    let manifest = repo_root().join(workspace.folder).join("Cargo.toml");
-    let crates = local_crates(sh, workspace)?;
-    let packages: Vec<&str> = crates.iter().flat_map(|name| ["-p", name]).collect();
-    let triple: Vec<&str> = workspace
-        .triple
-        .iter()
-        .flat_map(|triple| ["--target", triple])
-        .collect();
+    let manifest = manifest_of(workspace);
+    // This program runs from a target folder, so its own crate stays.
+    let crates = local_crates(sh, &manifest, Some(env!("CARGO_PKG_NAME")))?;
     // No `--target-dir` for the folder of the workspace: with it, cargo refuses a folder without
     // its `CACHEDIR.TAG`, which the wasm folder lacks because the glue's lock made it first.
     let mut folders = vec![None];
@@ -267,17 +269,51 @@ fn remove_local_crates(sh: &Shell, workspace: &Workspace, target: &Path) -> Outc
             .iter()
             .flat_map(|folder| [OsStr::new("--target-dir"), folder.as_os_str()])
             .collect();
-        for profile in ["dev", "release"] {
-            let (at, triple, packages) = (&at, &triple, &packages);
-            cmd!(
-                sh,
-                "cargo clean --quiet --manifest-path {manifest} --profile {profile} {at...} {triple...} {packages...}"
-            )
-            .quiet()
-            .run()?;
-        }
+        remove_crates(sh, &manifest, workspace.triple, &at, &crates)?;
     }
     Ok(())
+}
+
+/// Removes what `crates` left in both profiles, for `triple` too, in the target folder that `at` and
+/// the environment of `sh` name.
+pub(crate) fn remove_crates(
+    sh: &Shell,
+    manifest: &Path,
+    triple: Option<&str>,
+    at: &[&OsStr],
+    crates: &BTreeSet<String>,
+) -> Outcome<()> {
+    let packages: Vec<&str> = crates.iter().flat_map(|name| ["-p", name]).collect();
+    let triple: Vec<&str> = triple
+        .iter()
+        .flat_map(|triple| ["--target", triple])
+        .collect();
+    for profile in ["dev", "release"] {
+        let (triple, packages) = (&triple, &packages);
+        cmd!(
+            sh,
+            "cargo clean --quiet --manifest-path {manifest} --profile {profile} {at...} {triple...} {packages...}"
+        )
+        .quiet()
+        .run()?;
+    }
+    Ok(())
+}
+
+/// The lock of the target folders, held alone: no task builds in them or runs their programs.
+pub(crate) fn lock_alone(sh: &Shell) -> Outcome<File> {
+    let target = target_folder(sh, &manifest_of(&WORKSPACES[0]))?;
+    fs::create_dir_all(&target)?;
+    let lock = File::create(target.join("tasks.lock"))?;
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => {
+            output::status("Waiting", "for another task that uses a target folder");
+            lock.lock()?;
+        }
+        Err(TryLockError::Error(error)) => return Err(error.into()),
+    }
+    Ok(lock)
 }
 
 /// What `du` says: it counts a hard link 1 time, and a target folder is full of them.

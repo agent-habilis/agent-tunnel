@@ -224,6 +224,17 @@ If a target folder is larger than 20 GiB, `cargo task test` and
 `cargo task ci` first remove from it the crates of this repository. The
 dependencies stay. They measure the folders at most 1 time in 30 minutes.
 
+`cargo task warm <new worktree>` gives a new worktree the dependencies that
+this one built. It copies the target folders (a clone on APFS and Btrfs, so it
+takes no space) and removes the crates of this repository from the copies:
+Cargo trusts the age of a file, and would take a copied build of one of them
+for a build of the new sources.
+Run no other `cargo` command in this checkout during the copy: it takes no
+lock. The new checkout must have no `target/` folder yet. A run that stops can leave
+a `target.tmp/` folder: delete it, then run the command again. The command is
+tested with a real Cargo on macOS only. On Linux it copies with
+`cp --reflink=auto`, and only the tests with a stand-in for Cargo cover it.
+
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 
 ### Kani proofs
