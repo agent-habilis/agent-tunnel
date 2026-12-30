@@ -72,13 +72,15 @@ printf "%s\n%s\n", $at =~ /stranger$/ ? "/other/.git" : "/here/.git", $at;
 "#;
 
 /// Each folder has `FAKE_KIB` KiB, and it fails when that is not a number.
-const FAKE_DU: &str = r#"#!/usr/bin/awk -f
-BEGIN {
-    print ARGV[2] >> (ENVIRON["FAKE_DIR"] "/du.log")
-    if (ENVIRON["FAKE_KIB"] + 0 < 0) exit 1
-    printf "%s\t%s\n", ENVIRON["FAKE_KIB"], ARGV[2]
-    exit
-}
+const FAKE_DU: &str = r#"#!/usr/bin/perl
+# Not awk: an `awk` reads the -sk of `du` as an option of its own.
+my ($flags, $folder) = @ARGV;
+open(my $log, ">>", "$ENV{FAKE_DIR}/du.log") or die;
+print $log "$folder\n";
+# As `du`: without -H, a link that it is given has no size.
+if (-l $folder && $flags !~ /H/) { print "0\t$folder\n"; exit }
+exit 1 if $ENV{FAKE_KIB} < 0;
+print "$ENV{FAKE_KIB}\t$folder\n";
 "#;
 
 /// 30 GiB, past the limit.
@@ -842,4 +844,16 @@ fn warm_copies_no_incremental_folder() {
         );
         assert!(!new.join(folder).exists(), "{folder}");
     }
+}
+
+#[test]
+fn a_target_folder_that_is_a_link_has_the_size_of_its_folder() {
+    let fake = Fake::new("linked-target");
+    fs::rename(fake.dir.join("target"), fake.dir.join("elsewhere"))
+        .expect("the folder is writable");
+    symlink(fake.dir.join("elsewhere"), fake.dir.join("target")).expect("the folder is writable");
+    assert!(fake.run("test", PAST).status.success());
+    // `app` is the crate of the linked folder, not of the browser client.
+    let log = fake.cleaned();
+    assert!(log.contains("-p path+app"), "{log}");
 }
