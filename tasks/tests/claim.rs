@@ -54,13 +54,10 @@ BEGIN {
 "#;
 
 /// Each checkout shares 1 repository, but for one with the name `stranger`.
-const FAKE_GIT: &str = r#"#!/usr/bin/awk -f
-BEGIN {
-    # awk takes the -C before the path as an option of its own.
-    for (i = 1; i < ARGC; i++) if (ARGV[i] ~ /^\//) at = ARGV[i]
-    printf "%s\n%s\n", at ~ /stranger$/ ? "/other/.git" : "/here/.git", at
-    exit
-}
+const FAKE_GIT: &str = r#"#!/usr/bin/perl
+# Not awk: the awk of Linux stops at the -C of git, which it reads as an option of its own.
+my $at = (grep { m{^/} } @ARGV)[-1];
+printf "%s\n%s\n", $at =~ /stranger$/ ? "/other/.git" : "/here/.git", $at;
 "#;
 
 /// Each folder has `FAKE_KIB` KiB, and it fails when that is not a number.
