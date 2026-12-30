@@ -135,7 +135,7 @@ fn refuse_folders_in_1_place(copies: &[Copy]) -> TaskOutcome {
             if one.starts_with(&other) || other.starts_with(&one) {
                 let (first, second) = (first.to.display(), second.to.display());
                 return Err(format!(
-                    "{first} and {second} are not 2 separate folders: give each workspace of  the new checkout a target folder outside the other one"
+                    "{first} and {second} are not 2 separate folders: give each workspace of the new checkout a target folder outside the other one"
                 )
                 .into());
             }
