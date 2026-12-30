@@ -27,6 +27,9 @@ const OWN_RECORDS: [&str; 3] = ["tasks.lock", "tasks.cleaned", "tasks.checked"];
 
 pub(crate) fn run(sh: &Shell, checkout: &Path) -> TaskOutcome {
     let checkout = absolute(checkout)?;
+    if fs::canonicalize(&checkout).ok() == fs::canonicalize(repo_root()).ok() {
+        return Err("this checkout is the source: name the checkout to warm".into());
+    }
     refuse_a_stranger(sh, &checkout)?;
     let _alone = lock_alone(sh)?;
     let mut copies = Vec::new();
@@ -51,7 +54,7 @@ pub(crate) fn run(sh: &Shell, checkout: &Path) -> TaskOutcome {
     }
     // Each copy is ready before the first one gets its name.
     for copy in &copies {
-        prepare(sh, copy)?;
+        prepare(sh, &checkout, copy)?;
     }
     for copy in &copies {
         fs::rename(&copy.half, &copy.to)?;
@@ -94,7 +97,7 @@ fn refuse_a_stranger(sh: &Shell, checkout: &Path) -> TaskOutcome {
 
 /// Cargo trusts the age of a file, so a copied build of this checkout's crates can count as one of
 /// the other checkout's, whose sources differ. The copy gets its name only without those crates.
-fn prepare(sh: &Shell, copy: &Copy) -> TaskOutcome {
+fn prepare(sh: &Shell, checkout: &Path, copy: &Copy) -> TaskOutcome {
     let Copy {
         workspace,
         from,
@@ -113,13 +116,41 @@ fn prepare(sh: &Shell, copy: &Copy) -> TaskOutcome {
         sh.remove_path(half.join(record))?;
     }
     keep_what_clean_reaches(half, workspace.triple)?;
-    // The builds in the copy are of this checkout, so its crates and ids name them.
-    let manifest = own_manifest(workspace);
-    let crates = local_crates(sh, &manifest, None)?;
+    // The copy holds builds of this checkout's crates, and can hold builds of a crate that was
+    // renamed or deleted here and that the other checkout still has.
+    let manifests = [
+        own_manifest(workspace),
+        checkout.join(workspace.folder).join("Cargo.toml"),
+    ];
     // Not `--target-dir`: with it, cargo refuses a folder without its `CACHEDIR.TAG`.
     let _env = sh.push_env("CARGO_TARGET_DIR", half);
     let no_folder: [&OsStr; 0] = [];
-    remove_crates(sh, &manifest, workspace.triple, &no_folder, &crates)?;
+    for manifest in &manifests {
+        let crates = local_crates(sh, manifest, None)?;
+        remove_crates(sh, manifest, workspace.triple, &no_folder, &crates)?;
+    }
+    remove_outputs(half)?;
+    if let Some(triple) = workspace.triple {
+        remove_outputs(&half.join(triple))?;
+    }
+    Ok(())
+}
+
+/// `cargo clean -p` leaves the files at the top of a profile folder, as the program that
+/// `cargo task e2e --no-build` runs by its path.
+fn remove_outputs(target: &Path) -> Result<(), Failure> {
+    for profile in ["debug", "release"] {
+        let folder = target.join(profile);
+        if !folder.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(folder)? {
+            let entry = entry?;
+            if !entry.file_type()?.is_dir() {
+                fs::remove_file(entry.path())?;
+            }
+        }
+    }
     Ok(())
 }
 

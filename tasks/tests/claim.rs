@@ -501,8 +501,18 @@ fn warm_fake(name: &str) -> (Fake, PathBuf) {
         fs::write(fake.dir.join("target").join(record), "1").expect("the folder is writable");
     }
     for folder in ["target/debug", "target/kani", "wasm/wasm32-unknown-unknown"] {
-        fs::create_dir_all(fake.dir.join(folder)).expect("the folder is writable");
-        fs::write(fake.dir.join(folder).join("built"), "").expect("the folder is writable");
+        let build = fake.dir.join(folder).join("build");
+        fs::create_dir_all(&build).expect("the folder is writable");
+        fs::write(build.join("built"), "").expect("the folder is writable");
+    }
+    for file in [
+        "target/debug/agent-tunnel",
+        "target/release/libapp.rlib",
+        "wasm/wasm32-unknown-unknown/release/app.wasm",
+    ] {
+        fs::create_dir_all(fake.dir.join(file).parent().expect("a folder"))
+            .expect("the folder is writable");
+        fs::write(fake.dir.join(file), "").expect("the folder is writable");
     }
     let new = fake.dir.join("new");
     fs::create_dir(&new).expect("the folder is writable");
@@ -519,13 +529,23 @@ fn warm_gives_a_checkout_the_build_without_the_crates_of_this_repository() {
         .expect("the runner starts");
     let printed = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{printed}");
-    assert!(new.join("target/debug/built").is_file());
-    assert!(new.join("wasm/wasm32-unknown-unknown/built").is_file());
+    assert!(new.join("target/debug/build/built").is_file());
+    assert!(
+        new.join("wasm/wasm32-unknown-unknown/build/built")
+            .is_file()
+    );
     assert!(
         !new.join("target/kani").exists(),
         "`cargo clean` does not reach it"
     );
     assert!(!new.join("target.tmp").exists());
+    for file in [
+        "target/debug/agent-tunnel",
+        "target/release/libapp.rlib",
+        "wasm/wasm32-unknown-unknown/release/app.wasm",
+    ] {
+        assert!(!new.join(file).exists(), "{file} is a build of the source");
+    }
     for record in ["tasks.lock", "tasks.cleaned", "tasks.checked"] {
         assert!(
             !new.join("target").join(record).exists(),
@@ -539,6 +559,9 @@ fn warm_gives_a_checkout_the_build_without_the_crates_of_this_repository() {
         "--profile release -p path+app -p path+tasks in new/target.tmp",
         &format!("--profile dev {wasm} in new/wasm.tmp"),
         &format!("--profile release {wasm} in new/wasm.tmp"),
+        // A crate that only the new checkout still has.
+        "--profile dev -p path+new/app -p path+tasks in new/target.tmp",
+        "--profile release --target wasm32-unknown-unknown -p path+new/tab -p path+tasks in new/wasm.tmp",
     ] {
         assert!(log.contains(expected), "{expected}: {log}");
     }
@@ -596,7 +619,7 @@ fn warm_waits_while_a_task_uses_the_folder_that_it_copies() {
     assert!(said() && !new.join("target").exists());
     lock.unlock().expect("this test holds the lock");
     assert!(runner.wait().expect("the runner is a child").success());
-    assert!(new.join("target/debug/built").is_file());
+    assert!(new.join("target/debug/build/built").is_file());
 }
 
 #[test]
@@ -633,4 +656,21 @@ fn warm_names_the_folder_of_a_run_that_stopped_and_keeps_it() {
     );
     assert!(new.join("target.tmp").is_dir(), "a person deletes it");
     assert!(!new.join("target").exists());
+}
+
+#[test]
+fn warm_says_that_this_checkout_is_the_source() {
+    let (fake, _) = warm_fake("warm-self");
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+    let output = fake
+        .command("warm", PAST)
+        .arg(source)
+        .output()
+        .expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && printed.contains("is the source"),
+        "{printed}"
+    );
+    assert!(!printed.contains("delete"), "{printed}");
 }
