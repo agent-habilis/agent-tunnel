@@ -333,8 +333,9 @@ pub(crate) fn lock_alone(sh: &Shell) -> Outcome<File> {
 }
 
 /// What `du` says: it counts a hard link 1 time, and a target folder is full of them.
+/// `-H`: without it, a folder that is a link has no size, and the cleanup never runs.
 fn kib(sh: &Shell, folder: &Path) -> Outcome<u64> {
-    let printed = cmd!(sh, "du -sk {folder}").quiet().read()?;
+    let printed = cmd!(sh, "du -skH {folder}").quiet().read()?;
     let first = printed.split_whitespace().next().unwrap_or_default();
     Ok(first.parse()?)
 }

@@ -75,6 +75,11 @@ printf "%s\n%s\n", $at =~ /stranger$/ ? "/other/.git" : "/here/.git", $at;
 const FAKE_DU: &str = r#"#!/usr/bin/awk -f
 BEGIN {
     print ARGV[2] >> (ENVIRON["FAKE_DIR"] "/du.log")
+    # As `du`: without -H, a link that it is given has no size.
+    if (ARGV[1] !~ /H/ && system("/bin/test -L \"" ARGV[2] "\"") == 0) {
+        printf "0\t%s\n", ARGV[2]
+        exit
+    }
     if (ENVIRON["FAKE_KIB"] + 0 < 0) exit 1
     printf "%s\t%s\n", ENVIRON["FAKE_KIB"], ARGV[2]
     exit
@@ -842,4 +847,13 @@ fn warm_copies_no_incremental_folder() {
         );
         assert!(!new.join(folder).exists(), "{folder}");
     }
+}
+
+#[test]
+fn a_target_folder_that_is_a_link_has_the_size_of_its_folder() {
+    let fake = Fake::new("linked-target");
+    fs::rename(fake.dir.join("target"), fake.dir.join("elsewhere")).expect("the folder is writable");
+    symlink(fake.dir.join("elsewhere"), fake.dir.join("target")).expect("the folder is writable");
+    assert!(fake.run("test", PAST).status.success());
+    assert!(!fake.cleaned().is_empty(), "the folder is past the limit");
 }
