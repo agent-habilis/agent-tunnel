@@ -206,6 +206,11 @@ fn remove_outputs(target: &Path) -> Result<(), Failure> {
         if !folder.is_dir() {
             continue;
         }
+        // Only the crates of this repository build there, and `cargo clean -p` leaves some.
+        let incremental = folder.join("incremental");
+        if incremental.is_dir() {
+            fs::remove_dir_all(incremental)?;
+        }
         for entry in fs::read_dir(folder)? {
             let entry = entry?;
             if !entry.file_type()?.is_dir() {

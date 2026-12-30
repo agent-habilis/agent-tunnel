@@ -819,3 +819,27 @@ fn warm_refuses_a_link_in_the_folder_of_a_triple() {
         "{printed}"
     );
 }
+
+#[test]
+fn warm_copies_no_incremental_folder() {
+    let (fake, new) = warm_fake("warm-incremental");
+    // `cargo clean -p` leaves the one of a build script.
+    let folders = [
+        "target/debug/incremental",
+        "target/release/incremental",
+        "wasm/wasm32-unknown-unknown/release/incremental",
+    ];
+    for folder in folders {
+        fs::create_dir_all(fake.dir.join(folder).join("build_script_build-1a"))
+            .expect("the folder is writable");
+    }
+    let output = fake.command("warm", PAST).arg(&new).output();
+    assert!(output.expect("the runner starts").status.success());
+    for folder in folders {
+        assert!(
+            fake.dir.join(folder).is_dir(),
+            "{folder} of the source stays"
+        );
+        assert!(!new.join(folder).exists(), "{folder}");
+    }
+}
