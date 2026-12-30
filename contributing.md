@@ -234,6 +234,9 @@ lock. The new checkout must have no `target/` folder yet. A run that stops can l
 a `target.tmp/` folder: delete it, then run the command again. The command is
 tested with a real Cargo on macOS only. On Linux it copies with
 `cp --reflink=auto`, and only the tests with a stand-in for Cargo cover it.
+The command stops before the copy if the 2 checkouts share a target folder, if
+a target folder holds a link to a folder, or if a `build-dir` puts the builds
+of a checkout outside its target folder.
 
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 

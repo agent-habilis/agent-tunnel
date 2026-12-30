@@ -8,7 +8,7 @@ mod tools;
 
 pub(crate) use claim::{
     Claim, WORKSPACES, Workspace, claim_target, local_crates, lock_alone, remove_crates,
-    target_folder,
+    target_folder_with_the_builds,
 };
 pub(crate) use git::{git, without_git_variables};
 pub(crate) use repo::{WASM_CRATE, repo_root};

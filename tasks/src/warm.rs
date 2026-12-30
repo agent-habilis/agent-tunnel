@@ -10,7 +10,7 @@ use xshell::{Shell, cmd};
 use crate::TaskOutcome;
 use crate::util::{
     WORKSPACES, Workspace, git, local_crates, lock_alone, output, remove_crates, repo_root,
-    target_folder,
+    target_folder_with_the_builds,
 };
 
 type Failure = Box<dyn std::error::Error>;
@@ -36,8 +36,26 @@ pub(crate) fn run(sh: &Shell, checkout: &Path) -> TaskOutcome {
     let _alone = lock_alone(sh)?;
     let mut copies = Vec::new();
     for workspace in &WORKSPACES {
-        let from = target_folder(sh, &own_manifest(workspace))?;
-        let to = target_folder(sh, &checkout.join(workspace.folder).join("Cargo.toml"))?;
+        let from = {
+            let _here = sh.push_dir(repo_root().join(workspace.folder));
+            target_folder_with_the_builds(sh, &own_manifest(workspace))?
+        };
+        let to = {
+            // Cargo reads its config from the folder that it runs in, not from the manifest's.
+            let _there = sh.push_dir(checkout.join(workspace.folder));
+            target_folder_with_the_builds(sh, &checkout.join(workspace.folder).join("Cargo.toml"))?
+        };
+        if is_one_folder(&to, &from) {
+            let shared = from.display();
+            return Err(format!(
+                "the 2 checkouts share the target folder {shared}: nothing to warm"
+            )
+            .into());
+        }
+        if let Some(link) = linked_folder(&from, 3 + u8::from(workspace.triple.is_some()))? {
+            let link = link.display();
+            return Err(format!("{link} is a link: warm would remove builds behind it").into());
+        }
         let mut name = OsString::from(&to);
         name.push(".tmp");
         let half = PathBuf::from(name);
@@ -79,6 +97,7 @@ fn crates_of_both(
         .into_iter()
         .map(|root| {
             let manifest = root.join(workspace.folder).join("Cargo.toml");
+            let _there = sh.push_dir(root.join(workspace.folder));
             let crates = local_crates(sh, &manifest, None).map_err(|error| {
                 format!("cannot read the crates of {}: {error}", root.display())
             })?;
@@ -89,6 +108,29 @@ fn crates_of_both(
 
 fn own_manifest(workspace: &Workspace) -> PathBuf {
     repo_root().join(workspace.folder).join("Cargo.toml")
+}
+
+/// Whether the 2 paths name 1 folder, also through a link above it.
+fn is_one_folder(left: &Path, right: &Path) -> bool {
+    let real = (fs::canonicalize(left), fs::canonicalize(right));
+    left == right || matches!(real, (Ok(first), Ok(second)) if first == second)
+}
+
+/// The first link to a folder at `folder` or at most `depth` levels below it. `cp` copies the link,
+/// and the cleanup of the copy would go through it to the builds of the source.
+fn linked_folder(folder: &Path, depth: u8) -> Result<Option<PathBuf>, Failure> {
+    if folder.is_symlink() {
+        return Ok(folder.is_dir().then(|| folder.to_path_buf()));
+    }
+    if depth == 0 || !folder.is_dir() {
+        return Ok(None);
+    }
+    for entry in fs::read_dir(folder)? {
+        if let Some(link) = linked_folder(&entry?.path(), depth - 1)? {
+            return Ok(Some(link));
+        }
+    }
+    Ok(None)
 }
 
 /// Refuses a folder that is not the top of a checkout of this repository.
@@ -144,6 +186,7 @@ fn prepare(sh: &Shell, copy: &Copy) -> TaskOutcome {
     keep_what_clean_reaches(half, workspace.triple)?;
     // Not `--target-dir`: with it, cargo refuses a folder without its `CACHEDIR.TAG`.
     let _env = sh.push_env("CARGO_TARGET_DIR", half);
+    let _build = sh.push_env("CARGO_BUILD_BUILD_DIR", half);
     let no_folder: [&OsStr; 0] = [];
     for (manifest, packages) in crates {
         remove_crates(sh, manifest, workspace.triple, &no_folder, packages)?;
@@ -162,6 +205,11 @@ fn remove_outputs(target: &Path) -> Result<(), Failure> {
         let folder = target.join(profile);
         if !folder.is_dir() {
             continue;
+        }
+        // Only the crates of this repository build there, and `cargo clean -p` leaves some.
+        let incremental = folder.join("incremental");
+        if incremental.is_dir() {
+            fs::remove_dir_all(incremental)?;
         }
         for entry in fs::read_dir(folder)? {
             let entry = entry?;

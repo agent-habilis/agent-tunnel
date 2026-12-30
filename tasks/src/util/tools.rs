@@ -75,6 +75,10 @@ fn install_if_stale(root: &Path, install: impl FnOnce() -> TaskOutcome) -> TaskO
     if fs::read(&installed).is_ok_and(|last| last == lock) {
         return Ok(());
     }
+    // Bun can change node_modules and then fail.
+    if installed.exists() {
+        fs::remove_file(&installed)?;
+    }
     install()?;
     fs::create_dir_all(&modules)?;
     fs::write(installed, lock)?;
@@ -146,5 +150,27 @@ mod tests {
         }
         fs::remove_dir_all(&root).expect("this test made the folder");
         assert_eq!(installed, [true, false, true, true, false]);
+    }
+
+    #[test]
+    fn a_failed_install_leaves_no_record_of_the_one_before_it() {
+        let root = env::temp_dir().join(format!("tasks-install-failed-{}", process::id()));
+        fs::create_dir(&root).expect("an old folder could hold another lockfile");
+        let start = |lock: &str, fails: bool| {
+            fs::write(root.join("bun.lock"), lock).expect("the new folder is writable");
+            let mut ran = false;
+            let outcome = install_if_stale(&root, || {
+                ran = true;
+                fs::create_dir_all(root.join("node_modules"))?;
+                (!fails).then_some(()).ok_or_else(|| "no network".into())
+            });
+            assert_eq!(outcome.is_err(), fails);
+            ran
+        };
+        start("a", false);
+        start("b", true);
+        let ran = start("a", false);
+        fs::remove_dir_all(&root).expect("this test made the folder");
+        assert!(ran, "the failed install can have left other packages");
     }
 }

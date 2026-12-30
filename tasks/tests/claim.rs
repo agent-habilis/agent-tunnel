@@ -29,7 +29,17 @@ BEGIN {
         at = index(all, "--manifest-path " dir "/new/") ? "new/" : ""
         # As a lockfile that does not fit, or no network: only the list of all packages fails.
         if (at != "" && ENVIRON["FAKE_NEW_UNREADABLE"] != "" && all !~ / --no-deps( |$)/) exit 101
-        printf "{\"target_directory\":\"%s/%s%s\",\"packages\":[", dir, at, wasm ? "wasm" : "target"
+        target = at (wasm ? "wasm" : "target")
+        # As a shared `target-dir`, and as a cargo config that only the new checkout reads.
+        if (ENVIRON["FAKE_SHARED"] != "") target = wasm ? "wasm" : "target"
+        "/bin/pwd" | getline cwd
+        if (ENVIRON["FAKE_NEW_CONFIG"] != "" && cwd ~ /\/new(\/|$)/) target = "new/custom" (wasm ? "-wasm" : "")
+        # `FAKE_APART` names a checkout, `source` or `new`, with a `build-dir` of its own.
+        here = index(all, "--manifest-path " dir "/new/") ? "new" : "source"
+        build = ENVIRON["FAKE_APART"] == here ? "apart" : target
+        # As a `target-dir` of the new checkout that is another name of the source's.
+        if (ENVIRON["FAKE_ALIAS"] != "" && here == "new") build = target = "alias/" (wasm ? "wasm" : "target")
+        printf "{\"target_directory\":\"%s/%s\",\"build_directory\":\"%s/%s\",\"packages\":[", dir, target, dir, build
         printf "{\"name\":\"%s\",\"id\":\"path+%s%s\",\"source\":null},", app, at, app
         printf "{\"name\":\"far\",\"id\":\"registry+far\",\"source\":\"registry\"},"
         printf "{\"name\":\"tasks\",\"id\":\"path+tasks\",\"source\":null}]}"
@@ -42,6 +52,7 @@ BEGIN {
             else kept = kept " " ARGV[i]
         }
         if (ENVIRON["CARGO_TARGET_DIR"] != "") kept = kept " in " ENVIRON["CARGO_TARGET_DIR"]
+        if (ENVIRON["CARGO_BUILD_BUILD_DIR"] != "") kept = kept " build " ENVIRON["CARGO_BUILD_BUILD_DIR"]
         gsub(dir "/", "", kept)
         print kept >> (dir "/clean.log")
         exit ENVIRON["FAKE_CLEAN_FAILS"] != ""
@@ -514,7 +525,7 @@ fn warm_fake(name: &str) -> (Fake, PathBuf) {
         fs::write(fake.dir.join(file), "").expect("the folder is writable");
     }
     let new = fake.dir.join("new");
-    fs::create_dir(&new).expect("the folder is writable");
+    fs::create_dir_all(new.join("crates/agent-tunnel-wasm")).expect("the folder is writable");
     (fake, new)
 }
 
@@ -687,4 +698,148 @@ fn warm_reads_the_crates_of_both_checkouts_before_it_copies() {
         "{printed}"
     );
     assert!(!new.join("target.tmp").exists(), "nothing was copied");
+}
+
+#[test]
+fn warm_refuses_a_target_folder_with_a_link_to_a_folder() {
+    for (name, link) in [
+        ("warm-link", "target"),
+        ("warm-link-profile", "target/debug"),
+    ] {
+        let (fake, new) = warm_fake(name);
+        let elsewhere = fake.dir.join("elsewhere");
+        fs::rename(fake.dir.join(link), &elsewhere).expect("the folder is writable");
+        symlink(&elsewhere, fake.dir.join(link)).expect("the folder is writable");
+        let program = fake.dir.join("target/debug/agent-tunnel");
+        let output = fake.command("warm", PAST).arg(&new).output();
+        let output = output.expect("the runner starts");
+        let printed = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            program.is_file(),
+            "{link}: warm removed a build of the source"
+        );
+        assert!(
+            !output.status.success() && printed.contains("is a link"),
+            "{link}: {printed}"
+        );
+        assert!(!new.join("target").exists(), "{link}");
+    }
+}
+
+#[test]
+fn warm_puts_the_copy_where_cargo_builds_in_the_new_checkout() {
+    let (fake, new) = warm_fake("warm-config");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).env("FAKE_NEW_CONFIG", "1").output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{printed}");
+    assert!(new.join("custom/debug/build/built").is_file(), "{printed}");
+    assert!(!new.join("target").exists());
+}
+
+#[test]
+fn warm_says_that_the_2_checkouts_share_the_target_folder() {
+    let (fake, new) = warm_fake("warm-shared");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).env("FAKE_SHARED", "1").output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && printed.contains("share the target folder"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("nothing to warm") && !printed.contains("delete"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn warm_refuses_a_build_folder_apart_from_the_target_folder() {
+    for apart in ["source", "new"] {
+        let (fake, new) = warm_fake(&format!("warm-apart-{apart}"));
+        let mut command = fake.command("warm", PAST);
+        let output = command.arg(&new).env("FAKE_APART", apart).output();
+        let output = output.expect("the runner starts");
+        let printed = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && printed.contains("build-dir"),
+            "{apart}: {printed}"
+        );
+        assert_eq!(fake.cleaned(), "", "{apart}: nothing to clean");
+        assert!(!new.join("target").exists(), "{apart}");
+    }
+}
+
+#[test]
+fn warm_cleans_no_build_folder_but_the_copy() {
+    let (fake, new) = warm_fake("warm-build-env");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).output().expect("the runner starts");
+    assert!(output.status.success());
+    let log = fake.cleaned();
+    for line in log.lines() {
+        let copy = line
+            .split(" in ")
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next());
+        let build = line.split(" build ").nth(1);
+        assert!(copy.is_some() && build == copy, "{line}");
+    }
+}
+
+#[test]
+fn warm_knows_2_names_of_1_target_folder() {
+    let (fake, new) = warm_fake("warm-alias");
+    symlink(&fake.dir, fake.dir.join("alias")).expect("the folder is writable");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).env("FAKE_ALIAS", "1").output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && printed.contains("nothing to warm"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn warm_refuses_a_link_in_the_folder_of_a_triple() {
+    let (fake, new) = warm_fake("warm-link-triple");
+    let build = fake.dir.join("wasm/wasm32-unknown-unknown/release/build");
+    fs::create_dir_all(&build).expect("the folder is writable");
+    let elsewhere = fake.dir.join("elsewhere");
+    fs::create_dir(&elsewhere).expect("the folder is writable");
+    symlink(&elsewhere, build.join("ring")).expect("the folder is writable");
+    let output = fake.command("warm", PAST).arg(&new).output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && printed.contains("is a link"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn warm_copies_no_incremental_folder() {
+    let (fake, new) = warm_fake("warm-incremental");
+    // `cargo clean -p` leaves the one of a build script.
+    let folders = [
+        "target/debug/incremental",
+        "target/release/incremental",
+        "wasm/wasm32-unknown-unknown/release/incremental",
+    ];
+    for folder in folders {
+        fs::create_dir_all(fake.dir.join(folder).join("build_script_build-1a"))
+            .expect("the folder is writable");
+    }
+    let output = fake.command("warm", PAST).arg(&new).output();
+    assert!(output.expect("the runner starts").status.success());
+    for folder in folders {
+        assert!(
+            fake.dir.join(folder).is_dir(),
+            "{folder} of the source stays"
+        );
+        assert!(!new.join(folder).exists(), "{folder}");
+    }
 }
