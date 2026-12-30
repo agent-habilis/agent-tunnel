@@ -852,8 +852,11 @@ fn warm_copies_no_incremental_folder() {
 #[test]
 fn a_target_folder_that_is_a_link_has_the_size_of_its_folder() {
     let fake = Fake::new("linked-target");
-    fs::rename(fake.dir.join("target"), fake.dir.join("elsewhere")).expect("the folder is writable");
+    fs::rename(fake.dir.join("target"), fake.dir.join("elsewhere"))
+        .expect("the folder is writable");
     symlink(fake.dir.join("elsewhere"), fake.dir.join("target")).expect("the folder is writable");
     assert!(fake.run("test", PAST).status.success());
-    assert!(!fake.cleaned().is_empty(), "the folder is past the limit");
+    // `app` is the crate of the linked folder, not of the browser client.
+    let log = fake.cleaned();
+    assert!(log.contains("-p path+app"), "{log}");
 }
