@@ -75,6 +75,7 @@ pub(crate) fn run(sh: &Shell, checkout: &Path) -> TaskOutcome {
             });
         }
     }
+    refuse_folders_in_1_place(&copies)?;
     // Each copy is ready before the first one gets its name.
     for copy in &copies {
         prepare(sh, copy)?;
@@ -112,8 +113,35 @@ fn own_manifest(workspace: &Workspace) -> PathBuf {
 
 /// Whether the 2 paths name 1 folder, also through a link above it.
 fn is_one_folder(left: &Path, right: &Path) -> bool {
-    let real = (fs::canonicalize(left), fs::canonicalize(right));
-    left == right || matches!(real, (Ok(first), Ok(second)) if first == second)
+    real_path(left) == real_path(right)
+}
+
+/// `path` with no link in it, also when its last folders are not there yet.
+fn real_path(path: &Path) -> PathBuf {
+    path.ancestors()
+        .find_map(|there| {
+            let rest = path.strip_prefix(there).ok()?;
+            Some(fs::canonicalize(there).ok()?.join(rest))
+        })
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
+/// Each copy gets its folder by a rename, which needs a place that no other copy takes.
+fn refuse_folders_in_1_place(copies: &[Copy]) -> TaskOutcome {
+    for (index, first) in copies.iter().enumerate() {
+        let one = real_path(&first.to);
+        for second in &copies[index + 1..] {
+            let other = real_path(&second.to);
+            if one.starts_with(&other) || other.starts_with(&one) {
+                let (first, second) = (first.to.display(), second.to.display());
+                return Err(format!(
+                    "{first} and {second} are not 2 separate folders: give each workspace of the new checkout a target folder outside the other one"
+                )
+                .into());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The first link to a folder at `folder` or at most `depth` levels below it. `cp` copies the link,
@@ -179,6 +207,10 @@ fn prepare(sh: &Shell, copy: &Copy) -> TaskOutcome {
     } else {
         &["-a", "--reflink=auto"]
     };
+    // A cargo config of the new checkout can name a folder whose parents are not there yet.
+    if let Some(parent) = half.parent() {
+        fs::create_dir_all(parent)?;
+    }
     cmd!(sh, "cp {clone...} {from} {half}").quiet().run()?;
     for record in OWN_RECORDS {
         sh.remove_path(half.join(record))?;

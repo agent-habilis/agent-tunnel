@@ -2,6 +2,7 @@
 
 #![cfg(unix)]
 
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
 use std::os::unix::fs::PermissionsExt as _;
@@ -33,7 +34,12 @@ BEGIN {
         # As a shared `target-dir`, and as a cargo config that only the new checkout reads.
         if (ENVIRON["FAKE_SHARED"] != "") target = wasm ? "wasm" : "target"
         "/bin/pwd" | getline cwd
-        if (ENVIRON["FAKE_NEW_CONFIG"] != "" && cwd ~ /\/new(\/|$)/) target = "new/custom" (wasm ? "-wasm" : "")
+        if (ENVIRON["FAKE_NEW_CONFIG"] != "" && cwd ~ /\/new(\/|$)/) target = (ENVIRON["FAKE_NEW_CONFIG"] == "deep" ? "new/not/yet/custom" : "new/custom") (wasm ? "-wasm" : "")
+        # As 1 target folder for both workspaces of the new checkout, or one inside the other.
+        planned = cwd ~ /\/new(\/|$)/ ? ENVIRON["FAKE_PLANNED"] : ""
+        if (planned == "equal") target = "new/one"
+        if (planned == "wasm-inside") target = wasm ? "new/outer/inner" : "new/outer"
+        if (planned == "native-inside") target = wasm ? "new/outer" : "new/outer/inner"
         # `FAKE_APART` names a checkout, `source` or `new`, with a `build-dir` of its own.
         here = index(all, "--manifest-path " dir "/new/") ? "new" : "source"
         build = ENVIRON["FAKE_APART"] == here ? "apart" : target
@@ -856,4 +862,57 @@ fn a_target_folder_that_is_a_link_has_the_size_of_its_folder() {
     // `app` is the crate of the linked folder, not of the browser client.
     let log = fake.cleaned();
     assert!(log.contains("-p path+app"), "{log}");
+}
+
+#[test]
+fn warm_makes_the_parent_of_a_target_folder_that_has_none() {
+    let (fake, new) = warm_fake("warm-no-parent");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).env("FAKE_NEW_CONFIG", "deep").output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{printed}");
+    assert!(
+        new.join("not/yet/custom/debug/build/built").is_file(),
+        "{printed}"
+    );
+}
+
+/// `warm` with 2 target folders that cannot both exist: what it says, and what it leaves.
+fn warm_planned(planned: &str) -> (String, Vec<OsString>) {
+    let (fake, new) = warm_fake(&format!("warm-planned-{planned}"));
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).env("FAKE_PLANNED", planned).output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(!output.status.success(), "{planned}: {printed}");
+    let left = fs::read_dir(&new).expect("the checkout stays");
+    let left = left.map(|entry| entry.expect("the folder is readable").file_name());
+    (printed, left.collect())
+}
+
+#[test]
+fn warm_refuses_1_target_folder_for_both_workspaces() {
+    let (printed, left) = warm_planned("equal");
+    assert!(
+        printed.contains("new/one and ") && printed.contains("give each workspace"),
+        "{printed}"
+    );
+    assert_eq!(left, ["crates"], "{printed}");
+}
+
+#[test]
+fn warm_refuses_a_target_folder_inside_the_other_one() {
+    for planned in ["wasm-inside", "native-inside"] {
+        let (printed, left) = warm_planned(planned);
+        assert!(
+            printed.contains("new/outer and ") || printed.contains("new/outer/inner and "),
+            "{planned}: {printed}"
+        );
+        assert!(
+            printed.contains("give each workspace"),
+            "{planned}: {printed}"
+        );
+        assert_eq!(left, ["crates"], "{planned}: {printed}");
+    }
 }
