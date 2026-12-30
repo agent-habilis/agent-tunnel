@@ -5,6 +5,7 @@
 use std::fs::{self, File};
 use std::io;
 use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::symlink;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::process::{self, Command, ExitStatus, Output, Stdio};
@@ -25,7 +26,8 @@ BEGIN {
         if (all !~ / --locked( |$)/) print all >> (dir "/unlocked.log")
         print all >> (dir "/metadata.log")
         app = wasm ? "tab" : "app"
-        printf "{\"target_directory\":\"%s/%s\",\"packages\":[", dir, wasm ? "wasm" : "target"
+        at = index(all, "--manifest-path " dir "/new/") ? "new/" : ""
+        printf "{\"target_directory\":\"%s/%s%s\",\"packages\":[", dir, at, wasm ? "wasm" : "target"
         printf "{\"name\":\"%s\",\"id\":\"path+%s\",\"source\":null},", app, app
         printf "{\"name\":\"far\",\"id\":\"registry+far\",\"source\":\"registry\"},"
         printf "{\"name\":\"tasks\",\"id\":\"path+tasks\",\"source\":null}]}"
@@ -37,9 +39,10 @@ BEGIN {
             if (ARGV[i] == "--manifest-path") i++
             else kept = kept " " ARGV[i]
         }
+        if (ENVIRON["CARGO_TARGET_DIR"] != "") kept = kept " in " ENVIRON["CARGO_TARGET_DIR"]
         gsub(dir "/", "", kept)
         print kept >> (dir "/clean.log")
-        exit
+        exit ENVIRON["FAKE_CLEAN_FAILS"] != ""
     }
     if (ENVIRON["FAKE_STAY"] != "") {
         system("/usr/bin/touch " dir "/started; exec /bin/sleep 60")
@@ -474,4 +477,101 @@ fn a_held_lock_moves_the_next_check_to_5_minutes_later() {
         2,
         "no cleanup ran, so 6 minutes is enough"
     );
+}
+
+/// A checkout to warm, and builds of this one: `debug` and the triple can be kept, `kani` cannot.
+fn warm_fake(name: &str) -> (Fake, PathBuf) {
+    let fake = Fake::new(name);
+    symlink("/bin/cp", fake.dir.join("cp")).expect("the folder is writable");
+    for folder in ["target/debug", "target/kani", "wasm/wasm32-unknown-unknown"] {
+        fs::create_dir_all(fake.dir.join(folder)).expect("the folder is writable");
+        fs::write(fake.dir.join(folder).join("built"), "").expect("the folder is writable");
+    }
+    let new = fake.dir.join("new");
+    fs::create_dir(&new).expect("the folder is writable");
+    (fake, new)
+}
+
+#[test]
+fn warm_gives_a_checkout_the_build_without_the_crates_of_this_repository() {
+    let (fake, new) = warm_fake("warm");
+    let output = fake
+        .command("warm", PAST)
+        .arg(&new)
+        .output()
+        .expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{printed}");
+    assert!(new.join("target/debug/built").is_file());
+    assert!(new.join("wasm/wasm32-unknown-unknown/built").is_file());
+    assert!(
+        !new.join("target/kani").exists(),
+        "`cargo clean` does not reach it"
+    );
+    assert!(!new.join("target.warming").exists());
+    let log = fake.cleaned();
+    let wasm = "--target wasm32-unknown-unknown -p path+tab -p path+tasks";
+    for expected in [
+        "--profile dev -p path+app -p path+tasks in new/target.warming",
+        "--profile release -p path+app -p path+tasks in new/target.warming",
+        &format!("--profile dev {wasm} in new/wasm.warming"),
+        &format!("--profile release {wasm} in new/wasm.warming"),
+    ] {
+        assert!(log.contains(expected), "{expected}: {log}");
+    }
+}
+
+#[test]
+fn warm_refuses_a_checkout_that_has_a_target_folder() {
+    let (fake, new) = warm_fake("warm-refused");
+    fs::create_dir(new.join("target")).expect("the folder is writable");
+    let output = fake
+        .command("warm", PAST)
+        .arg(&new)
+        .output()
+        .expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && printed.contains("already has"),
+        "{printed}"
+    );
+    assert!(!new.join("target/debug").exists());
+    assert!(
+        !new.join("wasm").exists(),
+        "it checks both folders before it copies one"
+    );
+}
+
+#[test]
+fn warm_that_stops_leaves_no_target_folder() {
+    let (fake, new) = warm_fake("warm-stopped");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).env("FAKE_CLEAN_FAILS", "1").output();
+    assert!(!output.expect("the runner starts").status.success());
+    assert!(
+        !new.join("target").exists(),
+        "the crates are still in the copy"
+    );
+}
+
+#[test]
+fn warm_waits_while_a_task_uses_the_folder_that_it_copies() {
+    let (fake, new) = warm_fake("warm-waits");
+    let lock = fake.lock();
+    lock.lock_shared().expect("no one else has the file");
+    let errors = File::create(fake.dir.join("stderr.log")).expect("the folder is writable");
+    let mut command = fake.command("warm", PAST);
+    command.arg(&new).stdout(Stdio::null()).stderr(errors);
+    let mut runner = command.spawn().expect("the runner starts");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let said = || {
+        fs::read_to_string(fake.dir.join("stderr.log")).is_ok_and(|text| text.contains("Waiting"))
+    };
+    while !said() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(said() && !new.join("target").exists());
+    lock.unlock().expect("this test holds the lock");
+    assert!(runner.wait().expect("the runner is a child").success());
+    assert!(new.join("target/debug/built").is_file());
 }

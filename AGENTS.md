@@ -42,6 +42,11 @@ What the fast steps do not check:
   full gate. `--changed` stops if a source names a source of another part in a
   string (`tasks/src/guard.rs`).
 
+A new worktree has no build. Before its first build, run `cargo task warm
+<new worktree>` in a worktree that has one: it copies the dependencies, not the
+crates of this repository. Do not copy a `target/` folder by hand: a test can
+then pass with the program of another tree.
+
 What makes the next build slow: `cargo clean`, a new target folder, other
 `RUSTFLAGS`, or another profile such as `--release`.
 

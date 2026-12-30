@@ -1,5 +1,6 @@
 //! `cargo task`: the build, the checks and the gate of this repository.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -31,6 +32,7 @@ mod script_language;
 mod style;
 mod test;
 mod util;
+mod warm;
 mod web;
 mod web_wasm;
 
@@ -128,6 +130,12 @@ enum Task {
     Coverage,
     /// Remove build artifacts.
     Clean,
+    /// Give another checkout the dependencies that this one built: it copies the
+    /// target folders and removes the crates of this repository from the copies.
+    Warm {
+        /// The checkout to warm. It has no target folder yet.
+        checkout: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -167,7 +175,9 @@ fn main() -> ExitCode {
         | Task::Naming
         | Task::ScriptLanguage
         | Task::Style
-        | Task::Clean => None,
+        | Task::Clean
+        // It takes the lock for itself.
+        | Task::Warm { .. } => None,
     };
     let _target = claim.and_then(|claim| util::claim_target(&sh, claim));
 
@@ -197,6 +207,7 @@ fn main() -> ExitCode {
         Task::Install => install::run(&sh),
         Task::Coverage => coverage::run(&sh),
         Task::Clean => clean::run(&sh),
+        Task::Warm { checkout } => warm::run(&sh, &checkout),
     };
 
     match outcome {
