@@ -179,6 +179,10 @@ fn prepare(sh: &Shell, copy: &Copy) -> TaskOutcome {
     } else {
         &["-a", "--reflink=auto"]
     };
+    // A cargo config of the new checkout can name a folder whose parents are not there yet.
+    if let Some(parent) = half.parent() {
+        fs::create_dir_all(parent)?;
+    }
     cmd!(sh, "cp {clone...} {from} {half}").quiet().run()?;
     for record in OWN_RECORDS {
         sh.remove_path(half.join(record))?;

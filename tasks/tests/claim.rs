@@ -33,7 +33,7 @@ BEGIN {
         # As a shared `target-dir`, and as a cargo config that only the new checkout reads.
         if (ENVIRON["FAKE_SHARED"] != "") target = wasm ? "wasm" : "target"
         "/bin/pwd" | getline cwd
-        if (ENVIRON["FAKE_NEW_CONFIG"] != "" && cwd ~ /\/new(\/|$)/) target = "new/custom" (wasm ? "-wasm" : "")
+        if (ENVIRON["FAKE_NEW_CONFIG"] != "" && cwd ~ /\/new(\/|$)/) target = (ENVIRON["FAKE_NEW_CONFIG"] == "deep" ? "new/not/yet/custom" : "new/custom") (wasm ? "-wasm" : "")
         # `FAKE_APART` names a checkout, `source` or `new`, with a `build-dir` of its own.
         here = index(all, "--manifest-path " dir "/new/") ? "new" : "source"
         build = ENVIRON["FAKE_APART"] == here ? "apart" : target
@@ -856,4 +856,18 @@ fn a_target_folder_that_is_a_link_has_the_size_of_its_folder() {
     // `app` is the crate of the linked folder, not of the browser client.
     let log = fake.cleaned();
     assert!(log.contains("-p path+app"), "{log}");
+}
+
+#[test]
+fn warm_makes_the_parent_of_a_target_folder_that_has_none() {
+    let (fake, new) = warm_fake("warm-no-parent");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).env("FAKE_NEW_CONFIG", "deep").output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{printed}");
+    assert!(
+        new.join("not/yet/custom/debug/build/built").is_file(),
+        "{printed}"
+    );
 }
