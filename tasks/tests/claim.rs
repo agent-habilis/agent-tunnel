@@ -34,7 +34,12 @@ BEGIN {
         if (ENVIRON["FAKE_SHARED"] != "") target = wasm ? "wasm" : "target"
         "/bin/pwd" | getline cwd
         if (ENVIRON["FAKE_NEW_CONFIG"] != "" && cwd ~ /\/new(\/|$)/) target = "new/custom" (wasm ? "-wasm" : "")
-        printf "{\"target_directory\":\"%s/%s\",\"packages\":[", dir, target
+        # `FAKE_APART` names a checkout, `source` or `new`, with a `build-dir` of its own.
+        here = index(all, "--manifest-path " dir "/new/") ? "new" : "source"
+        build = ENVIRON["FAKE_APART"] == here ? "apart" : target
+        # As a `target-dir` of the new checkout that is another name of the source's.
+        if (ENVIRON["FAKE_ALIAS"] != "" && here == "new") build = target = "alias/" (wasm ? "wasm" : "target")
+        printf "{\"target_directory\":\"%s/%s\",\"build_directory\":\"%s/%s\",\"packages\":[", dir, target, dir, build
         printf "{\"name\":\"%s\",\"id\":\"path+%s%s\",\"source\":null},", app, at, app
         printf "{\"name\":\"far\",\"id\":\"registry+far\",\"source\":\"registry\"},"
         printf "{\"name\":\"tasks\",\"id\":\"path+tasks\",\"source\":null}]}"
@@ -47,6 +52,7 @@ BEGIN {
             else kept = kept " " ARGV[i]
         }
         if (ENVIRON["CARGO_TARGET_DIR"] != "") kept = kept " in " ENVIRON["CARGO_TARGET_DIR"]
+        if (ENVIRON["CARGO_BUILD_BUILD_DIR"] != "") kept = kept " build " ENVIRON["CARGO_BUILD_BUILD_DIR"]
         gsub(dir "/", "", kept)
         print kept >> (dir "/clean.log")
         exit ENVIRON["FAKE_CLEAN_FAILS"] != ""
@@ -745,6 +751,71 @@ fn warm_says_that_the_2_checkouts_share_the_target_folder() {
     );
     assert!(
         printed.contains("nothing to warm") && !printed.contains("delete"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn warm_refuses_a_build_folder_apart_from_the_target_folder() {
+    for apart in ["source", "new"] {
+        let (fake, new) = warm_fake(&format!("warm-apart-{apart}"));
+        let mut command = fake.command("warm", PAST);
+        let output = command.arg(&new).env("FAKE_APART", apart).output();
+        let output = output.expect("the runner starts");
+        let printed = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && printed.contains("build-dir"),
+            "{apart}: {printed}"
+        );
+        assert_eq!(fake.cleaned(), "", "{apart}: nothing to clean");
+        assert!(!new.join("target").exists(), "{apart}");
+    }
+}
+
+#[test]
+fn warm_cleans_no_build_folder_but_the_copy() {
+    let (fake, new) = warm_fake("warm-build-env");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).output().expect("the runner starts");
+    assert!(output.status.success());
+    let log = fake.cleaned();
+    for line in log.lines() {
+        let copy = line
+            .split(" in ")
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next());
+        let build = line.split(" build ").nth(1);
+        assert!(copy.is_some() && build == copy, "{line}");
+    }
+}
+
+#[test]
+fn warm_knows_2_names_of_1_target_folder() {
+    let (fake, new) = warm_fake("warm-alias");
+    symlink(&fake.dir, fake.dir.join("alias")).expect("the folder is writable");
+    let mut command = fake.command("warm", PAST);
+    let output = command.arg(&new).env("FAKE_ALIAS", "1").output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && printed.contains("nothing to warm"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn warm_refuses_a_link_in_the_folder_of_a_triple() {
+    let (fake, new) = warm_fake("warm-link-triple");
+    let build = fake.dir.join("wasm/wasm32-unknown-unknown/release/build");
+    fs::create_dir_all(&build).expect("the folder is writable");
+    let elsewhere = fake.dir.join("elsewhere");
+    fs::create_dir(&elsewhere).expect("the folder is writable");
+    symlink(&elsewhere, build.join("ring")).expect("the folder is writable");
+    let output = fake.command("warm", PAST).arg(&new).output();
+    let output = output.expect("the runner starts");
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && printed.contains("is a link"),
         "{printed}"
     );
 }

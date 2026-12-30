@@ -176,6 +176,22 @@ pub(crate) fn target_folder(sh: &Shell, manifest: &Path) -> Outcome<PathBuf> {
     Ok(target.ok_or("cargo names no target folder")?.into())
 }
 
+/// The target folder of a workspace whose builds are all in it. With a `build-dir` elsewhere,
+/// `cargo clean` removes them there, whatever `CARGO_TARGET_DIR` says.
+pub(crate) fn target_folder_with_the_builds(sh: &Shell, manifest: &Path) -> Outcome<PathBuf> {
+    let metadata = metadata(sh, manifest, &["--no-deps"])?;
+    let target = metadata["target_directory"].as_str();
+    let target = target.ok_or("cargo names no target folder")?;
+    if let Some(build) = metadata["build_directory"].as_str()
+        && build != target
+    {
+        return Err(
+            format!("{build} is a `build-dir` apart from the target folder {target}").into(),
+        );
+    }
+    Ok(target.into())
+}
+
 /// The package ids of the crates that are built from this repository: the members of the workspace, and those that it
 /// reaches by path, but not the one named `keep`. A name that a dependency has too is ambiguous to
 /// `-p`, an id is not.
