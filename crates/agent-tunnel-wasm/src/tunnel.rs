@@ -1,6 +1,7 @@
 //! The [`Tunnel`]: 1 viewer's connection to a provider, and the endpoint
 //! helpers that the provider side shares with it.
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,8 +18,10 @@ use habilis_network_iroh_webrtc_transport::iroh::{
 use habilis_network_iroh_webrtc_transport::{
     BrowserHubTransport, WEBRTC_TRANSPORT_ID, WebRtcHandle, custom_addr,
 };
+use js_sys::{Function, Promise};
 use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::wasm_bindgen;
+use wasm_bindgen_futures::{JsFuture, spawn_local};
 
 use crate::{TunnelEvents, TunnelResponse, negotiate, relay_identity};
 
@@ -94,6 +97,62 @@ pub(crate) fn err(step: &str, error: &impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&format!("{step}: {error}"))
 }
 
+/// What a viewer's tunnel keeps open. It is closed with the tunnel, and when
+/// [`Tunnel::connect`] fails or is given up: what is only dropped says nothing
+/// to the relay, and a WebRTC session outlives its endpoint.
+#[derive(Debug)]
+struct Ends {
+    /// It has the tunnel's key, so its id is this viewer's.
+    signal: Endpoint,
+    data: Option<Endpoint>,
+    /// The WebRTC sessions under the data endpoint.
+    hub: Arc<BrowserHubTransport>,
+    closing: Cell<bool>,
+}
+
+impl Ends {
+    /// Close them beside the caller: a close waits for the peer, for seconds,
+    /// and a new connection must not wait for it.
+    fn close(&self) {
+        // Once: a second `Endpoint::close` returns at once, while the first
+        // one still sends, and would end the sessions too soon.
+        if self.closing.replace(true) {
+            return;
+        }
+        let signal = self.signal.clone();
+        spawn_local(async move { signal.close().await });
+        let data = self.data.clone();
+        let hub = Arc::clone(&self.hub);
+        spawn_local(async move {
+            // The close of the data connection goes over its session.
+            if let Some(data) = data {
+                data.close().await;
+            }
+            hub.detach_all();
+        });
+    }
+}
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_name = setTimeout)]
+    fn set_timeout(run: &Function, ms: u32) -> JsValue;
+}
+
+async fn sleep(ms: u32) {
+    let done = Promise::new(&mut |resolve, _| {
+        set_timeout(&resolve, ms);
+    });
+    // A timer does not fail.
+    JsFuture::from(done).await.ok();
+}
+
 /// The codings that [`TunnelResponse`] decodes.
 const ACCEPT_ENCODING: &str = "br, gzip";
 
@@ -105,20 +164,30 @@ pub struct Tunnel {
     /// The provider, if the connection runs over a WebRTC session to it.
     webrtc_peer: Option<EndpointId>,
     /// Held to keep them bound: a dropped endpoint closes its connections.
-    /// The signal endpoint has the tunnel's key, so its id is this viewer's.
-    signal: Endpoint,
-    _data: Option<Endpoint>,
-    hub: Arc<BrowserHubTransport>,
+    ends: Ends,
 }
 
 #[wasm_bindgen]
 impl Tunnel {
-    /// Connect to the provider that `ticket` names.
+    /// Connect to the provider that `ticket` names, in `limit_ms` at most.
+    /// Some steps wait with no end of their own, a relay out of reach for one:
+    /// without the limit each such try would keep its endpoint for good. A call
+    /// from JS without `limit_ms` passes 0, and fails at once.
     ///
     /// # Errors
-    /// The ticket does not decode, or no connection can be made.
-    pub async fn connect(ticket: String) -> Result<Tunnel, JsValue> {
+    /// The ticket does not decode, or no connection can be made in time.
+    pub async fn connect(ticket: String, limit_ms: u32) -> Result<Tunnel, JsValue> {
         console_error_panic_hook::set_once();
+        tokio::select! {
+            biased;
+            tunnel = Self::dial(ticket) => tunnel,
+            () = sleep(limit_ms) => {
+                Err(JsValue::from_str(&format!("no connection after {limit_ms} ms")))
+            }
+        }
+    }
+
+    async fn dial(ticket: String) -> Result<Tunnel, JsValue> {
         let ticket = Ticket::decode(&ticket).map_err(|error| err("decode the hash", &error))?;
 
         let key = SecretKey::generate();
@@ -133,18 +202,25 @@ impl Tunnel {
             .bind()
             .await
             .map_err(|error| err("bind the signal endpoint", &error))?;
-        signal.online().await;
-
         let hub = BrowserHubTransport::new(local);
+        let mut ends = Ends {
+            signal,
+            data: None,
+            hub: Arc::clone(&hub),
+            closing: Cell::new(false),
+        };
+        ends.signal.online().await;
+
         let handle = WebRtcHandle::new(Arc::clone(&hub));
 
-        let (connection, data, webrtc_peer) =
-            match negotiate::negotiate(&signal, &ticket, local, &hub).await {
+        let (connection, webrtc_peer) =
+            match negotiate::negotiate(&ends.signal, &ticket, local, &hub).await {
                 Ok(remote) => {
                     let data = data_builder(key, &handle)
                         .bind()
                         .await
                         .map_err(|error| err("bind the data endpoint", &error))?;
+                    let data = ends.data.insert(data);
                     let target = EndpointAddr::from_parts(
                         remote,
                         [TransportAddr::Custom(custom_addr(remote))],
@@ -153,29 +229,28 @@ impl Tunnel {
                         .connect(target, HTTP_ALPN)
                         .await
                         .map_err(|error| err("dial the provider over WebRTC", &error))?;
-                    (connection, Some(data), Some(remote))
+                    (connection, Some(remote))
                 }
                 Err(error) => {
                     web_sys::console::warn_1(&JsValue::from_str(&format!(
                         "agent-tunnel: no WebRTC session ({}), using the relay",
                         error.as_string().unwrap_or_default()
                     )));
-                    let connection = signal
+                    let connection = ends
+                        .signal
                         .connect(negotiate::provider_addr(&ticket), HTTP_ALPN)
                         .await
                         .map_err(|relay_error| {
                             err("dial the provider over the relay", &relay_error)
                         })?;
-                    (connection, None, None)
+                    (connection, None)
                 }
             };
 
         Ok(Self {
             connection,
             webrtc_peer,
-            signal,
-            _data: data,
-            hub,
+            ends,
         })
     }
 
@@ -253,7 +328,7 @@ impl Tunnel {
         }
         let session_lost = self
             .webrtc_peer
-            .is_some_and(|peer| self.hub.peer_connection(&peer).is_none());
+            .is_some_and(|peer| self.ends.hub.peer_connection(&peer).is_none());
         if session_lost {
             self.connection
                 .close(0u32.into(), b"the WebRTC session closed");
@@ -266,7 +341,7 @@ impl Tunnel {
     #[wasm_bindgen(getter, js_name = "localId")]
     #[must_use]
     pub fn local_id(&self) -> String {
-        self.signal.id().to_string()
+        self.ends.signal.id().to_string()
     }
 
     /// The transport that carries the traffic now: `webrtc`, `relay`, `ip`,
@@ -285,8 +360,10 @@ impl Tunnel {
         rtt_ms_of(&self.connection)
     }
 
-    /// Close the connection. Idempotent.
+    /// Close the connection, at once for the peer, and then the endpoints and
+    /// the WebRTC session. Idempotent.
     pub fn close(&self) {
         self.connection.close(0u32.into(), b"bye");
+        self.ends.close();
     }
 }

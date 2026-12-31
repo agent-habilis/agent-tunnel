@@ -25,7 +25,7 @@
 //! import init, { Tunnel } from './agent_tunnel_wasm.js'
 //!
 //! await init()
-//! const tunnel = await Tunnel.connect(hash)
+//! const tunnel = await Tunnel.connect(hash, 33_000) // ms
 //! const response = await tunnel.fetch('GET', '/index.html', '[]', undefined)
 //! const status = response.status
 //! for (let chunk = await response.read(); chunk; chunk = await response.read()) {
