@@ -25,7 +25,21 @@ const sha = git(['rev-parse', '--short=8', 'HEAD'])
 
 // `--ssh default`: the install of web/ clones visage, a private repo, with
 // the SSH agent of this shell (Dockerfile, stage `deps`).
-run('docker', ['build', '--ssh', 'default', '--platform', PLATFORM, '-t', `${IMAGE}:latest`, '-t', `${IMAGE}:${sha}`, ROOT])
+// The commit for /.well-known/version.json: the same as the sha tag.
+const commit = ['--build-arg', `AGENT_TUNNEL_COMMIT=${sha}`]
+run('docker', [
+  'build',
+  '--ssh',
+  'default',
+  '--platform',
+  PLATFORM,
+  ...commit,
+  '-t',
+  `${IMAGE}:latest`,
+  '-t',
+  `${IMAGE}:${sha}`,
+  ROOT,
+])
 run('docker', ['push', `${IMAGE}:${sha}`])
 run('docker', ['push', `${IMAGE}:latest`])
 

@@ -2,26 +2,41 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import path from 'node:path'
 import zlib from 'node:zlib'
 
-const PORT = 3700 + Math.floor(Math.random() * 200)
-const BASE = `http://localhost:${PORT}`
-let server: Bun.Subprocess<'ignore', 'pipe', 'inherit'>
+const COMMIT = '1a2b3c4d'
+let BASE: string
+/** A second server, built with the commit that an image build passes. */
+let STAMPED: string
+let servers: Bun.Subprocess<'ignore', 'pipe', 'inherit'>[] = []
 
-beforeAll(async () => {
-  server = Bun.spawn(['bun', path.join(import.meta.dir, '..', 'dev.ts')], {
-    env: { ...process.env, PORT: String(PORT) },
+/** The dev server on a free port, built with `commit` if it has one. Resolves to its address. */
+async function start(commit?: string): Promise<string> {
+  const { AGENT_TUNNEL_COMMIT: _, ...env } = process.env
+  const server = Bun.spawn(['bun', path.join(import.meta.dir, '..', 'dev.ts')], {
+    env: { ...env, PORT: '0', ...(commit !== undefined && { AGENT_TUNNEL_COMMIT: commit }) },
     stdout: 'pipe',
   })
+  servers.push(server)
   const reader = server.stdout.getReader()
   let out = ''
-  while (!out.includes('agent-tunnel web on')) {
+  const serves = () => /agent-tunnel web on (\S+?)\/?\n/.exec(out)?.[1]
+  while (!serves()) {
     const { value, done } = await reader.read()
     if (done) throw new Error(`the server stopped: ${out}`)
     out += new TextDecoder().decode(value)
   }
   reader.releaseLock()
+  return serves()!
+}
+
+// The first with the variable unset, as a `docker build` without the arg leaves it.
+beforeAll(async () => {
+  ;[BASE, STAMPED] = await Promise.all([start(), start(COMMIT)])
 }, 60_000)
 
-afterAll(() => server.kill())
+afterAll(() => {
+  for (const server of servers) server.kill()
+  servers = []
+})
 
 /** The body as it crossed the wire: Bun's fetch does not decode it. */
 async function raw(pathname: string, accept: string) {
@@ -69,7 +84,7 @@ test('every file that starts the app goes out compressed as the browser accepts'
 
 test('a root-absolute link of the shared site goes back below its frame', async () => {
   const frame = `${BASE}/share/_site/Ag2fmCKy-doZ_M/1f2e3d4c/blog/`
-  for (const pathname of ['/about?x=1', '/', '/dashboard']) {
+  for (const pathname of ['/about?x=1', '/', '/dashboard', '/.well-known/version.json']) {
     const response = await fetch(BASE + pathname, {
       method: 'POST',
       redirect: 'manual',
@@ -135,5 +150,31 @@ test('a link of the first layout, under /app/, moves to this one', async () => {
       new URL(response.headers.get('location')!, BASE).pathname + new URL(response.headers.get('location')!, BASE).search,
       from,
     ).toBe(to)
+  }
+})
+
+/** The release version: the one that a release bumps. */
+async function released(): Promise<string> {
+  const manifest = await Bun.file(path.join(import.meta.dir, '..', '..', '..', '..', 'Cargo.toml')).text()
+  return (Bun.TOML.parse(manifest) as { workspace: { package: { version: string } } }).workspace.package.version
+}
+
+test('the version address says the release and the commit of the build, and nothing keeps it', async () => {
+  const version = await released()
+  for (const [base, commit] of [
+    [BASE, null],
+    [STAMPED, COMMIT],
+  ] as const) {
+    const response = await fetch(`${base}/.well-known/version.json`, { headers: { 'accept-encoding': 'br, gzip' } })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('application/json')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.text()).toBe(JSON.stringify({ version, commit }))
+
+    const head = await fetch(`${base}/.well-known/version.json`, { method: 'HEAD' })
+    expect(head.status).toBe(200)
+    expect(head.headers.get('content-type')).toBe('application/json')
+    expect(head.headers.get('cache-control')).toBe('no-store')
+    expect(await head.text()).toBe('')
   }
 })
