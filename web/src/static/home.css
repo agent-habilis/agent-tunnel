@@ -156,8 +156,8 @@ textarea,
 .i-copy {
   --i: url("/icons/copy.svg");
 }
-.i-app-window {
-  --i: url("/icons/app-window.svg");
+.i-layout-grid {
+  --i: url("/icons/layout-grid.svg");
 }
 .i-book-open {
   --i: url("/icons/book-open.svg");
