@@ -1,21 +1,22 @@
 /**
- * The Share page: the sharer dashboard, the app at `/dashboard`. It shows the
- * link, the status, the transfer and what the viewers ask for. There is no
- * dashboard with no share: Stop sharing leads to the landing page, and so
- * does this page when nothing is shared (Back, after a stop).
+ * The Share page, the app at `/app`. At its start, a person shares from
+ * this tab, or joins a share. While this tab shares, it is the
+ * sharer dashboard: the link, the status, the transfer and what the viewers
+ * ask for.
  */
 import { component } from 'visage-dom'
-import { Routing } from 'visage-router'
 
 import { InfoTip } from '../../components/info-tip/index.tsx'
 import { HIDDEN_IP, viewers as connected } from '../../connections/index.ts'
 import { formatBytes, formatRate, formatRtt, modeText, modeWord } from '../../utils/format/index.ts'
 import { Rate } from '../../components/rate/index.tsx'
+import { SiteBar } from '../../components/site-bar/index.tsx'
 import { StatusBadge } from '../../components/status-badge/index.tsx'
-import { dashboard, home } from '../../routes.tsx'
-import { moveTo } from '../../screen.ts'
-import { confirmStop } from '../../components/stop-dialog/index.tsx'
-import { BARS, phase, rate, samples, sent, served, session, stop, uptimeMs, viewers, type Session } from '../../state.ts'
+import { Join } from '../../components/join/index.tsx'
+import { Picker } from '../../components/picker/index.tsx'
+import { changeScreen } from '../../screen.ts'
+import { confirmStop, StopDialog } from '../../components/stop-dialog/index.tsx'
+import { BARS, phase, prepare, rate, samples, sent, served, session, stop, uptimeMs, viewers, type Session } from '../../state.ts'
 import { copy } from '../../components/toast/index.tsx'
 
 /** `42 s`, `3 min 4 s`, `1 h 2 min`. */
@@ -46,12 +47,11 @@ const EmptyList = component<{ icon: string; title: string; children: string; gho
 })
 
 const LinkCard = component<{ current: Session }>(function* LinkCard(props) {
-  const routing = this.inject(Routing)
   const onStop = async () => {
     if (!(await confirmStop())) return
-    // Back to the landing page, in 1 move with the end of the share.
+    // The page stays, back at its start.
     await stop((apply) =>
-      moveTo(routing, home, () => {
+      changeScreen(() => {
         apply()
         window.scrollTo({ top: 0 })
       }),
@@ -268,31 +268,46 @@ const Sharing = component<{ current: Session }>(function* Sharing(props) {
   )
 })
 
-/** The share. With none, nothing: the landing page takes this page's place in the history. */
+const start = () => (
+  <div class="span-12 bento" id="start">
+    <section class="card card--spread span-6" attrs={{ 'aria-labelledby': 'h-start' }}>
+      <div class="stack">
+        <h2 class="h3" id="h-start">
+          Share from this tab
+        </h2>
+        <div class="quiet">Pick a folder or a few files and get a link. The share runs for as long as this tab is open.</div>
+      </div>
+      <Picker />
+    </section>
+    <section class="card card--spread span-6" attrs={{ 'aria-labelledby': 'h-join' }}>
+      <div class="stack">
+        <h2 class="h3" id="h-join">
+          Join a share
+        </h2>
+        <div class="quiet">Paste a link that somebody shared with you.</div>
+      </div>
+      <Join />
+    </section>
+  </div>
+)
+
+/** The server renders the start. */
 export const SharePage = component(function* SharePage() {
-  const routing = this.inject(Routing)
-  const render = () => {
+  // A share needs the wasm: load it now, and a pick then starts at once.
+  if (!this.server) prepare()
+  yield () => {
     const current = session.value
-    if (!current) {
-      // Not in this render, and only if there is still no share then: the
-      // move to this page comes just before its share (components/picker).
-      if (!this.server) {
-        queueMicrotask(() => {
-          if (!session.value && location.pathname === routing.href(dashboard)) routing.navigate(home, { replace: true })
-        })
-      }
-      return <main class="bento dashboard" id="app"></main>
-    }
     return (
-      <main class="bento dashboard" id="app">
-        <div class="span-12 section-head page-head">
-          <h1 class="h1" id="h-dashboard">
-            Dashboard
-          </h1>
-        </div>
-        <Sharing current={current} />
-      </main>
+      <>
+        <SiteBar />
+        <main class="bento dashboard" id="main" attrs={{ tabindex: '-1' }}>
+          <div class="span-12 section-head page-head">
+            <h1 class="h1">{current ? 'Dashboard' : 'App'}</h1>
+          </div>
+          {current ? <Sharing current={current} /> : start()}
+        </main>
+        <StopDialog />
+      </>
     )
   }
-  yield render
 })

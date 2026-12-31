@@ -12,7 +12,7 @@
       content="Share a folder of static files, or a local HTTP server, as a website, peer to peer over WebRTC. A viewer opens a link in a browser, with no install. Or pipe a command into another machine."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="agent-tunnel 🚇" />
+    <meta property="og:title" content="agent-tunnel" />
     <meta
       property="og:description"
       content="Share a folder of static files, or a local HTTP server, as a website, peer to peer over WebRTC. Or pipe a command into another machine."
@@ -24,11 +24,10 @@
     <link rel="stylesheet" href="/info-tip.css" />
     {{PRELOAD}} {{IDLE}}
   </head>
-  <body>
+  <body data-titles="rounded">
     <!-- The server renders the components into these, ahead of time (src/server/render-pages.tsx, build.ts). -->
     <a class="skip-link btn btn--primary" href="#main">Skip to content</a>
     <div class="site" id="site-root">{{APP}}</div>
-    <div id="dialog-root">{{DIALOG}}</div>
     <div id="toast-root">{{TOAST}}</div>
     <script type="module" src="/home.js"></script>
   </body>

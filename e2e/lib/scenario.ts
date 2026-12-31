@@ -52,9 +52,14 @@ export class Context {
     return this.opts.webUrl;
   }
 
-  /** The home page, where a tab shares a folder. */
+  /** The landing page. */
   get homeUrl(): string {
     return `${this.opts.webUrl}/`;
+  }
+
+  /** The page of the app, where a tab shares a folder. */
+  get appUrl(): string {
+    return `${this.opts.webUrl}/app`;
   }
 
   /** `agent-tunnel <args...>`, with this run's web app. Resolves once it prints its link. */

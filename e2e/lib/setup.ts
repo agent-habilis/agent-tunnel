@@ -26,17 +26,19 @@ export async function viewSample(ctx: Context, args: string[] = []): Promise<Vie
 }
 
 /**
- * Share from the home page of a provider tab: click `button` (with a user gesture, as a folder
- * pick needs), and return the link. `setup` runs in the page first.
+ * Share from the page of the app: click `button` (with a user gesture, as a folder pick needs), and
+ * return the link. `setup` runs in the page first. The page comes as HTML, and a click does nothing
+ * before its script runs: click until the button is busy.
  */
-export async function shareFromHome(ctx: Context, page: Page, button: string, setup = ""): Promise<string> {
-  await page.navigate(ctx.homeUrl);
+export async function shareFromApp(ctx: Context, page: Page, button: string, setup = ""): Promise<string> {
+  await page.navigate(ctx.appUrl);
   if (setup) await page.evaluate(setup);
   const started = Date.now();
-  await page.send("Runtime.evaluate", { expression: `document.querySelector('${button}').click()`, userGesture: true });
-  const link = await until("the home page shows a link", () =>
-    page.evaluate<string>(`document.querySelector('#link')?.value ?? ''`),
-  );
+  const click = `(() => { const button = document.querySelector('${button}'); if (button && !button.disabled) button.click() })()`;
+  const link = await until("the dashboard shows a link", async () => {
+    await page.send("Runtime.evaluate", { expression: click, userGesture: true });
+    return page.evaluate<string>(`document.querySelector('#link')?.value ?? ''`);
+  });
   ctx.log(`the tab shares in ${Date.now() - started} ms: ${link}`);
   return link;
 }
@@ -49,7 +51,7 @@ function filesUnder(dir: string, root = dir): string[] {
 }
 
 /**
- * A setup for {@link shareFromHome} that shares `fixtures/site` from the tab. Headless Chrome has
+ * A setup for {@link shareFromApp} that shares `fixtures/site` from the tab. Headless Chrome has
  * no folder picker to click, so the files go into a folder of the origin private file system, and
  * `showDirectoryPicker` returns it: a real `FileSystemDirectoryHandle`, on the real code path.
  */

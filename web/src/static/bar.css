@@ -6,12 +6,12 @@
   --status-green: rgb(48 209 88);
   --status-yellow: rgb(255 214 0);
   --status-red: rgb(255 66 69);
-  /* The glass of home.css (Liquid Glass in the dark): a dark fill, and a rim
-     of light brighter along the top and the bottom than at the sides
-     (#bar::before). Where home.css is loaded its tokens are the source; the
-     shell page has no visage, so each token carries its own copy too. */
-  --status-glass: var(--glass-fill, rgb(0 0 0 / 0.64));
-  --status-blur: var(--glass-blur, blur(12px) saturate(200%));
+  /* The glass of home.css, and a rim of light brighter along the top and the
+     bottom than at the sides (#bar::before). Where home.css is loaded its
+     tokens are the source; the shell page has no visage, so each token carries
+     its own copy too. Solid here, and glass below, where the browser has it. */
+  --status-glass: var(--glass-fill, rgb(28 28 30));
+  --status-blur: var(--glass-blur, none);
   --status-edge: var(--glass-edge, inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04));
   --status-rim: var(
     --glass-rim,
@@ -33,6 +33,22 @@
   --status-inset: 12px;
   /* As the site bar of visage: 12px from the edge it floats on (--space-3). */
   --status-edge-gap: 12px;
+}
+
+/* The values of home.css: keep the 2 in step, and markdown.css (.md-stepper). */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root {
+    --status-glass: var(--glass-fill, transparent);
+    --status-blur: var(--glass-blur, blur(4px) contrast(0.716) brightness(0.552) saturate(1.22));
+  }
+}
+/* Solid again. A list, and no `not` around the rule above: Safari does not know
+   the first query, and then takes neither it nor its opposite as true. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --status-glass: var(--glass-fill, rgb(28 28 30));
+    --status-blur: none;
+  }
 }
 
 #bar[hidden] {
@@ -182,7 +198,7 @@
   cursor: pointer;
 }
 
-/* The badge of the project: the symbol in white on a fill, here the colour of
+/* The badge of the project: the tunnel in white on a fill, here the colour of
    the state, with the glass around it as around the brand badge of the site
    bar. Its own circle: a background clipped to the content box bleeds a ring
    of colour at the button's edge in WebKit. */
@@ -218,9 +234,10 @@
   opacity: 1;
 }
 
+/* The tunnel of the logo: 20px wide, so its eyes are 2px each. */
 .status-toggle svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 22px;
 }
 
 .status-toggle:focus-visible {
@@ -377,14 +394,6 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-}
-
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  #bar {
-    background: var(--bg, rgb(0 0 0));
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 
 /* A rate (components/rate): the digits never move, as they are all 1 width,

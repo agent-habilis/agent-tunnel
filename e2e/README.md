@@ -110,7 +110,7 @@ gitignored. The next run clears it. CI uploads it as the `e2e-logs` artifact.
   stop, hot reload, and long text.
 - `port-*`: `agent-tunnel port`, against a local app (`lib/port-app.ts`) that uses
   root-absolute URLs everywhere.
-- `browser-*`: a provider tab on the home page, viewed by a second Chrome: the sample site, a
+- `browser-*`: a provider tab on the page of the app, viewed by a second Chrome: the sample site, a
   live folder, picked files, Stop sharing, and a crashed tab.
 
 ## Write a scenario

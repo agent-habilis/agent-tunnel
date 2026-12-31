@@ -19,7 +19,7 @@ import { isRelease } from '../../../scripts/wasm-inputs.ts'
 import { rulesFor } from './css-rules/index.ts'
 import { NO_CACHE, SAMPLE_MANIFEST, SAMPLE_PREFIX, writeAssets, type Asset, type Assets } from './assets/index.ts'
 import { MARKDOWN_ENTRY, OWN_DIRECTORY } from '../client/utils/markdown/assets/index.ts'
-import { HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
+import { APP_PATH, HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
 
 /** web/: its tsconfig.json has the JSX and visage-dom of the components. */
 const WEB = path.resolve(import.meta.dir, '..', '..')
@@ -323,8 +323,9 @@ export async function buildAssets(): Promise<Assets> {
     ),
   )
   return {
-    // The landing page. The dashboard has no page of its own: it is a screen of this one, while a share runs.
+    // The landing page and the App page: 1 document, with the HTML of its own screen in each.
     [HOME_PATH]: compressed(await page('home.html', slots['APP_HOME'], slots['PRELOAD_HOME']), HTML),
+    [APP_PATH]: compressed(await page('home.html', slots['APP_START'], slots['PRELOAD_START']), HTML),
     // The edge rewrites every shell path to this one, so 1 cached copy
     // answers them all: the page reads its hash from the address bar.
     [SHARE_PREFIX]: compressed(await page('shell.html'), HTML),

@@ -580,11 +580,19 @@ details[open] > summary {
  * and a rim of light.
  */
 .md-stepper {
-  --glass-fill: color-mix(in srgb, var(--bg) 64%, transparent);
-  --glass-blur: blur(12px) saturate(200%);
+  --glass-fill: var(--gray6, rgb(28 28 30));
+  --glass-blur: none;
   --glass-edge: inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04);
   /* `none` would drop the whole list it is in. */
   --glass-shadow: 0 0 #0000;
+}
+
+/* The values of home.css and bar.css: solid above, glass where the browser has it. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .md-stepper {
+    --glass-fill: transparent;
+    --glass-blur: blur(4px) contrast(0.716) brightness(0.552) saturate(1.22);
+  }
 }
 
 .md-stepper::before {
@@ -612,7 +620,7 @@ details[open] > summary {
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .md-stepper {
-    --glass-fill: var(--bg);
+    --glass-fill: var(--gray6, rgb(28 28 30));
     --glass-blur: none;
   }
 }

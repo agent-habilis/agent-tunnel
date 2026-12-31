@@ -2,10 +2,11 @@
  * The URL layout:
  *
  * - `/`                          the landing page.
- * - `/dashboard`                 the sharer dashboard, the app: share a folder
- *                                from this tab, and watch the share. The
- *                                landing page starts a share and moves here,
- *                                with no load: the tab is the server.
+ * - `/app`                       the app: share from this tab, or join a
+ *                                share. While this tab shares, it is the
+ *                                sharer dashboard. A move between it and the
+ *                                landing page is no load: the tab is the
+ *                                server. `/dashboard` was its address.
  * - `/share/<hash>/<path>`       the shell page: status bar + iframe. The
  *                                address bar shows the site path, so the URL is
  *                                the deep link to share, and a refresh lands on
@@ -29,7 +30,10 @@
 /** The address of the landing page. */
 export const HOME_PATH = '/'
 
-/** The address of the sharer dashboard. */
+/** The address of the app: its start, and the dashboard of a share. */
+export const APP_PATH = '/app'
+
+/** The address of the app before. */
 export const DASHBOARD_PATH = '/dashboard'
 
 /** The scope of the service worker: the shells and their frames. */
@@ -40,6 +44,12 @@ const FRAME_URL = new RegExp(`^${FRAME_PREFIX}([^/]+)/([0-9a-f]+)(/.*)?$`)
 
 /** A hash is base64url. The version byte of the ticket makes its first character a letter, never `-` or `_`. */
 const HASH = /^[A-Za-z][\w-]*$/
+
+/** The shortest ticket, with no relay: 39 bytes in base64url (crates/agent-tunnel-proto/src/ticket.rs). */
+const HASH_MIN = 52
+
+/** How a ticket of `agent-tunnel pipe` starts (pipe_ticket.rs). */
+const PIPE_PREFIX = 'pipe_'
 
 export type ShellRoute = {
   hash: string
@@ -135,14 +145,43 @@ export function frameUrlFor(url: URL, from: string | null | undefined): string |
 
 /**
  * The address in this layout of an address of the first one, under `/app/`,
- * or `null` if `pathname` is not one: `/app/` is the landing page,
- * and so is `/app/share/` (the dashboard, which has no page without a share),
- * and `/app/<rest>` is `/share/<rest>`.
+ * or `null` if `pathname` is not one: `/app/` is the app, and so is
+ * `/app/share/` (the sharer dashboard of then), and `/app/<rest>` is
+ * `/share/<rest>`. `/app` itself is of this layout.
  */
 export function legacyPath(pathname: string): string | null {
-  if (pathname === '/app' || pathname === '/app/') return HOME_PATH
-  if (pathname === '/app/share' || pathname === '/app/share/') return HOME_PATH
+  if (pathname === '/app/' || pathname === '/app/share' || pathname === '/app/share/') return APP_PATH
   return pathname.startsWith('/app/') ? `${SHARE_PREFIX}${pathname.slice('/app/'.length)}` : null
+}
+
+/** The URL in `text`, which can lack its scheme or its host, or `null`. */
+function urlIn(text: string): URL | null {
+  try {
+    if (text.startsWith('/')) return new URL(text, 'https://x')
+    return new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Where a person who has `text` goes: the shell path of a share link, of any
+ * host and of either layout, or of a hash alone. Always a path, so it opens on
+ * this site, never on the host in the text.
+ */
+export function joinTarget(text: string): { path: string } | { error: 'empty' | 'pipe' | 'unknown' } {
+  const given = text.trim()
+  if (given === '') return { error: 'empty' }
+  const url = urlIn(HASH.test(given) ? shellPath(given) : given)
+  if (!url) return { error: 'unknown' }
+  url.pathname = legacyPath(url.pathname) ?? url.pathname
+  const frame = siteRequest(url)
+  const shell = shellRoute(url.pathname)
+  const route = frame ?? (shell && { hash: shell.hash, path: shell.path + url.search })
+  if (route?.hash.startsWith(PIPE_PREFIX)) return { error: 'pipe' }
+  if (!route || route.hash.length < HASH_MIN) return { error: 'unknown' }
+  // Built from the hash and the path, never cut from the text: it cannot name a host.
+  return { path: shellPath(route.hash, route.path + url.hash) }
 }
 
 /** The last name of a path, decoded; as written where a `%` of it is no escape. */

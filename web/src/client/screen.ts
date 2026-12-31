@@ -29,7 +29,8 @@ export async function moveTo(routing: RoutingApi, to: Route, also: () => void = 
   // The pattern, not the href, which has the base of a shared site in it (app.tsx).
   await loadRoute(ROUTES, to.pattern)
   await changeScreen(() => {
-    routing.navigate(to)
+    // A share that starts on the App page stays there: no second entry in the history.
+    routing.navigate(to, { replace: routing.location.value.pathname === to.pattern })
     also()
   })
 }

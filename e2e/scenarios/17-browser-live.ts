@@ -1,5 +1,5 @@
 import type { Scenario } from "../lib/scenario";
-import { shareFromHome } from "../lib/setup";
+import { shareFromApp } from "../lib/setup";
 import { frameFetch, h1Is, inFrame } from "../lib/viewer";
 import { assert, assertEqual } from "../lib/wait";
 
@@ -32,7 +32,7 @@ export default {
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
-    const link = await shareFromHome(ctx, provider, "#share-folder", SETUP);
+    const link = await shareFromApp(ctx, provider, "#share-folder", SETUP);
     const mode = await provider.evaluate<string>(`document.querySelector('#mode').textContent`);
     assert(mode.startsWith("Live"), `the dashboard labels a picked folder live (got ${mode})`);
 

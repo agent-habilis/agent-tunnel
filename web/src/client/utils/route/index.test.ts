@@ -4,6 +4,7 @@ import {
   legacyPath,
   frameUrlFor,
   isShellOf,
+  joinTarget,
   newFrameId,
   shellLinkFor,
   shellPath,
@@ -130,15 +131,57 @@ test('a page of the shared site has its frame as its base', () => {
 })
 
 test('the first layout, under /app/, maps to this one', () => {
-  expect(legacyPath('/app')).toBe('/')
-  expect(legacyPath('/app/')).toBe('/')
-  expect(legacyPath('/app/share')).toBe('/')
-  expect(legacyPath('/app/share/')).toBe('/')
+  expect(legacyPath('/app/')).toBe('/app')
+  expect(legacyPath('/app/share')).toBe('/app')
+  expect(legacyPath('/app/share/')).toBe('/app')
+  expect(legacyPath('/app')).toBeNull()
   expect(legacyPath(`/app/${HASH}/docs/a.html`)).toBe(`/share/${HASH}/docs/a.html`)
   expect(legacyPath(`/app/_site/${HASH}/${FRAME}/x`)).toBe(`/share/_site/${HASH}/${FRAME}/x`)
   expect(legacyPath('/')).toBeNull()
   expect(legacyPath('/application')).toBeNull()
   expect(legacyPath(`/share/${HASH}/`)).toBeNull()
+})
+
+/** As long as a ticket, and none. */
+const TICKET = `A${'bC-d_3'.repeat(9)}`
+
+test('a share link of any host, or its hash alone, opens on this site', () => {
+  for (const [text, path] of [
+    [TICKET, `/share/${TICKET}/`],
+    [`  ${TICKET}\n`, `/share/${TICKET}/`],
+    [`https://agent-tunnel.net/share/${TICKET}/`, `/share/${TICKET}/`],
+    [`https://agent-tunnel.net/share/${TICKET}`, `/share/${TICKET}/`],
+    [`http://localhost:3000/share/${TICKET}/docs/a.html?q=1#top`, `/share/${TICKET}/docs/a.html?q=1#top`],
+    [`https://evil.example/share/${TICKET}/`, `/share/${TICKET}/`],
+    [`https://evil.example/share/${TICKET}?q=1`, `/share/${TICKET}/?q=1`],
+    [`agent-tunnel.net/share/${TICKET}/docs/`, `/share/${TICKET}/docs/`],
+    [`/share/${TICKET}/docs/`, `/share/${TICKET}/docs/`],
+    // The links of the first layout, and the address of a frame.
+    [`https://agent-tunnel.net/app/${TICKET}/docs/`, `/share/${TICKET}/docs/`],
+    [`https://agent-tunnel.net/share/_site/${TICKET}/${FRAME}/docs/?q=1`, `/share/${TICKET}/docs/?q=1`],
+  ] as const) {
+    expect(joinTarget(text), text).toEqual({ path })
+  }
+})
+
+test('a text that is no share link says why', () => {
+  expect(joinTarget('  ')).toEqual({ error: 'empty' })
+  expect(joinTarget(`pipe_${TICKET}`)).toEqual({ error: 'pipe' })
+  expect(joinTarget(`https://agent-tunnel.net/share/pipe_${TICKET}/`)).toEqual({ error: 'pipe' })
+  for (const text of [
+    'hello',
+    'hello world',
+    TICKET.slice(0, 40),
+    `https://agent-tunnel.net/share/${TICKET.slice(0, 40)}/`,
+    'https://agent-tunnel.net/',
+    'https://agent-tunnel.net/share/',
+    `https://example.com/other/${TICKET}`,
+    `javascript:alert(1)//share/${TICKET}/`,
+    `ftp://agent-tunnel.net/share/${TICKET}/`,
+    'https://',
+  ]) {
+    expect(joinTarget(text), text).toEqual({ error: 'unknown' })
+  }
 })
 
 test('the name of a file from its path', () => {

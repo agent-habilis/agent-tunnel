@@ -120,7 +120,7 @@ test('the web app is not moved for a frame of its own, or a page with no frame r
 })
 
 test('the pages stay at the edge until a deploy, and a redirect never does', async () => {
-  for (const pathname of ['/', '/share/', '/share/Ag2fmCKy-doZ_M/docs/', '/home.js', '/home.css']) {
+  for (const pathname of ['/', '/app', '/share/', '/share/Ag2fmCKy-doZ_M/docs/', '/home.js', '/home.css']) {
     const response = await fetch(BASE + pathname, { redirect: 'manual' })
     expect(response.status, pathname).toBe(200)
     expect(response.headers.get('cache-control'), pathname).toContain('s-maxage=')
@@ -129,19 +129,30 @@ test('the pages stay at the edge until a deploy, and a redirect never does', asy
   expect(moved.headers.get('cache-control') ?? 'none').not.toContain('s-maxage=')
 })
 
-test('a load of the dashboard leads to the landing page: there is no dashboard with no share', async () => {
+test('a load of the app is its start, and the landing page only leads there', async () => {
+  const response = await fetch(`${BASE}/app`, { redirect: 'manual' })
+  expect(response.status).toBe(200)
+  const html = await response.text()
+  for (const id of ['share-folder', 'share-file', 'join-link']) expect(html, id).toContain(`id="${id}"`)
+  expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*>App</)
+  const landing = await (await fetch(`${BASE}/`)).text()
+  expect(landing).toMatch(/<a[^>]*id="get-started"[^>]*href="\/app"|<a[^>]*href="\/app"[^>]*id="get-started"/)
+  for (const id of ['share-folder', 'share-file', 'join-link', 'stop-dialog']) expect(landing, id).not.toContain(`id="${id}"`)
+})
+
+test('the address of the app before leads to it, and no cache keeps that', async () => {
   for (const pathname of ['/dashboard', '/dashboard/']) {
     const response = await fetch(BASE + pathname, { redirect: 'manual' })
     expect(response.status, pathname).toBe(302)
-    expect(new URL(response.headers.get('location')!, BASE).pathname, pathname).toBe('/')
+    expect(new URL(response.headers.get('location')!, BASE).pathname, pathname).toBe('/app')
     expect(response.headers.get('cache-control') ?? 'none', pathname).not.toContain('s-maxage=')
   }
 })
 
 test('a link of the first layout, under /app/, moves to this one', async () => {
   for (const [from, to] of [
-    ['/app/', '/'],
-    ['/app/share/', '/'],
+    ['/app/', '/app'],
+    ['/app/share/', '/app'],
     ['/app/Ag2fmCKy-doZ_M/docs/?q=1', '/share/Ag2fmCKy-doZ_M/docs/?q=1'],
   ] as const) {
     const response = await fetch(BASE + from, { redirect: 'manual' })

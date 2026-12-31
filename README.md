@@ -1,4 +1,8 @@
-# `agent-tunnel` 🚇
+<p align="center">
+  <img src="assets/app-icon/readme.png" width="240" height="240" alt="The agent-tunnel icon: one tunnel with eyes">
+</p>
+
+# [`agent-tunnel`](https://agent-tunnel.net)
 
 Share a folder of static files, or a local HTTP server, as a website,
 [peer-to-peer](https://en.wikipedia.org/wiki/Peer-to-peer) over
@@ -309,8 +313,7 @@ flowchart TD
 - **Provider**: answers the requests from the folder, or from the local
   server.
   - Native: `crates/agent-tunnel`, a Rust binary.
-  - Browser: the sharer dashboard (`web/src/client/pages/share`), started from the
-    home page (`web/src/client/pages/home`), with the wasm `Provider` and the TS
+  - Browser: the app (`web/src/client/pages/share`), at `/app`, with the wasm `Provider` and the TS
     rules in `web/src/client/utils/site/index.ts`.
 - **Relay and pkarr**: the habilis-network relay carries the WebRTC
   signalling (the JSEP offer and answer). pkarr finds a provider from its
