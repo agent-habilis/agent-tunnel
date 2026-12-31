@@ -57,6 +57,19 @@ describe("shards", () => {
     expect(() => takeShard(["--shard="])).toThrow("is not a shard");
   });
 
+  test("any unknown flag is an error: a misspelt shard flag runs everything", () => {
+    for (const flag of ["--shrad=2/3", "--shar=2/3", "--kep"]) {
+      expect(() => takeShard(["all", flag])).toThrow("is not a flag");
+    }
+    expect(takeShard(["--no-build", "--keep", "--verbose"]).rest).toEqual(["--no-build", "--keep", "--verbose"]);
+  });
+
+  test("a scenario with the name of an object property has the default weight", () => {
+    const odd = ["constructor", "toString", "a", "b"].map((name) => ({ name }));
+    const given = [1, 2].flatMap((index) => names(shardOf(odd, { index, count: 2 })));
+    expect(given.sort()).toEqual(names(odd).sort());
+  });
+
   test("an empty shard is an error, not a green run", () => {
     expect(() => shardOf([{ name: "only" }], { index: 2, count: 3 })).toThrow("has no scenario");
   });

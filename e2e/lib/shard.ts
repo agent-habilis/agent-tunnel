@@ -31,10 +31,13 @@ const SECONDS: Record<string, number> = {
   "folder-no-watch": 5,
 };
 const DEFAULT_SECONDS = 4;
+/** The flags of `run.ts` that take no value. */
+const FLAGS = ["--no-build", "--keep", "--verbose"];
 
 /**
- * `--shard i/n`, or `--shard=i/n`, out of the arguments of a run, and the other arguments. Another
- * flag that names a shard is an error: a run that ignores it runs every scenario, and passes.
+ * `--shard i/n`, or `--shard=i/n`, out of the arguments of a run, and the other arguments. A flag
+ * that is not known is an error: a run that ignores a misspelt `--shard` runs every scenario, and
+ * passes.
  */
 export function takeShard(argv: string[]): { shard: Shard | null; rest: string[] } {
   let shard: Shard | null = null;
@@ -42,7 +45,9 @@ export function takeShard(argv: string[]): { shard: Shard | null; rest: string[]
   for (let at = 0; at < argv.length; at++) {
     const arg = argv[at]!;
     if (arg !== "--shard" && !arg.startsWith("--shard=")) {
-      if (arg.startsWith("-") && /shard/i.test(arg)) throw new Error(`${arg} is not a flag: give --shard i/n`);
+      if (arg.startsWith("-") && !FLAGS.includes(arg)) {
+        throw new Error(`${arg} is not a flag: give ${FLAGS.join(", ")} or --shard i/n`);
+      }
       rest.push(arg);
       continue;
     }
@@ -64,7 +69,7 @@ export function parseShard(text: string): Shard {
  * least seconds, then the next, so each shard of 1 list agrees on the split.
  */
 export function shardOf<T extends { name: string }>(all: T[], { index, count }: Shard): T[] {
-  const seconds = (scenario: T) => SECONDS[scenario.name] ?? DEFAULT_SECONDS;
+  const seconds = (scenario: T) => (Object.hasOwn(SECONDS, scenario.name) ? SECONDS[scenario.name]! : DEFAULT_SECONDS);
   const loads = Array.from({ length: count }, () => 0);
   const mine = new Set<T>();
   for (const scenario of [...all].sort((a, b) => seconds(b) - seconds(a) || a.name.localeCompare(b.name))) {
