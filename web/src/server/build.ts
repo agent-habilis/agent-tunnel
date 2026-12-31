@@ -19,7 +19,7 @@ import { isRelease } from '../../../scripts/wasm-inputs.ts'
 import { rulesFor } from './css-rules/index.ts'
 import { NO_CACHE, SAMPLE_MANIFEST, SAMPLE_PREFIX, writeAssets, type Asset, type Assets } from './assets/index.ts'
 import { MARKDOWN_ENTRY, OWN_DIRECTORY } from '../client/utils/markdown/assets/index.ts'
-import { APP_PATH, HOME_PATH, SHARE_PREFIX } from '../client/utils/route/index.ts'
+import { SHARE_PREFIX } from '../client/utils/route/index.ts'
 
 /** web/: its tsconfig.json has the JSX and visage-dom of the components. */
 const WEB = path.resolve(import.meta.dir, '..', '..')
@@ -204,16 +204,23 @@ async function wasm(): Promise<{ path: string; asset: Asset }> {
 }
 
 /** What render-pages.tsx writes: the slots, the page scripts, and the chunks they load later, by file name. */
-type Rendered = { slots: Record<string, string>; scripts: { home: string; shell: string }; chunks: Record<string, string> }
+type Rendered = {
+  /** The pages of home.html, by their path. */
+  documents: { path: string; title: string; description: string; html: string; preload: string }[]
+  slots: Record<string, string>
+  scripts: { home: string; shell: string }
+  chunks: Record<string, string>
+}
 
 function isTexts(value: unknown): value is Record<string, string> {
   return typeof value === 'object' && value !== null && Object.values(value).every((text) => typeof text === 'string')
 }
 
 function isRendered(value: unknown): value is Rendered {
-  if (typeof value !== 'object' || value === null || !('slots' in value) || !('scripts' in value) || !('chunks' in value))
-    return false
-  const { slots, scripts, chunks } = value
+  if (typeof value !== 'object' || value === null) return false
+  if (!('documents' in value) || !('slots' in value) || !('scripts' in value) || !('chunks' in value)) return false
+  const { documents, slots, scripts, chunks } = value
+  if (!Array.isArray(documents) || !documents.every((each) => isTexts(each) && 'path' in each && 'html' in each)) return false
   return isTexts(slots) && isTexts(scripts) && isTexts(chunks) && 'home' in scripts && 'shell' in scripts
 }
 
@@ -240,13 +247,13 @@ async function rendered(): Promise<Rendered> {
 const text = (name: string) => Bun.file(path.join(STATIC, name)).text()
 
 /**
- * home.css with each `url("/icons/<name>.svg")` inlined as a data URL. An
+ * A style sheet with each `url("/icons/<name>.svg")` inlined as a data URL. An
  * icon is a CSS mask, and a mask that has to be fetched again draws nothing
  * until the answer comes: a restyle, as a dialog or a change of screen, made
  * the icons blink. Inlined, they are in memory.
  */
-async function homeCss(): Promise<string> {
-  const css = await text('home.css')
+async function withIcons(name: string): Promise<string> {
+  const css = await text(name)
   const names = [...new Set([...css.matchAll(/url\("\/icons\/([\w-]+\.svg)"\)/g)].map((match) => match[1]!))]
   const inlined = new Map(
     await Promise.all(
@@ -301,21 +308,19 @@ async function version(): Promise<Asset> {
 
 /** Build every asset from the sources. */
 export async function buildAssets(): Promise<Assets> {
-  const [renderer, binary, { slots, scripts, chunks }] = await Promise.all([markdown(), wasm(), rendered()])
+  const [renderer, binary, { documents, slots, scripts, chunks }] = await Promise.all([markdown(), wasm(), rendered()])
   const ownFiles = Object.keys(renderer)
   const swJs = await bundle('sw.ts', { MARKDOWN_FILES: JSON.stringify(ownFiles) })
-  /**
-   * A page with its slots filled; `app` fills APP, the app's HTML at the
-   * page's path, and `preload` fills PRELOAD, the modulepreload links of its
-   * chunks.
-   */
-  const page = async (name: string, app = '', preload = '') =>
-    (await text(name))
-      .replace('{{WASM_PATH}}', binary.path)
-      .replace('{{APP}}', app)
-      .replace('{{PRELOAD}}', preload)
-      .replace('{{MARKDOWN_FILES}}', ownFiles.join(' '))
-      .replace(/\{\{([A-Z]+)\}\}/g, (slot, name: string) => slots[name] ?? slot)
+  const common: Record<string, string> = { ...slots, WASM_PATH: binary.path, MARKDOWN_FILES: ownFiles.join(' ') }
+  /** A page with its slots filled, from `own` first. In 1 pass: a text that looks like a slot stays as it is. */
+  const page = async (name: string, own: Record<string, string> = {}) =>
+    (await text(name)).replace(/\{\{([A-Z_]+)\}\}/g, (slot, name: string) => own[name] ?? common[name] ?? slot)
+  const homePages = await Promise.all(
+    documents.map(async ({ path, title, description, html, preload }) => {
+      const own = { TITLE: Bun.escapeHTML(title), DESCRIPTION: Bun.escapeHTML(description), APP: html, PRELOAD: preload }
+      return [path, compressed(await page('home.html', own), HTML)] as const
+    }),
+  )
   /** The icons of the home page (src/static/icons/, Lucide), at `/icons/<name>.svg`. */
   const icons = await Promise.all(
     [...new Bun.Glob('*.svg').scanSync({ cwd: path.join(STATIC, 'icons') })].map(
@@ -323,16 +328,16 @@ export async function buildAssets(): Promise<Assets> {
     ),
   )
   return {
-    // The landing page and the App page: 1 document, with the HTML of its own screen in each.
-    [HOME_PATH]: compressed(await page('home.html', slots['APP_HOME'], slots['PRELOAD_HOME']), HTML),
-    [APP_PATH]: compressed(await page('home.html', slots['APP_START'], slots['PRELOAD_START']), HTML),
+    // The landing page, the docs and the App page: 1 document, with the HTML of its own screen in each.
+    ...Object.fromEntries(homePages),
     // The edge rewrites every shell path to this one, so 1 cached copy
     // answers them all: the page reads its hash from the address bar.
     [SHARE_PREFIX]: compressed(await page('shell.html'), HTML),
     '/home.js': compressed(scripts.home, JS),
     // The code that the scripts load later, such as the Share page's.
     ...Object.fromEntries(Object.entries(chunks).map(([name, code]) => [`/${name}`, compressed(code, JS)])),
-    '/home.css': compressed(await homeCss(), CSS),
+    '/home.css': compressed(await withIcons('home.css'), CSS),
+    '/docs.css': compressed(await withIcons('docs.css'), CSS),
     '/visage.css': compressed(await Bun.file(path.join(WEB, 'vendor', 'visage', 'system.css')).text(), CSS),
     '/bar.css': compressed(await text('bar.css'), CSS),
     '/info-tip.css': compressed(await text('info-tip.css'), CSS),

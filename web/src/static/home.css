@@ -90,9 +90,19 @@ textarea,
   width: 29px;
   height: 32px;
 }
-@media (max-width: 359px) {
+/* The name and the 3 links on 1 line of a phone. */
+@media (max-width: 430px) {
+  .sitebar-box {
+    gap: var(--space-1);
+  }
   .sitebar-box > .pill {
     padding-inline: 8px;
+  }
+}
+/* No room for the name: the mark alone. Its words stay for a screen reader. */
+@media (max-width: 369px) {
+  .sitebar-name {
+    font-size: 0;
   }
 }
 .sitebar-box > .pill {

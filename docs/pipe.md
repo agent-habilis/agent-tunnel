@@ -178,8 +178,8 @@ to agent-gossip.
 
 `web/src/client/pages/home/index.tsx`:
 
-- A new section after Install, **Pipe between agents**, in the form of the
-  install card, with a copy button per command:
+- A section after Install, **Pipe**, in the form of the install card, with a copy
+  button per command:
   1. Send the output of a command: `agent-tunnel pipe send -- tar cz ./dataset`
   2. Receive it on another machine: `agent-tunnel pipe recv <ticket> | tar xz`
   3. Or connect a command in both directions:
@@ -188,16 +188,15 @@ to agent-gossip.
   The text says "peer to peer", and not that no server is ever in the path: when
   no direct path is possible, the relay carries the bytes, encrypted.
 
-- A **Pipe** link in the bar, between Install and Features.
-- 2 new feature cards, **Pipe between agents** and **Agent apps**, each 2 columns
+- No link of its own in the bar, which has the pages of the site only: Home, Docs
+  and App. The docs have a page for it, `/docs/pipe` (`web/src/docs/pipe.md`).
+- 2 feature cards, **Pipe between agents** and **Agent apps**, each 2 columns
   wide: they fill a row under the 2 rows of 4.
 - The **Encrypted** card says that every tunnel runs inside a WebRTC data
   channel. That is not true of a pipe: "Every tunnel runs over QUIC with
   TLS 1.3, peer to peer."
-- The hero stays as it is: its picker shares files from the tab, and a tab
-  cannot open a pipe.
-
-`web/src/static/home.html`: add the pipe to the 2 descriptions.
+- The hero does not name the pipe: it leads to the app at `/app`, which shares
+  from the tab, and a tab cannot open a pipe.
 
 The page goes live no earlier than the command that it shows.
 

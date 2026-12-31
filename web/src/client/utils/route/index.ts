@@ -2,6 +2,7 @@
  * The URL layout:
  *
  * - `/`                          the landing page.
+ * - `/docs`, `/docs/<name>`      the docs, from src/docs.
  * - `/app`                       the app: share from this tab, or join a
  *                                share. While this tab shares, it is the
  *                                sharer dashboard. A move between it and the
@@ -32,6 +33,9 @@ export const HOME_PATH = '/'
 
 /** The address of the app: its start, and the dashboard of a share. */
 export const APP_PATH = '/app'
+
+/** The address of the docs, with a page at each name below it. */
+export const DOCS_PATH = '/docs'
 
 /** The address of the app before. */
 export const DASHBOARD_PATH = '/dashboard'

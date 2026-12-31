@@ -1,6 +1,6 @@
 /**
- * The page at `/` and `/app` (app.tsx). The server writes all of it as
- * HTML: the landing page, and the start of the app. In the browser, only the
+ * The page at `/`, `/docs` and `/app` (app.tsx). The server writes all of it as
+ * HTML: the landing page, the docs, and the start of the app. In the browser, only the
  * client components run: the app and the toast.
  */
 import type { ClientBuild } from 'visage-dom/build'
@@ -11,8 +11,10 @@ import { basename } from 'node:path'
 
 import { App } from './app.tsx'
 import { ToastView } from './components/toast/index.tsx'
+import { PAGES } from './pages/docs/index.tsx'
 import { ROUTES } from './routes.tsx'
 import { APP_PATH, HOME_PATH } from './utils/route/index.ts'
+import { SITE_DESCRIPTION, SITE_TITLE, docTitle } from './utils/title/index.ts'
 
 /**
  * The app's HTML at `path`, with the code of its lazy routes loaded first, and
@@ -25,14 +27,19 @@ async function app(build: ClientBuild, path: string): Promise<{ html: string; pr
   return { html: renderToString(<App path={path} />), preload: links.join('\n    ') }
 }
 
-/** The slots of home.html, by name. */
-export async function homeSlots(build: ClientBuild): Promise<Record<string, string>> {
-  const [home, start] = [await app(build, HOME_PATH), await app(build, APP_PATH)]
-  return {
-    APP_HOME: home.html,
-    PRELOAD_HOME: home.preload,
-    APP_START: start.html,
-    PRELOAD_START: start.preload,
-    TOAST: renderToString(<ToastView />),
-  }
+/** A page of home.html, at its path: the words of its head, its HTML, and the links that load its chunks. */
+export type HomeDocument = { path: string; title: string; description: string; html: string; preload: string }
+
+/** Every page of home.html. */
+export async function homeDocuments(build: ClientBuild): Promise<HomeDocument[]> {
+  const site = { title: SITE_TITLE, description: SITE_DESCRIPTION }
+  const pages = [
+    { path: HOME_PATH, ...site },
+    { path: APP_PATH, ...site },
+    ...PAGES.map(({ href, title, description }) => ({ path: href, title: docTitle(title), description })),
+  ]
+  return Promise.all(pages.map(async (page) => ({ ...page, ...(await app(build, page.path)) })))
 }
+
+/** The slots of home.html that are the same on every page, by name. */
+export const homeSlots = (): Record<string, string> => ({ TOAST: renderToString(<ToastView />) })

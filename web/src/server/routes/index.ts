@@ -8,6 +8,7 @@ import { negotiate } from '../../client/utils/encoding/index.ts'
 import {
   APP_PATH,
   DASHBOARD_PATH,
+  DOCS_PATH,
   frameUrlFor,
   legacyPath,
   SHARE_PREFIX,
@@ -67,6 +68,9 @@ export function startServer(assets: Assets, port: number): void {
       // it, so 1 cached copy answers them all).
       const asset = assets[url.pathname]
       if (asset) return send(request, asset)
+      if (url.pathname.startsWith(`${DOCS_PATH}/`) && assets[url.pathname.slice(0, -1)] && url.pathname.endsWith('/')) {
+        return new Response(null, { status: 302, headers: { location: url.pathname.slice(0, -1) + url.search, ...NO_CACHE } })
+      }
       // The address of the app before. Not kept, as a 301 would be.
       if (url.pathname === DASHBOARD_PATH || url.pathname === `${DASHBOARD_PATH}/`) {
         return new Response(null, { status: 302, headers: { location: APP_PATH + url.search, ...NO_CACHE } })

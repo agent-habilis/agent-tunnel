@@ -16,6 +16,9 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
     compiled binary), `routes/`, `assets/`, `build.ts` and the server render
     of the pages (`render-pages.tsx`).
   - `static/`: the HTML, the CSS, the favicon and the icons.
+  - `docs/`: the pages of `/docs`, in Markdown. The build renders them
+    (`server/docs/`), so a browser gets HTML. A new page also needs its name
+    in the list there.
 
   Beside `src/`: `vendor/` (visage's CSS, vendored) and `cloudflare/` (the
   zone's rules). A module with tests is a folder: `<name>/index.ts` beside

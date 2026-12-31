@@ -1,6 +1,6 @@
 /**
- * The app at `/` and `/app`: the router over the 2 screens (routes.tsx).
- * The server renders both to HTML (render-pages.tsx). In the
+ * The app at `/`, `/docs` and `/app`: the router over the screens (routes.tsx).
+ * The server renders each to HTML (render-pages.tsx). In the
  * browser it is the client component that hydrates the whole page, and the
  * Share page's code loads apart from the rest.
  */

@@ -1,6 +1,6 @@
 /**
- * The routes of the page at `/` and `/app` (app.tsx): the Home page,
- * which leads to the app, and the Share page, which is the app. A
+ * The routes of the page at `/`, `/docs` and `/app` (app.tsx): the Home page,
+ * which leads to the app, the docs, and the Share page, which is the app. A
  * move between them is no load: the tab is the server, and a load would end
  * the share.
  *
@@ -18,6 +18,8 @@ import { HomePage } from './pages/home/index.tsx'
 export const shell = route({ path: '/' })
 export const home = route({ parent: shell, path: '' })
 export const app = route({ parent: shell, path: 'app' })
+export const docs = route({ parent: shell, path: 'docs' })
+export const docsPage = route({ parent: shell, path: 'docs/:name' })
 
 /** The footer under each screen. The site bar is in the screens: the Home page has it under its hero. */
 const Shell = component(function* Shell() {
@@ -29,9 +31,14 @@ const Shell = component(function* Shell() {
   )
 })
 
+/** 1 view for every page of the docs: their HTML is in its chunk. */
+const docsView = lazy(() => import('./pages/docs/index.tsx').then((module) => module.DocsPage))
+
 export const ROUTES: readonly RouteEntry[] = [
   { route: shell, component: Shell },
   { route: home, component: HomePage },
+  { route: docs, component: docsView },
+  { route: docsPage, component: docsView },
   // Most visitors go on to the app, so the Share page is in the cache before the move.
   {
     route: app,

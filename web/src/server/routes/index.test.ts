@@ -84,7 +84,8 @@ test('every file that starts the app goes out compressed as the browser accepts'
 
 test('a root-absolute link of the shared site goes back below its frame', async () => {
   const frame = `${BASE}/share/_site/Ag2fmCKy-doZ_M/1f2e3d4c/blog/`
-  for (const pathname of ['/about?x=1', '/', '/dashboard', '/.well-known/version.json']) {
+  // `/docs` too: a shared folder can have a docs/ of its own.
+  for (const pathname of ['/about?x=1', '/', '/docs', '/docs/pipe', '/dashboard', '/.well-known/version.json']) {
     const response = await fetch(BASE + pathname, {
       method: 'POST',
       redirect: 'manual',
@@ -138,6 +139,22 @@ test('a load of the app is its start, and the landing page only leads there', as
   const landing = await (await fetch(`${BASE}/`)).text()
   expect(landing).toMatch(/<a[^>]*id="get-started"[^>]*href="\/app"|<a[^>]*href="\/app"[^>]*id="get-started"/)
   for (const id of ['share-folder', 'share-file', 'join-link', 'stop-dialog']) expect(landing, id).not.toContain(`id="${id}"`)
+})
+
+test('each page of the docs has its own head and text, and one that is not there is a 404', async () => {
+  for (const [pathname, title] of [
+    ['/docs', 'What is agent-tunnel'],
+    ['/docs/pipe', 'Pipe'],
+  ] as const) {
+    const html = await (await fetch(BASE + pathname)).text()
+    expect(html, pathname).toContain(`<title>${title} — agent-tunnel</title>`)
+    expect(html, pathname).toContain(`<h1>${title}</h1>`)
+    expect(html, pathname).not.toContain('{{')
+  }
+  const slash = await fetch(`${BASE}/docs/pipe/?q=1`, { redirect: 'manual' })
+  expect(slash.status).toBe(302)
+  expect(slash.headers.get('location')).toEndWith('/docs/pipe?q=1')
+  expect((await fetch(`${BASE}/docs/nope`)).status).toBe(404)
 })
 
 test('the address of the app before leads to it, and no cache keeps that', async () => {

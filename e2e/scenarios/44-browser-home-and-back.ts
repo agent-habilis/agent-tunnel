@@ -6,7 +6,7 @@ import { assert, until } from "../lib/wait";
 export default {
   name: "browser-home-and-back",
   checks:
-    "a share runs on while its tab shows the landing page; Get started leads back; a link of an old binary and Join open it",
+    "a share runs on while its tab shows the landing page and the docs; Get started leads back; a link of an old binary and Join open it",
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
@@ -28,6 +28,15 @@ export default {
     await sampleRenders(viewer);
     await barSays(viewer, "connected");
     assert((await viewer.evaluate<string>("location.pathname")) === `/share/${hash}/`, "the old link opens the share");
+
+    ctx.log("through the docs, by the bar and by a link in the text");
+    await click('.sitebar a[href="/docs"].pill');
+    await at("the tab shows the docs", "location.pathname === '/docs' && !!document.querySelector('.docs h1')");
+    await click('.article a[href="/docs/pipe"]');
+    await at("the tab shows a page of the docs", "location.pathname === '/docs/pipe' && document.title.startsWith('Pipe')");
+    await barSays(viewer, "connected");
+    await click('.sitebar a[href="/"].pill');
+    await at("the tab shows the landing page again", "location.pathname === '/' && !!document.querySelector('#get-started')");
 
     await click("#get-started");
     await at(

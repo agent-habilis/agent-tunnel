@@ -73,7 +73,7 @@ cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel
 ```
 
 To share from a browser tab, there is nothing to install: open
-https://agent-tunnel.net/.
+https://agent-tunnel.net/app.
 
 <br>
 
@@ -233,7 +233,7 @@ app runs the server, and stops with it.
 
 ### From a browser tab
 
-1. Open https://agent-tunnel.net/.
+1. Open https://agent-tunnel.net/app.
 2. Click **Share folder** or **Share files**.
 3. Open the link in another browser, or on another device.
 

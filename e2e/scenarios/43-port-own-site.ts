@@ -12,7 +12,7 @@ type Seen = { title: string; page: string };
 
 export default {
   name: "port-own-site",
-  checks: "the web app itself, shared as a port, shows its landing page and its app, and shares a folder from there",
+  checks: "the web app itself, shared as a port, shows its landing page, its docs and its app, and shares a folder from there",
   async run(ctx) {
     const provider = await ctx.provider("provider", ["port", new URL(ctx.webUrl).port]);
     const tab = await (await ctx.chrome("viewer")).page();
@@ -30,6 +30,19 @@ export default {
     // The script runs after the load, and it is what emptied the page.
     await Bun.sleep(1000);
     await shows("agent-tunnel", "Home", "once its script ran");
+
+    ctx.log("the docs in the frame");
+    // A load of the page would take this away, and end a share of its tab.
+    await inFrame(tab, "(win.sameDocument = true)");
+    await click(tab, '.sitebar a.pill[href$="/docs"]');
+    await shows("What is agent-tunnel", "Docs", "after Docs");
+    await click(tab, '.article a[href$="/docs/pipe"]');
+    await shows("Pipe", "Pipe", "after a link in the text");
+    assert((await framePath(tab)).endsWith("/docs/pipe"), "the page has its address below the frame");
+    // Home in the menu of a phone.
+    await click(tab, ".site-menu-panel a");
+    await shows("agent-tunnel", "Home", "after the docs");
+    assert(await inFrame<boolean>(tab, "win.sameDocument === true"), "no move loads the page");
 
     ctx.log("share a folder from the app in the frame");
     await click(tab, "#get-started");

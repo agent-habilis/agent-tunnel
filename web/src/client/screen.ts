@@ -1,5 +1,5 @@
 /**
- * A move between the 2 screens of the page (routes.tsx), as a cross-fade
+ * A move between the screens of the page (routes.tsx), as a cross-fade
  * where the browser has view transitions. The new screen's code loads first,
  * so the transition shows the screen itself, never a pending view.
  */
@@ -35,11 +35,38 @@ export async function moveTo(routing: RoutingApi, to: Route, also: () => void = 
   })
 }
 
+/** Whether a click on a link is ours to answer: not one for a new tab or window. */
+function isPlainClick(event: MouseEvent): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+}
+
 /** A click handler for a link to `to`: the browser's own for a new tab or window. */
 export function screenLink(routing: RoutingApi, to: Route): (event: MouseEvent) => void {
   return (event) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (!isPlainClick(event)) return
     event.preventDefault()
     void moveTo(routing, to)
+  }
+}
+
+/**
+ * A click handler for a box of links that come as addresses, not as routes, as
+ * those in the text of the docs. `base` is what the paths of this site start with.
+ */
+export function pathLink(routing: RoutingApi, base: string): (event: MouseEvent) => void {
+  return (event) => {
+    if (!isPlainClick(event) || !(event.target instanceof Element)) return
+    const link = event.target.closest('a')
+    if (!link || link.target !== '' || link.origin !== location.origin) return
+    // The landing page of a site below a base is the base itself, with no slash.
+    if (link.pathname !== base && !link.pathname.startsWith(`${base}/`)) return
+    const path = link.pathname.slice(base.length) || '/'
+    event.preventDefault()
+    if (path === routing.location.value.pathname) {
+      // A section of the page that is open: no transition, the page scrolls to it.
+      if (link.hash !== '') routing.navigatePath(path + link.hash)
+      return
+    }
+    void loadRoute(ROUTES, path).then(() => changeScreen(() => routing.navigatePath(path + link.hash)))
   }
 }
