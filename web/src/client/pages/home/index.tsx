@@ -135,7 +135,7 @@ const features = () => (
           </span>
           <div class="stack stack--sm">
             <h3 class="h3">{feature.title}</h3>
-            <div class="quiet">
+            <div class="feature-text">
               {typeof feature.text === 'string' ? (
                 feature.text
               ) : (

@@ -296,6 +296,9 @@ textarea,
   /* As the commands of Install and Pipe: visage's fill of a field. */
   background: var(--fill3);
 }
+.feature-text {
+  color: var(--text-strong);
+}
 .feature .i-badge {
   background: color-mix(in srgb, var(--blue) 16%, transparent);
   color: var(--blue);
