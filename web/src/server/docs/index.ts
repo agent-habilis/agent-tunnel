@@ -20,7 +20,7 @@ export type Block = { kind: 'html'; html: string } | { kind: 'code'; text: strin
 export type DocPage = { href: string; title: string; description: string; headings: Heading[]; content: Block[] }
 
 /** The pages, in the order of the menu. `index` is `/docs` itself. */
-const NAMES = ['index', 'getting-started', 'folder-and-port', 'pipe', 'agent-apps', 'how-it-works'] as const
+const NAMES = ['index', 'getting-started', 'folder-and-port', 'pipe', 'agent-apps', 'how-it-works', 'links'] as const
 
 const DOCS = path.join(import.meta.dir, '..', '..', 'docs')
 
@@ -62,6 +62,8 @@ export function parseDoc(source: string, href: string): DocPage {
       if (level === '2') headings.push({ id, title: textOf(inner) })
       return `<h${level} id="${id}">${inner}</h${level}>`
     })
+    // In a tab of its own: a load of this one would end a share.
+    .replaceAll('<a href="https://', '<a target="_blank" rel="noopener noreferrer" href="https://')
     .replace(/<blockquote>\s*<p>\[!NOTE\]\s*([\s\S]*?)<\/blockquote>/g, '<div class="callout" role="note"><p>$1</div>')
 
   const content = html.split(/<!-- steps -->([\s\S]*?)<!-- \/steps -->/).flatMap((part, at): Block[] =>

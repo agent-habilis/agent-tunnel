@@ -29,6 +29,15 @@ describe('parseDoc', () => {
     ])
   })
 
+  test('a link to another site opens in a tab of its own, and one of ours does not', () => {
+    expect(doc('[a](https://x.dev/y) [b](/docs)').content).toEqual([
+      {
+        kind: 'html',
+        html: '<p><a target="_blank" rel="noopener noreferrer" href="https://x.dev/y">a</a> <a href="/docs">b</a></p>',
+      },
+    ])
+  })
+
   test('a page with no title, or 2 headings of 1 name, stops the build', () => {
     expect(() => parseDoc('# T', '/docs/t')).toThrow('title')
     expect(() => doc('## A\n\n## A')).toThrow('the id a')
@@ -61,7 +70,7 @@ test('every link between the docs goes to a page and a section that exist', asyn
   )
   expect(links.length).toBeGreaterThan(0)
   for (const { from, to } of links) {
-    if (to === '/app') continue
+    if (to === '/app' || to.startsWith('https://')) continue
     const [href, id] = to.split('#')
     const target = ids.get(href || from)
     expect(target, `${from} links to ${to}`).toBeDefined()

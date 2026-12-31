@@ -54,9 +54,6 @@
 .sidebar h2 {
   padding-inline: var(--space-3);
 }
-.sidebar ul + h2 {
-  margin-top: var(--space-3);
-}
 .sidebar ul,
 .toc ul {
   display: grid;
@@ -94,14 +91,6 @@
 .toc a:hover {
   border-color: var(--accent-soft);
   color: var(--text-strong);
-}
-/* A link to another site: its arrow at the end of the row, faint also in the
-   bar, where visage gives an icon the colour of its text. */
-:is(.sidebar, .site-menu-panel) .pill .i-arrow {
-  margin-left: auto;
-  width: 0.9em;
-  height: 0.9em;
-  color: var(--text-faint);
 }
 /* Inside its own scroller, which would cut an outline off. */
 :is(.sidebar, .toc) a:focus-visible {

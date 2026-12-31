@@ -152,27 +152,14 @@ test('each page of the docs has its own head and text, and one that is not there
   for (const [pathname, title] of [
     ['/docs', 'What is agent-tunnel'],
     ['/docs/pipe', 'Pipe'],
+    ['/docs/links', 'Links'],
   ] as const) {
     const html = await (await fetch(BASE + pathname)).text()
     expect(html, pathname).toContain(`<title>${title} — agent-tunnel</title>`)
     expect(html, pathname).toContain(`<h1>${title}</h1>`)
     expect(html, pathname).not.toContain('{{')
-    // The links to other sites, in the side list and in the menu of a narrow screen: never the open page, and not in the pager.
-    const outer = [...html.matchAll(/<a class="pill"[^>]*href="(https:[^"]+)"[^>]*>/g)]
-    const links = [
-      'github.com/agent-habilis/agent-tunnel',
-      'github.com/agent-habilis/agent-tunnel/releases',
-      'discord.gg/Y88YJwEeuZ',
-    ]
-    expect(outer.map((match) => match[1]).toSorted(), pathname).toEqual(
-      [...links, ...links].map((link) => `https://${link}`).toSorted(),
-    )
-    for (const [tag] of outer) {
-      expect(tag).toContain('target="_blank"')
-      expect(tag).toContain('rel="noopener noreferrer"')
-      expect(tag).not.toContain('aria-current')
-    }
-    expect(html.match(/<nav class="pager"[\s\S]*?<\/nav>/)?.[0], pathname).not.toContain('https:')
+    // A page with no sections has no list of them.
+    expect(html.includes('On this page'), pathname).toBe(pathname !== '/docs/links')
   }
   const slash = await fetch(`${BASE}/docs/pipe/?q=1`, { redirect: 'manual' })
   expect(slash.status).toBe(302)

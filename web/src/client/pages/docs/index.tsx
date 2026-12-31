@@ -8,7 +8,7 @@ import { Routing } from 'visage-router'
 
 import { CopyButton } from '../../components/copy-button/index.tsx'
 import { SiteBar } from '../../components/site-bar/index.tsx'
-import { SiteMenu, outerLink } from '../../components/site-menu/index.tsx'
+import { SiteMenu } from '../../components/site-menu/index.tsx'
 import { home } from '../../routes.tsx'
 import { pathLink } from '../../screen.ts'
 import { SITE_TITLE, docTitle } from '../../utils/title/index.ts'
@@ -16,13 +16,6 @@ import type { Block } from '../../../server/docs/index.ts'
 import { readDocs } from '../../../server/docs/index.ts' with { type: 'macro' }
 
 export const PAGES = await readDocs()
-
-/** The last group of the menu. Not pages: the pager does not go to them. */
-const LINKS = [
-  { title: 'GitHub', href: 'https://github.com/agent-habilis/agent-tunnel' },
-  { title: 'Changelog', href: 'https://github.com/agent-habilis/agent-tunnel/releases' },
-  { title: 'Discord', href: 'https://discord.gg/Y88YJwEeuZ' },
-]
 
 const hidden = { 'aria-hidden': 'true' }
 /** Safari reads a list with no markers as plain text, unless it has its role. */
@@ -72,7 +65,7 @@ export const DocsPage = component(function* DocsPage() {
     const links = PAGES.map(({ href, title }) => ({ href: base + href, title, open: href === page.href }))
     return (
       <>
-        <SiteBar menu={<SiteMenu pages={links} links={LINKS} />} />
+        <SiteBar menu={<SiteMenu pages={links} />} />
         {/* Every link in here moves with no load: a share of this tab runs on. */}
         <div class="docs" onclick={pathLink(routing, base)}>
           <nav class="docs-side sidebar" attrs={{ 'aria-labelledby': 'h-docs' }}>
@@ -86,14 +79,6 @@ export const DocsPage = component(function* DocsPage() {
                     {title}
                   </a>
                 </li>
-              ))}
-            </ul>
-            <h2 class="eyebrow" id="h-links">
-              Links
-            </h2>
-            <ul attrs={{ ...LIST, 'aria-labelledby': 'h-links' }}>
-              {LINKS.map((link) => (
-                <li>{outerLink(link)}</li>
               ))}
             </ul>
           </nav>
@@ -118,18 +103,20 @@ export const DocsPage = component(function* DocsPage() {
             </nav>
           </main>
 
-          <nav class="toc" attrs={{ 'aria-labelledby': 'h-toc' }}>
-            <h2 class="eyebrow" id="h-toc">
-              On this page
-            </h2>
-            <ul attrs={LIST}>
-              {page.headings.map(({ id, title }) => (
-                <li>
-                  <a href={`#${id}`}>{title}</a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          {page.headings.length > 0 && (
+            <nav class="toc" attrs={{ 'aria-labelledby': 'h-toc' }}>
+              <h2 class="eyebrow" id="h-toc">
+                On this page
+              </h2>
+              <ul attrs={LIST}>
+                {page.headings.map(({ id, title }) => (
+                  <li>
+                    <a href={`#${id}`}>{title}</a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
         </div>
       </>
     )
