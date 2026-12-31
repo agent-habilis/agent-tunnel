@@ -290,16 +290,19 @@ textarea,
 .feature {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: var(--space-2);
   container-type: normal;
   border-radius: var(--radius-inner);
   /* As the commands of Install and Pipe: visage's fill of a field. */
   background: var(--fill3);
 }
 .feature-text {
+  /* At the bottom of the card: the room that is left is over it. */
+  margin-top: auto;
   color: var(--text-strong);
 }
 .feature .i-badge {
+  margin-bottom: var(--space-2);
   background: color-mix(in srgb, var(--blue) 16%, transparent);
   color: var(--blue);
 }
@@ -394,7 +397,6 @@ textarea,
 @media (max-width: 639px) {
   .feature {
     min-height: 0;
-    gap: var(--space-5);
   }
   /* The buttons of a row share its width, an easy tap each. */
   .fill-row > .btn {

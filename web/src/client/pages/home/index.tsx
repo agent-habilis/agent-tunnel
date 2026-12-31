@@ -133,19 +133,17 @@ const features = () => (
           <span class="i-badge" attrs={hidden}>
             <span class={`i i-${feature.icon}`}></span>
           </span>
-          <div class="stack stack--sm">
-            <h3 class="h3">{feature.title}</h3>
-            <div class="feature-text">
-              {typeof feature.text === 'string' ? (
-                feature.text
-              ) : (
-                <>
-                  {feature.text[0]}
-                  <code>{feature.text[1]}</code>
-                  {feature.text[2]}
-                </>
-              )}
-            </div>
+          <h3 class="h3">{feature.title}</h3>
+          <div class="feature-text">
+            {typeof feature.text === 'string' ? (
+              feature.text
+            ) : (
+              <>
+                {feature.text[0]}
+                <code>{feature.text[1]}</code>
+                {feature.text[2]}
+              </>
+            )}
           </div>
         </li>
       ))}
