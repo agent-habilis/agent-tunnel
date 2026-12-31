@@ -26,7 +26,40 @@ Also see [e2e/README.md](e2e/README.md) for the end-to-end scenarios.
 - `e2e/`: the end-to-end tests: real providers, the web app, headless Chrome.
 - `tasks/`: the `cargo task` runner: the CI gate and the dev tasks.
 - `fixtures/`: the sample site and the shared case tables.
+- `docs/`: `manual.txt`, which `agent-tunnel man` prints (a test fails if a
+  command or a flag is not in it), and the design of `pipe`.
 - `.changeset/`: the change files of the next release (see Releasing).
+
+## Markdown files
+
+The web app shows a `.md` or `.markdown` file rendered. The code:
+
+- `client/markdown/`: the renderer and its stylesheet. The viewer imports it
+  to draw over a page, and a file's own page runs it. It is a bundle of its
+  own, served under `/_agent-tunnel/`: the entry and the parser under stable
+  names, the rest under hashed ones. The service worker leaves exactly those files alone.
+- The parser runs in a worker of its own, 1 for each file, ended after 5 s or
+  when the file is left: some inputs take it minutes. It also refuses, before
+  and after it parses, what is too heavy (`utils/markdown/too-heavy`). Raise
+  `PARSER_VERSION` at any change of what it answers.
+- `client/utils/markdown/`: 1 module per step: the parser, the sanitizer, then
+  the passes over the sanitized nodes.
+
+Rules for a change there:
+
+- The sanitizer's allow list is the only door for the file's HTML. No pass
+  sets `innerHTML`, and a pass that writes an address checks its scheme.
+- Maths is parsed in the worker (`utils/markdown/maths/syntax.ts`) into
+  `code` elements, and drawn on the page by KaTeX (`client/markdown/maths.ts`),
+  whose fonts we serve. The limits are in `utils/markdown/maths`.
+- A diagram is drawn by Mermaid on the page's thread and shown as an image
+  (`client/markdown/diagrams.ts`). The settings a file may not change are in
+  `parts/diagrams.ts`; the limits are in `utils/markdown/diagram`. A new
+  Mermaid version may bring a layout with no limit: time it before.
+- happy-dom tests the passes. The sanitizer counts only in a real browser:
+  the `folder-markdown` scenarios.
+- A new feature goes in `utils/markdown/features`, with an example in
+  `fixtures/site/markdown/`: a test fails without one.
 
 ## Run from source
 
@@ -71,7 +104,10 @@ not there. After a change of the sha, run `bun install` yourself.
 
 Do not use `using` or the visage resources (`interval`, `listen`, ...) in
 `web/`: they need `DisposableStack`, which Safari has from 27.3 only.
-Cleanup goes through `this.aborted` and `try`/`finally`.
+Cleanup goes through `this.aborted` and `try`/`finally`. visage-router uses
+`DisposableStack` itself, so the home page's script installs one where the
+browser has none (`web/src/client/utils/disposable-stack/`). The viewer's
+script has no router and does not.
 
 The visage repo is private, so each install needs a key that can read it:
 
@@ -180,6 +216,27 @@ The gate, in order:
 | Docs            | `cargo task doc`             | rustdoc with `-D warnings`: no broken link                                                                    |
 | Advisories      | `cargo task audit`           | RustSec, both lockfiles (`deny.toml`)                                                                         |
 | Web             | `cargo task web`             | `bun check` on each project, `bun lint`, `bun fmt --check`, and `bun test` for `web/`                         |
+
+[AGENTS.md](AGENTS.md#fast-feedback-loop) has the faster checks for an edit,
+such as `cargo task ci --changed`. Run the whole gate before you push.
+
+If a target folder is larger than 20 GiB, `cargo task test` and
+`cargo task ci` first remove from it the crates of this repository. The
+dependencies stay. They measure the folders at most 1 time in 30 minutes.
+
+`cargo task warm <new worktree>` gives a new worktree the dependencies that
+this one built. It copies the target folders (a clone on APFS and Btrfs, so it
+takes no space) and removes the crates of this repository from the copies:
+Cargo trusts the age of a file, and would take a copied build of one of them
+for a build of the new sources.
+Run no other `cargo` command in this checkout during the copy: it takes no
+lock. The new checkout must have no `target/` folder yet. A run that stops can leave
+a `target.tmp/` folder: delete it, then run the command again. The command is
+tested with a real Cargo on macOS only. On Linux it copies with
+`cp --reflink=auto`, and only the tests with a stand-in for Cargo cover it.
+The command stops before the copy if the 2 checkouts share a target folder, if
+a target folder holds a link to a folder, or if a `build-dir` puts the builds
+of a checkout outside its target folder.
 
 `cargo task coverage` reports test coverage with cargo-llvm-cov.
 

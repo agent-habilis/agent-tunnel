@@ -1,0 +1,700 @@
+:host {
+  display: block;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg) !important;
+  color: var(--label);
+  color-scheme: dark;
+  font: 16px/1.5 var(--font-sans);
+  text-align: left;
+  overflow-wrap: break-word;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* It takes the focus when it opens, and draws no ring for it. */
+:host([data-layer]) {
+  all: initial !important;
+  outline: none !important;
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  display: block !important;
+  overflow: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  background: var(--bg) !important;
+  color: var(--label) !important;
+  color-scheme: dark !important;
+  font: 16px/1.5 var(--font-sans) !important;
+  -webkit-text-size-adjust: 100% !important;
+}
+
+:host([data-layer][data-hidden]) {
+  visibility: hidden !important;
+}
+
+/* Being drawn: unseen and of no height, and as wide as it will be, which the diagrams measure. */
+.md[data-held] {
+  visibility: hidden;
+}
+
+.md[data-staged] {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+/* A diagram still to come when the file shows: a quiet box, not its source. */
+.md-code[data-drawing] > pre > code {
+  visibility: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.md-page {
+  /* What a formula moves out to a side is cut here; a heading's `#` has the padding. */
+  overflow-x: clip;
+  max-width: 1052px;
+  margin: 0 auto;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 96px max(20px, env(safe-area-inset-left));
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.md-switch {
+  display: flex;
+  width: max-content;
+  margin: 0 0 var(--space-4) auto;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--fill3);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.md-switch button {
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-3);
+  background: none;
+  color: var(--label2);
+  font: 500 13px/1.5 var(--font-sans);
+  cursor: pointer;
+}
+
+.md-switch button[aria-pressed='true'] {
+  background: var(--bg3);
+  color: var(--label);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.md > :first-child {
+  margin-top: 0 !important;
+}
+
+p,
+blockquote,
+ul,
+ol,
+dl,
+table,
+pre,
+details {
+  margin: 0 0 16px;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  /* It holds the float of its link: floats that pass from heading to heading make layout quadratic. */
+  display: flow-root;
+  margin: 24px 0 16px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.25;
+  scroll-margin-top: var(--space-4);
+}
+
+h1 {
+  font-size: 2em;
+}
+
+h2 {
+  font-size: 1.5em;
+}
+
+h1,
+h2 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--separator);
+}
+
+h3 {
+  font-size: 1.25em;
+}
+
+h4 {
+  font-size: 1em;
+}
+
+h5 {
+  font-size: 0.875em;
+}
+
+h6 {
+  font-size: 0.85em;
+  color: var(--label2);
+}
+
+a {
+  color: var(--blue);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+ul,
+ol {
+  padding-left: 2em;
+}
+
+li > ul,
+li > ol,
+li > p {
+  margin-bottom: 0;
+}
+
+li + li {
+  margin-top: 0.25em;
+}
+
+li:has(> input[type='checkbox']),
+li:has(> p:first-child > input[type='checkbox']) {
+  list-style: none;
+}
+
+li input[type='checkbox'] {
+  margin: 0 0.4em 0.2em -1.4em;
+  vertical-align: middle;
+}
+
+blockquote {
+  padding: 0 1em;
+  border-left: 0.25em solid var(--separator);
+  color: var(--label2);
+}
+
+blockquote > :last-child,
+details > :last-child,
+td > :last-child {
+  margin-bottom: 0;
+}
+
+table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow: auto;
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+
+th,
+td {
+  padding: 6px 13px;
+  border: 1px solid var(--separator);
+}
+
+th {
+  font-weight: 600;
+}
+
+tr:nth-child(2n) {
+  background: var(--fill4);
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-mono);
+}
+
+code,
+samp {
+  padding: 0.2em 0.4em;
+  border-radius: var(--radius-xs);
+  background: var(--fill3);
+  font-size: 85%;
+}
+
+pre {
+  overflow: auto;
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--bg2);
+  font-size: 85%;
+  line-height: 1.45;
+  overflow-wrap: normal;
+}
+
+/* The source, as the text view shows a file: on the page, with no panel. */
+.md-raw {
+  margin: 0;
+  padding: 0;
+  font: 14px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A line of it: no bullet, and none of the space between the items of a list in the file. */
+.md-raw > li {
+  display: block;
+  margin: 0;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  font-size: 100%;
+}
+
+kbd {
+  display: inline-block;
+  padding: 3px 5px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 -1px 0 var(--separator);
+  background: var(--bg2);
+  font-size: 11px;
+  line-height: 10px;
+  vertical-align: middle;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  border-style: none;
+}
+
+img[align='right'] {
+  padding-left: 20px;
+}
+
+img[align='left'] {
+  padding-right: 20px;
+}
+
+hr {
+  height: 0.25em;
+  margin: 24px 0;
+  border: 0;
+  background: var(--separator);
+}
+
+summary {
+  cursor: pointer;
+}
+
+details[open] > summary {
+  margin-bottom: 16px;
+}
+
+.footnotes {
+  border-top: 1px solid var(--separator);
+  color: var(--label2);
+  font-size: 0.75em;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.md-anchor {
+  float: left;
+  width: 16px;
+  margin-left: -16px;
+  color: var(--label3);
+  opacity: 0;
+}
+
+.md-anchor::before {
+  content: '#';
+}
+
+:is(h1, h2, h3, h4, h5, h6):hover > .md-anchor,
+.md-anchor:focus-visible {
+  opacity: 1;
+  text-decoration: none;
+}
+
+.md-alert {
+  margin: 0 0 16px;
+  padding: 8px 16px;
+  border-left: 0.25em solid var(--alert);
+}
+
+.md-alert > :last-child {
+  margin-bottom: 0;
+}
+
+.md-alert-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: 8px;
+  color: var(--alert);
+  font-weight: 500;
+}
+
+.md-alert-title::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.md-alert-note {
+  --alert: var(--blue);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6.5'/%3E%3Cpath d='M8 7v4M8 5v.1'/%3E%3C/svg%3E");
+}
+
+.md-alert-tip {
+  --alert: var(--green);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 10.5C4 9.5 3.5 8 3.5 6.5a4.5 4.5 0 0 1 9 0c0 1.5-.5 3-2 4v1h-5zM6 14h4'/%3E%3C/svg%3E");
+}
+
+.md-alert-important {
+  --alert: var(--purple);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2.5h12v9H8l-3 2.5v-2.5H2zM8 5v3M8 9.5v.1'/%3E%3C/svg%3E");
+}
+
+.md-alert-warning {
+  --alert: var(--orange);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2l6.5 11.5h-13zM8 6.5v3M8 11.5v.1'/%3E%3C/svg%3E");
+}
+
+.md-alert-caution {
+  --alert: var(--red);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.2 1.5h5.6l3.7 3.7v5.6l-3.7 3.7H5.2l-3.7-3.7V5.2zM8 5v3.5M8 11v.1'/%3E%3C/svg%3E");
+}
+
+.md-code {
+  position: relative;
+  margin: 0 0 16px;
+}
+
+.md-code > pre {
+  margin: 0;
+}
+
+.md-copy {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-xs);
+  background: var(--bg3);
+  color: var(--label2);
+  font: 500 12px/1.5 var(--font-sans);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.md-code:hover > .md-copy,
+.md-copy:focus-visible {
+  opacity: 1;
+}
+
+/* A finger has no hover. */
+@media (hover: none) {
+  .md-copy,
+  .md-tapped > .md-anchor {
+    opacity: 1;
+  }
+}
+
+.md-note {
+  margin-bottom: var(--space-1);
+  color: var(--orange);
+  font-size: 0.85em;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--gray);
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-meta .hljs-keyword,
+.hljs-doctag {
+  color: var(--pink);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-meta .hljs-string {
+  color: var(--orange);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--yellow);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--cyan);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: var(--mint);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-property,
+.hljs-name {
+  color: var(--blue);
+}
+
+.hljs-meta {
+  color: var(--purple);
+}
+
+.hljs-addition {
+  color: var(--green);
+}
+
+.hljs-deletion {
+  color: var(--red);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
+}
+
+.md-viewport {
+  overflow: auto;
+  /* 1 finger scrolls; 2 are the diagram's, not the page's zoom. */
+  touch-action: pan-x pan-y;
+}
+
+.md-viewport > img {
+  display: block;
+  /* In the middle while narrower than the box; past it the margins are 0, and a scroll reaches both edges. */
+  margin-inline: auto;
+  max-width: none;
+  height: auto;
+}
+
+.md-viewport[data-zoomed] {
+  cursor: grab;
+}
+
+/* While its copy is on the way to it. Unseen, and still read out. */
+.md-viewport[data-gliding] > img {
+  opacity: 0;
+}
+
+/* Over the box's view of the drawing, and clipped as it is. */
+.md-glide {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.md-glide > img {
+  position: absolute;
+  max-width: none;
+  transform-origin: 0 0;
+}
+
+/*
+ * 1 capsule for + and −, floating in the corner of the diagram's box, its
+ * halves with the icon of .icon-btn--sm of system.css.
+ */
+.md-diagram {
+  --control-sm: 24px;
+  --hit: 28px;
+  --control-text: 0.8125rem;
+}
+
+@media (pointer: coarse) {
+  .md-diagram {
+    --control-sm: 32px;
+    --hit: 44px;
+    --control-text: 0.882rem;
+  }
+}
+
+/* Kept free under the fitted drawing, for the capsule. A zoomed drawing passes under it, and scrolls clear of it. */
+.md-viewport {
+  padding-bottom: calc(var(--control-sm) + 16px);
+}
+
+.md-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  /* 2 fingers, 1 of them here, are not the page's zoom. */
+  touch-action: none;
+}
+
+/*
+ * The shape, sizes, dividers and states are system.css's button group. Here: the
+ * glass of the floating status and the site bar (home.css), with no drop shadow,
+ * and a rim of light.
+ */
+.md-stepper {
+  --glass-fill: color-mix(in srgb, var(--bg) 64%, transparent);
+  --glass-blur: blur(12px) saturate(200%);
+  --glass-edge: inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04);
+  /* `none` would drop the whole list it is in. */
+  --glass-shadow: 0 0 #0000;
+}
+
+.md-stepper::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.18),
+    rgb(255 255 255 / 0.07) 30%,
+    rgb(255 255 255 / 0.06) 70%,
+    rgb(255 255 255 / 0.1)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .md-stepper {
+    --glass-fill: var(--bg);
+    --glass-blur: none;
+  }
+}
+
+/* The divider as long as it was: by the capsule's height, not the button's. */
+.md-stepper.btn-group.btn-group > button + button::before {
+  top: calc(25% - 1px);
+  bottom: calc(25% - 1px);
+}
+
+.md-stepper > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  color: var(--text-strong);
+  font: var(--weight-strong) var(--control-text) / 1 var(--font-sans);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Over the group's size for an icon, which is bigger. */
+.md-stepper .md-icon {
+  font-size: var(--control-text);
+}
+
+.md-stepper .md-icon::before {
+  display: block;
+}
+
+.md-icon::before {
+  content: '';
+  width: 1em;
+  height: 1em;
+  background: currentColor;
+  mask: var(--glyph) center / contain no-repeat;
+}
+
+.md-plus {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14M12 5v14'/%3E%3C/svg%3E");
+}
+
+.md-minus {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+}
+
+.md-stepper > button:active {
+  transform: scale(0.97);
+}
+
+.md-stepper > button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.md-stepper > button[aria-disabled='true'] {
+  cursor: default;
+  transform: none;
+  pointer-events: none;
+}
+
+/* A formula in a line is text of that line: KaTeX breaks it at its operators. */
+/* A formula never covers the switch. */
+.md-switch {
+  position: relative;
+  z-index: 1;
+}
+
+.md-math-display {
+  display: block;
+  margin: 0 0 16px;
+  overflow: auto hidden;
+  text-align: center;
+}
+
+.md-math-display > .katex-display {
+  margin: 0;
+  padding: 4px 0;
+}
+
+.md-math-error {
+  color: var(--orange);
+}

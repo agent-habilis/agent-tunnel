@@ -4,7 +4,7 @@ import { differs, PHASES, SHELL_PATHS, type Rule } from './zone.ts'
 import { shellRoute, siteRequest } from '../src/client/utils/route/index.ts'
 
 test('the rewrite names the shell prefix and the frame prefix of route.ts', () => {
-  const hash = '7g2fmCKyZdoZAM'
+  const hash = 'Ag2fmCKy-doZ_M'
   // `/share/*/*` is a shell path; `/share/_site/` is a frame.
   expect(shellRoute(`/share/${hash}/docs/`)).not.toBeNull()
   expect(siteRequest(new URL(`http://x/share/_site/${hash}/1f2e3d4c/`))).not.toBeNull()

@@ -3,15 +3,25 @@ use std::fs;
 use xshell::{Shell, cmd};
 
 use crate::TaskOutcome;
+use crate::plan::{Plan, Step};
 use crate::util::{WASM_CRATE, has_wasm_target, output, repo_root, wasm_clang};
 
-pub(crate) fn run(sh: &Shell) -> TaskOutcome {
+pub(crate) fn run(sh: &Shell, plan: &Plan) -> TaskOutcome {
     same_lints()?;
-    output::status("Running", "clippy");
-    cmd!(sh, "cargo clippy --workspace --all-targets -- -D warnings")
+    if plan.full || !plan.crates.is_empty() {
+        let packages = plan.cargo_packages();
+        output::status("Running", "clippy");
+        cmd!(
+            sh,
+            "cargo clippy {packages...} --all-targets -- -D warnings"
+        )
         .quiet()
         .run()?;
-    wasm(sh)
+    }
+    if plan.runs(Step::Wasm) {
+        wasm(sh)?;
+    }
+    Ok(())
 }
 
 /// Clippy on the browser client, for wasm32: it is excluded from the

@@ -15,7 +15,7 @@
 // e2e/logs/<runId>/<scenario>/, which outlives the /tmp cleanup. The next run clears e2e/logs/.
 // Exit code: 0 all passed, 1 a scenario failed, 2 an error or leftovers.
 //
-// Needs the internet: a browser meets a provider on a public iroh relay.
+// Needs the internet: a browser meets a provider on one of our public relays.
 
 import { appendFileSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";

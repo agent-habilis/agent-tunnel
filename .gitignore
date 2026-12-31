@@ -1,4 +1,6 @@
 target/
+# A copy that `cargo task warm` did not finish.
+target.tmp/
 node_modules/
 web/dist/
 web/agent-tunnel-web

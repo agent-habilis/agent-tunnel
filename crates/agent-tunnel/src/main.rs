@@ -1,7 +1,9 @@
 //! The `agent-tunnel` command: share a folder or a local port, and print
 //! the link. `mcp` serves the same to agent apps over MCP.
 
+mod man;
 mod mcp;
+mod pipe_command;
 
 use std::io;
 use std::path::PathBuf;
@@ -13,7 +15,7 @@ use agent_tunnel::site::Site;
 use agent_tunnel::target::Target;
 use agent_tunnel::upstream::Upstream;
 use agent_tunnel::watcher::Watcher;
-use agent_tunnel_proto::{Change, relay_ladder};
+use agent_tunnel_proto::{Change, relay_list};
 use anyhow::{Context as _, Result};
 use clap::{Args, Parser, Subcommand};
 use habilis_network_iroh_webrtc_transport::IceConfig;
@@ -51,6 +53,12 @@ enum Command {
         #[command(flatten)]
         share: ShareArgs,
     },
+    /// Pipe bytes between 2 machines: a command on one, a command on the other.
+    #[command(subcommand)]
+    Pipe(pipe_command::PipeCommand),
+    /// Print the manual: every command, the exit statuses, and recipes for
+    /// agents.
+    Man,
     /// Serve MCP on stdio, for an agent app to share a folder or a port and
     /// get its link.
     Mcp {
@@ -67,7 +75,7 @@ enum Command {
 
 #[derive(Debug, Args)]
 struct ShareArgs {
-    /// The relay to meet browsers on. Default: the relay ladder.
+    /// The relay to meet browsers on. Default: the relay list.
     #[arg(long)]
     relay: Option<RelayUrl>,
     /// The web app that opens the link. For a local web server:
@@ -83,12 +91,16 @@ const CENSUS_INTERVAL: Duration = Duration::from_secs(1);
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .with_writer(io::stderr)
-        .init();
+    let command = Cli::parse().command;
+    // The stderr of a pipe is for its own errors: no log, unless asked for.
+    if !matches!(command, Command::Pipe(_)) || std::env::var_os("RUST_LOG").is_some() {
+        tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .with_writer(io::stderr)
+            .init();
+    }
 
-    match Cli::parse().command {
+    match command {
         Command::Folder {
             dir,
             no_watch,
@@ -103,6 +115,9 @@ async fn main() -> Result<()> {
             let changes = watcher.as_ref().map(Watcher::changes);
             share_origin(Origin::Folder(site), changes, share).await
         }
+        Command::Man => Ok(man::print()?),
+        // Exit now: a blocked read of stdin would hold the runtime.
+        Command::Pipe(pipe) => std::process::exit(pipe.run().await.into()),
         Command::Mcp { web_url, any_host } => {
             // Exit now, not when the runtime's blocking pool is done: a stdin
             // read, or a write to a client that stopped reading, would hold it.
@@ -137,7 +152,7 @@ async fn share_origin(
         origin,
         changes,
         reach: Reach::Internet {
-            relays: share.relay.map_or_else(relay_ladder, |url| vec![url]),
+            relays: share.relay.map_or_else(relay_list, |url| vec![url]),
         },
         ice: if share.host_ice {
             IceConfig::host_only()

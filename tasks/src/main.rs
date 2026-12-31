@@ -1,12 +1,17 @@
 //! `cargo task`: the build, the checks and the gate of this repository.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use xshell::Shell;
 
+use crate::plan::Plan;
+use crate::util::Claim;
+
 mod audit;
 mod build;
+mod changed;
 mod ci;
 mod clean;
 mod coverage;
@@ -14,16 +19,20 @@ mod dev;
 mod doc;
 mod e2e;
 mod fmt;
+mod guard;
 mod install;
 mod kani;
 mod lint;
 mod naming;
+mod plain_env;
+mod plan;
 mod release;
 mod run;
 mod script_language;
 mod style;
 mod test;
 mod util;
+mod warm;
 mod web;
 mod web_wasm;
 
@@ -46,7 +55,12 @@ enum Task {
     Test,
     /// Run the CI gate: names, script languages, style rules, fmt --check, clippy (native and wasm32), tests,
     /// doc links, advisories, and the web app's typecheck and tests.
-    Ci,
+    Ci {
+        /// Only the steps that the diff against `origin/main` can change the
+        /// result of.
+        #[arg(long)]
+        changed: bool,
+    },
     /// Format source files.
     Fmt,
     /// Run clippy lints, native and wasm32.
@@ -116,9 +130,21 @@ enum Task {
     Coverage,
     /// Remove build artifacts.
     Clean,
+    /// Give another checkout the dependencies that this one built: it copies the
+    /// target folders and removes the crates of this repository from the copies.
+    Warm {
+        /// The checkout to warm. It has no target folder yet.
+        checkout: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
+    if let Err(error) = plain_env::restart() {
+        util::output::error(&format!(
+            "cannot restart without cargo's variables: {error}"
+        ));
+        return ExitCode::FAILURE;
+    }
     let cli = Cli::parse();
     let sh = match Shell::new() {
         Ok(sh) => sh,
@@ -128,16 +154,44 @@ fn main() -> ExitCode {
         }
     };
 
+    let claim = match cli.task {
+        Task::Test | Task::Ci { .. } => Some(Claim::CleanFirst),
+        // These need files of the target folder while cargo holds no lock of its own: a program
+        // that runs, or the output of 1 cargo call that the next step reads.
+        Task::Coverage
+        | Task::Dev { .. }
+        | Task::E2e { .. }
+        | Task::Run { .. }
+        | Task::Lint
+        | Task::Doc
+        | Task::Kani { .. }
+        | Task::Web
+        | Task::WebWasm { .. }
+        | Task::Build { .. }
+        | Task::Release
+        | Task::Install => Some(Claim::Keep),
+        Task::Fmt
+        | Task::Audit
+        | Task::Naming
+        | Task::ScriptLanguage
+        | Task::Style
+        | Task::Clean
+        // It takes the lock for itself.
+        | Task::Warm { .. } => None,
+    };
+    let _target = claim.and_then(|claim| util::claim_target(&sh, claim));
+
     let outcome = match cli.task {
         Task::Test => test::run(&sh),
-        Task::Ci => ci::run(&sh),
+        Task::Ci { changed: false } => ci::run(&sh, &Plan::full()),
+        Task::Ci { changed: true } => changed::plan(&sh).and_then(|plan| ci::run(&sh, &plan)),
         Task::Fmt => fmt::run(&sh),
-        Task::Lint => lint::run(&sh),
-        Task::Doc => doc::run(&sh),
+        Task::Lint => lint::run(&sh, &Plan::full()),
+        Task::Doc => doc::run(&sh, &Plan::full().cargo_packages()),
         Task::Audit => audit::run(&sh),
         Task::Naming => naming::run(&sh),
         Task::ScriptLanguage => script_language::run(&sh),
-        Task::Style => style::run(&sh),
+        Task::Style => style::run(&sh, true, true),
         Task::Kani { args } => kani::run(&sh, &args),
         Task::Web => web::run(&sh),
         Task::WebWasm { debug } => web_wasm::run(&sh, debug),
@@ -153,6 +207,7 @@ fn main() -> ExitCode {
         Task::Install => install::run(&sh),
         Task::Coverage => coverage::run(&sh),
         Task::Clean => clean::run(&sh),
+        Task::Warm { checkout } => warm::run(&sh, &checkout),
     };
 
     match outcome {

@@ -12,10 +12,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use xshell::{Shell, cmd};
+use xshell::Shell;
 
 use crate::TaskOutcome;
-use crate::util::repo_root;
+use crate::util::{git, repo_root};
 
 /// Names the ecosystem picks for us, allowed in both zones.
 ///
@@ -111,7 +111,7 @@ pub(crate) fn run(sh: &Shell) -> TaskOutcome {
 /// `-z` because `git ls-files` shell-quotes any path it considers unusual,
 /// which would then fail the check on the quotes it added itself.
 pub(crate) fn tracked_files(sh: &Shell) -> Result<Vec<String>, xshell::Error> {
-    let listing = cmd!(sh, "git ls-files -z").quiet().read()?;
+    let listing = git(sh).args(["ls-files", "-z"]).quiet().read()?;
     Ok(listing
         .split('\0')
         .filter(|path| !path.is_empty())
@@ -307,5 +307,12 @@ mod tests {
         assert_eq!(suggest("Badge.test.tsx", Zone::Kebab), "badge.test.tsx");
         assert_eq!(suggest("SitePath.rs", Zone::Snake), "site_path.rs");
         assert_eq!(suggest("HTTPServer", Zone::Kebab), "http-server");
+    }
+
+    #[test]
+    fn the_listing_is_of_this_repository() {
+        let sh = xshell::Shell::new().expect("a shell");
+        let _guard = sh.push_dir(crate::util::repo_root());
+        assert!(super::tracked_files(&sh).expect("git answers").len() > 50);
     }
 }

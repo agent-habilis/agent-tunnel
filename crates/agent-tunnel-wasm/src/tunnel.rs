@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_tunnel_proto::{
-    HTTP_ALPN, Headers, RequestHead, ResponseHead, Ticket, encode_head, read_head, relay_ladder,
+    HTTP_ALPN, Headers, RequestHead, ResponseHead, Ticket, encode_head, read_head, relay_list,
 };
 use habilis_network_iroh_webrtc_transport::iroh::address_lookup::{PkarrPublisher, PkarrResolver};
 use habilis_network_iroh_webrtc_transport::iroh::endpoint::{
@@ -20,18 +20,18 @@ use habilis_network_iroh_webrtc_transport::{
 use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use crate::{TunnelEvents, TunnelResponse, negotiate};
+use crate::{TunnelEvents, TunnelResponse, negotiate, relay_identity};
 
 /// An endpoint builder with every lookup that a browser has: pkarr publish
 /// and resolve over HTTPS. UDP, mDNS, DHT and DNS do not exist in a browser.
 ///
-/// `relays` is the relay map. A provider homes on the whole relay ladder. A
-/// viewer needs only the relay in its ticket: measuring the 7 relays of the
-/// ladder before it goes online adds about 1 s to each connect.
+/// `relays` is the relay map. A provider gets the whole relay list, and homes
+/// on the fastest of it. A viewer needs only the relay in its ticket: to
+/// measure every relay of the list before it goes online delays each connect.
 pub(crate) fn online_builder(key: SecretKey, relays: Vec<RelayUrl>) -> Builder {
     Endpoint::builder(presets::Minimal)
         .secret_key(key)
-        .relay_mode(RelayMode::custom(relays))
+        .relay_mode(relay_identity::relay_mode(relays))
         .address_lookup(PkarrPublisher::n0_dns())
         .address_lookup(PkarrResolver::n0_dns())
 }
@@ -123,12 +123,12 @@ impl Tunnel {
 
         let key = SecretKey::generate();
         let local = key.public();
-        // No relay in the ticket: home on the ladder, and pkarr finds the
+        // No relay in the ticket: home on the list, and pkarr finds the
         // provider's relay.
         let relays = ticket
             .relay
             .clone()
-            .map_or_else(relay_ladder, |url| vec![url]);
+            .map_or_else(relay_list, |url| vec![url]);
         let signal = online_builder(key.clone(), relays)
             .bind()
             .await

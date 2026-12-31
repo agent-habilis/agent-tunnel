@@ -1,0 +1,346 @@
+//! The cleanup of a target folder that grew large, and the lock that keeps it away from a task
+//! whose programs run.
+
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::ffi::OsStr;
+use std::fs::{self, File, TryLockError};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use xshell::{Shell, cmd};
+
+use crate::util::{WASM_CRATE, output, repo_root};
+
+/// Past this size, the crates of this repository leave a target folder. The dependencies stay,
+/// because they are the slow part of a build.
+const MAX_KIB: u64 = 20 << 20;
+
+/// A cleanup that leaves the folder past [`MAX_KIB`] would else run at each start, for nothing.
+/// The next one waits until the folder grew by this much.
+const STEP_KIB: u64 = 5 << 20;
+
+/// `du` reads each file of a folder, so a start this soon after a check does not measure.
+const CHECK_EVERY: Duration = Duration::from_mins(30);
+
+/// A check that a held lock stopped from a cleanup counts as this old, so the next one comes 5
+/// minutes later, not 30.
+const BLOCKED_AGE: Duration = Duration::from_mins(25);
+
+/// Past this size each check names it: the limit moves up with the folder, and only a person
+/// removes the dependencies.
+const WARN_KIB: u64 = 2 * MAX_KIB;
+
+/// What a task does with the target folders before it uses them.
+#[derive(Clone, Copy)]
+pub(crate) enum Claim {
+    CleanFirst,
+    Keep,
+}
+
+/// A workspace of this repository, and what its builds leave in its target folder.
+pub(crate) struct Workspace {
+    pub(crate) folder: &'static str,
+    pub(crate) triple: Option<&'static str>,
+}
+
+pub(crate) const WORKSPACES: [Workspace; 2] = [
+    Workspace {
+        folder: "",
+        triple: None,
+    },
+    // Without the triple, `cargo clean -p` removes nothing that was built for wasm32.
+    Workspace {
+        folder: WASM_CRATE,
+        triple: Some("wasm32-unknown-unknown"),
+    },
+];
+
+type Outcome<T> = Result<T, Box<dyn Error>>;
+
+/// Returns the lock that says that this task uses the target folders, after the cleanup of those
+/// past their limit, if no other task uses them. Cargo holds no lock while tests run or between 2
+/// of its calls, so a cleanup without this lock could remove what a task needs. A direct `cargo` or
+/// `bun` command takes no lock and is not protected.
+pub(crate) fn claim_target(sh: &Shell, claim: Claim) -> Option<File> {
+    lock_target(sh, claim)
+        .inspect_err(|error| warn(error.as_ref()))
+        .ok()
+}
+
+/// A cleanup is no check, so its failure stops nothing.
+fn warn(error: &dyn Error) {
+    output::skip(&format!("the cleanup of the target folder: {error}"));
+}
+
+fn lock_target(sh: &Shell, claim: Claim) -> Outcome<File> {
+    // 1 lock for both workspaces: a task of one can run the programs of the other.
+    let target = target_folder(sh, &manifest_of(&WORKSPACES[0]))?;
+    fs::create_dir_all(&target)?;
+    let lock = File::create(target.join("tasks.lock"))?;
+    if matches!(claim, Claim::CleanFirst) && check_is_due(&target) {
+        match lock.try_lock() {
+            Ok(()) => {
+                clean_each(sh);
+                lock.unlock()?;
+            }
+            // A task that runs for hours holds the lock, and the folder can grow all that time.
+            Err(TryLockError::WouldBlock) => {
+                warn_of_each(sh);
+                note_check(&target, SystemTime::now() - BLOCKED_AGE);
+            }
+            Err(TryLockError::Error(error)) => return Err(error.into()),
+        }
+    }
+    match lock.try_lock_shared() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => {
+            output::status("Waiting", "for another task that cleans a target folder");
+            lock.lock_shared()?;
+        }
+        Err(TryLockError::Error(error)) => return Err(error.into()),
+    }
+    Ok(lock)
+}
+
+const CHECK_RECORD: &str = "tasks.checked";
+
+/// Whether the last check is old enough, and if so, notes this one. A time in the future comes
+/// from a clock that was wrong, so it counts as old.
+fn check_is_due(target: &Path) -> bool {
+    let young = fs::metadata(target.join(CHECK_RECORD))
+        .ok()
+        .filter(fs::Metadata::is_file)
+        .and_then(|record| record.modified().ok())
+        .and_then(|at| at.elapsed().ok())
+        .is_some_and(|age| age < CHECK_EVERY);
+    if !young {
+        note_check(target, SystemTime::now());
+    }
+    !young
+}
+
+/// A record that cannot be written, as on a full disk, warns and stops nothing: that is when the
+/// cleanup is needed most.
+fn note_check(target: &Path, at: SystemTime) {
+    let noted = File::create(target.join(CHECK_RECORD)).and_then(|record| record.set_modified(at));
+    if let Err(error) = noted {
+        warn(&error);
+    }
+}
+
+/// 1 cleanup that fails stops neither the other one nor the task, which uses the folders anyway.
+fn clean_each(sh: &Shell) {
+    for workspace in &WORKSPACES {
+        if let Err(error) = clean_if_large(sh, workspace) {
+            warn(error.as_ref());
+        }
+    }
+}
+
+fn warn_of_each(sh: &Shell) {
+    for workspace in &WORKSPACES {
+        if let Err(error) = warn_of(sh, workspace) {
+            warn(error.as_ref());
+        }
+    }
+}
+
+fn warn_of(sh: &Shell, workspace: &Workspace) -> Outcome<()> {
+    let target = target_folder(sh, &manifest_of(workspace))?;
+    if target.exists() {
+        warn_if_too_large(&target, kib(sh, &target)?);
+    }
+    Ok(())
+}
+
+fn manifest_of(workspace: &Workspace) -> PathBuf {
+    repo_root().join(workspace.folder).join("Cargo.toml")
+}
+
+/// What cargo says. It reads its configs, so no variable and no default here can name another
+/// target folder than the one that it builds in.
+fn metadata(sh: &Shell, manifest: &Path, flags: &[&str]) -> Outcome<serde_json::Value> {
+    let printed = cmd!(
+        sh,
+        "cargo metadata --locked --manifest-path {manifest} --format-version 1 {flags...}"
+    )
+    .quiet()
+    .read()?;
+    Ok(serde_json::from_str(&printed)?)
+}
+
+pub(crate) fn target_folder(sh: &Shell, manifest: &Path) -> Outcome<PathBuf> {
+    let metadata = metadata(sh, manifest, &["--no-deps"])?;
+    let target = metadata["target_directory"].as_str();
+    Ok(target.ok_or("cargo names no target folder")?.into())
+}
+
+/// The target folder of a workspace whose builds are all in it. With a `build-dir` elsewhere,
+/// `cargo clean` removes them there, whatever `CARGO_TARGET_DIR` says.
+pub(crate) fn target_folder_with_the_builds(sh: &Shell, manifest: &Path) -> Outcome<PathBuf> {
+    let metadata = metadata(sh, manifest, &["--no-deps"])?;
+    let target = metadata["target_directory"].as_str();
+    let target = target.ok_or("cargo names no target folder")?;
+    if let Some(build) = metadata["build_directory"].as_str()
+        && build != target
+    {
+        return Err(
+            format!("{build} is a `build-dir` apart from the target folder {target}").into(),
+        );
+    }
+    Ok(target.into())
+}
+
+/// The package ids of the crates that are built from this repository: the members of the workspace, and those that it
+/// reaches by path, but not the one named `keep`. A name that a dependency has too is ambiguous to
+/// `-p`, an id is not.
+pub(crate) fn local_crates(
+    sh: &Shell,
+    manifest: &Path,
+    keep: Option<&str>,
+) -> Outcome<BTreeSet<String>> {
+    let metadata = metadata(sh, manifest, &[])?;
+    let packages = metadata["packages"].as_array().ok_or("no package list")?;
+    Ok(packages
+        .iter()
+        .filter(|package| package["source"].is_null())
+        .filter(|package| keep.is_none_or(|keep| package["name"] != keep))
+        .filter_map(|package| package["id"].as_str())
+        .map(str::to_owned)
+        .collect())
+}
+
+fn clean_if_large(sh: &Shell, workspace: &Workspace) -> Outcome<()> {
+    let target = target_folder(sh, &manifest_of(workspace))?;
+    if !target.exists() {
+        return Ok(());
+    }
+    // The size that the last cleanup left.
+    let record = target.join("tasks.cleaned");
+    let before = kib(sh, &target)?;
+    if before <= MAX_KIB {
+        // The folder is small again, so the next growth starts from the limit.
+        drop(fs::remove_file(&record));
+        return Ok(());
+    }
+    let left = fs::read_to_string(&record).ok();
+    let left: Option<u64> = left.and_then(|text| text.parse().ok());
+    // A folder that a cleanup left at or below the limit keeps the limit where it is.
+    let left = left.filter(|&left| left > MAX_KIB);
+    // A person made the folder smaller: the growth counts from there.
+    let limit = left.map_or(MAX_KIB, |left| left.min(before) + STEP_KIB);
+    if before <= limit {
+        if left.is_some_and(|left| before < left) {
+            fs::write(&record, before.to_string())?;
+        }
+        warn_if_too_large(&target, before);
+        return Ok(());
+    }
+    let name = target.display();
+    output::status(
+        "Cleaning",
+        &format!("{name}: {}, past the limit of {}", gib(before), gib(limit)),
+    );
+    remove_local_crates(sh, workspace, &target)?;
+    let after = kib(sh, &target)?;
+    fs::write(&record, after.to_string())?;
+    let rest = if after > MAX_KIB && after <= WARN_KIB {
+        "; `cargo task clean` removes the dependencies too"
+    } else {
+        ""
+    };
+    output::status(
+        "Cleaned",
+        &format!("{name}: {} before, {} after{rest}", gib(before), gib(after)),
+    );
+    warn_if_too_large(&target, after);
+    Ok(())
+}
+
+fn warn_if_too_large(target: &Path, kib: u64) {
+    if kib > WARN_KIB {
+        let (name, size) = (target.display(), gib(kib));
+        output::status(
+            "Warning",
+            &format!("{name}: {size}; `cargo task clean` removes the dependencies too"),
+        );
+    }
+}
+
+fn remove_local_crates(sh: &Shell, workspace: &Workspace, target: &Path) -> Outcome<()> {
+    let manifest = manifest_of(workspace);
+    // This program runs from a target folder, so its own crate stays.
+    let crates = local_crates(sh, &manifest, Some(env!("CARGO_PKG_NAME")))?;
+    // No `--target-dir` for the folder of the workspace: with it, cargo refuses a folder without
+    // its `CACHEDIR.TAG`, which the wasm folder lacks because the glue's lock made it first.
+    let mut folders = vec![None];
+    // `cargo llvm-cov` builds in a folder of its own inside this one.
+    let coverage = target.join("llvm-cov-target");
+    if coverage.exists() {
+        folders.push(Some(coverage));
+    }
+    for folder in &folders {
+        let at: Vec<&OsStr> = folder
+            .iter()
+            .flat_map(|folder| [OsStr::new("--target-dir"), folder.as_os_str()])
+            .collect();
+        remove_crates(sh, &manifest, workspace.triple, &at, &crates)?;
+    }
+    Ok(())
+}
+
+/// Removes what `crates` left in both profiles, for `triple` too, in the target folder that `at` and
+/// the environment of `sh` name.
+pub(crate) fn remove_crates(
+    sh: &Shell,
+    manifest: &Path,
+    triple: Option<&str>,
+    at: &[&OsStr],
+    crates: &BTreeSet<String>,
+) -> Outcome<()> {
+    let packages: Vec<&str> = crates.iter().flat_map(|name| ["-p", name]).collect();
+    let triple: Vec<&str> = triple
+        .iter()
+        .flat_map(|triple| ["--target", triple])
+        .collect();
+    for profile in ["dev", "release"] {
+        let (triple, packages) = (&triple, &packages);
+        cmd!(
+            sh,
+            "cargo clean --quiet --manifest-path {manifest} --profile {profile} {at...} {triple...} {packages...}"
+        )
+        .quiet()
+        .run()?;
+    }
+    Ok(())
+}
+
+/// The lock of the target folders, held alone: no task builds in them or runs their programs.
+pub(crate) fn lock_alone(sh: &Shell) -> Outcome<File> {
+    let target = target_folder(sh, &manifest_of(&WORKSPACES[0]))?;
+    fs::create_dir_all(&target)?;
+    let lock = File::create(target.join("tasks.lock"))?;
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => {
+            output::status("Waiting", "for another task that uses a target folder");
+            lock.lock()?;
+        }
+        Err(TryLockError::Error(error)) => return Err(error.into()),
+    }
+    Ok(lock)
+}
+
+/// What `du` says: it counts a hard link 1 time, and a target folder is full of them.
+/// `-H`: without it, a folder that is a link has no size, and the cleanup never runs.
+fn kib(sh: &Shell, folder: &Path) -> Outcome<u64> {
+    let printed = cmd!(sh, "du -skH {folder}").quiet().read()?;
+    let first = printed.split_whitespace().next().unwrap_or_default();
+    Ok(first.parse()?)
+}
+
+fn gib(kib: u64) -> String {
+    let tenths = ((kib % (1 << 20)) * 10) >> 20;
+    format!("{}.{tenths} GiB", kib >> 20)
+}

@@ -3,6 +3,7 @@ use std::str;
 use habilis_network_iroh_webrtc_transport::iroh_base::{EndpointId, RelayUrl};
 
 use crate::ProtoError;
+use crate::checked::{decode_checked, encode_checked};
 
 /// What a browser needs to reach the provider: its endpoint id and 1 relay to
 /// meet it on.
@@ -29,10 +30,13 @@ const ID_LEN: usize = 32;
 const RELAY_LEN_LEN: usize = 2;
 
 impl Ticket {
-    /// `version(1) ‖ id(32) ‖ relay_len(u16 LE) ‖ relay(utf8)`, `Base58Check`.
+    /// `version(1) ‖ id(32) ‖ relay_len(u16 LE) ‖ relay(utf8) ‖ crc32(u32 LE)`,
+    /// in base64url with no padding.
     ///
-    /// Base58 has no `/`, `+` or `=`, so the ticket is safe as 1 URL path
-    /// segment.
+    /// The alphabet has no `/`, `+` or `=`, so the ticket is safe as 1 URL
+    /// path segment. The version byte makes the first character a letter, so
+    /// a ticket never starts with `-`, as an option does, or with `_`, as
+    /// `/share/_site/` does.
     ///
     /// # Panics
     /// Never: the relay length is clamped to `u16` first.
@@ -50,20 +54,17 @@ impl Ticket {
         payload.extend_from_slice(self.id.as_bytes());
         payload.extend_from_slice(&relay_len.to_le_bytes());
         payload.extend_from_slice(relay);
-        bs58::encode(payload).with_check().into_string()
+        encode_checked(payload)
     }
 
     /// # Errors
-    /// The string is not `Base58Check`, has another version, is truncated, or
-    /// holds an id or a relay URL that does not parse.
+    /// The string is not base64url, fails its checksum, has another version, is
+    /// truncated, or holds an id or a relay URL that does not parse.
     ///
     /// # Panics
     /// Never: each split is checked against the length first.
     pub fn decode(encoded: &str) -> Result<Self, ProtoError> {
-        let payload = bs58::decode(encoded.trim())
-            .with_check(None)
-            .into_vec()
-            .map_err(|_| ProtoError::Ticket("is not valid Base58Check"))?;
+        let payload = decode_checked(encoded.trim())?;
 
         let (&version, rest) = payload
             .split_first()
@@ -111,7 +112,7 @@ mod tests {
     use anyhow::{Context as _, Result};
     use habilis_network_iroh_webrtc_transport::iroh_base::SecretKey;
 
-    use super::{EndpointId, ProtoError, Ticket};
+    use super::{EndpointId, ProtoError, Ticket, encode_checked};
 
     fn id() -> EndpointId {
         SecretKey::from_bytes(&[7; 32]).public()
@@ -153,8 +154,14 @@ mod tests {
         }
         .encode();
         assert!(
-            encoded.chars().all(|char| char.is_ascii_alphanumeric()),
+            encoded
+                .chars()
+                .all(|char| char.is_ascii_alphanumeric() || char == '-' || char == '_'),
             "{encoded} needs no escape in a URL path"
+        );
+        assert!(
+            encoded.starts_with('A'),
+            "{encoded} cannot read as an option or as the `_site` prefix"
         );
         Ok(())
     }
@@ -170,10 +177,25 @@ mod tests {
         encoded.push(if last == '2' { '3' } else { '2' });
         let refused = Ticket::decode(&encoded);
         assert!(
-            matches!(refused, Err(ProtoError::Ticket("is not valid Base58Check"))),
+            matches!(refused, Err(ProtoError::Ticket("has a typo or is cut off"))),
             "a typo in a pasted link is caught, got {refused:?}"
         );
         Ok(())
+    }
+
+    #[test]
+    fn a_ticket_cut_anywhere_is_refused() {
+        let encoded = Ticket {
+            id: id(),
+            relay: None,
+        }
+        .encode();
+        for end in 0..encoded.len() {
+            assert!(
+                Ticket::decode(&encoded[..end]).is_err(),
+                "the first {end} characters are not a ticket"
+            );
+        }
     }
 
     #[test]
@@ -181,7 +203,7 @@ mod tests {
         let mut payload = vec![9];
         payload.extend_from_slice(id().as_bytes());
         payload.extend_from_slice(&0u16.to_le_bytes());
-        let encoded = bs58::encode(payload).with_check().into_string();
+        let encoded = encode_checked(payload);
         let refused = Ticket::decode(&encoded);
         assert!(
             matches!(

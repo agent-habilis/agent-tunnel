@@ -28,6 +28,9 @@ export const SiteBar = component(function* SiteBar() {
             <a class="pill" href="#install">
               Install
             </a>
+            <a class="pill" href="#pipe">
+              Pipe
+            </a>
             <a class="pill" href="#features">
               Features
             </a>

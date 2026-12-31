@@ -40,3 +40,63 @@ html {
   height: 100%;
   border: 0;
 }
+
+/*
+ * The 1 loading ring, in the middle of what is on screen. `.on` shows it, after a
+ * moment. It turns and fades in the browser's compositor, so it stays fluid
+ * while a file is parsed and drawn.
+ */
+#wait {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2147483647;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 150ms linear,
+    visibility 0s 150ms;
+}
+
+/* Visible at once and only clear until the delay is over: the opacity is the compositor's to change. */
+#wait.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 150ms linear 300ms;
+}
+
+/* Left by the reader: with no fade. */
+#wait.gone {
+  transition: none;
+}
+
+/* The .spinner of system.css. */
+#wait > span {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid rgb(120 120 128 / 0.5);
+  border-top-color: #fff;
+  animation: spin 800ms linear infinite;
+  will-change: transform;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #wait,
+  #wait.on {
+    transition-duration: 0s;
+  }
+}

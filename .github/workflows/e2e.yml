@@ -2,7 +2,7 @@ name: e2e
 
 # Real providers, the real web app, and headless Chrome on 1 runner (see e2e/README.md).
 # A wasm build, Chrome and public relays make it heavier than unit tests, so it runs as its
-# own workflow. It needs outbound network: a browser meets a provider on a public iroh relay.
+# own workflow. It needs outbound network: a browser meets a provider on one of our public relays.
 
 on:
   push:
@@ -26,13 +26,29 @@ jobs:
         with:
           persist-credentials: false
 
+      # The cache key of rust-cache skips the root Cargo.toml, and a full match saves nothing.
+      - id: profiles
+        run: echo "hash=$(awk '/^\[/{p=/^\[profile\./} p && !/^(#|$)/' Cargo.toml | sha256sum | cut -c1-8)" >> "$GITHUB_OUTPUT"
+
       # The toolchain, components and the wasm32 target from rust-toolchain.toml. The wasm
       # crate is a workspace of its own, so its build is cached apart.
+      # `cache: false`, and rust-cache named directly: the copy inside this action is v2.9.1, which
+      # does not know the build folders of this Cargo, and before each save deleted each dependency
+      # whose name has a hyphen.
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          cache-workspaces: |
+          cache: false
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Raise this to leave a cache behind: a full match is never saved again.
+          prefix-key: v1-rust
+          key: ${{ steps.profiles.outputs.hash }}
+          workspaces: |
             .
             crates/agent-tunnel-wasm
+          # A cache of a pull request is a second copy that only that pull request reads.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The version is `packageManager` in the root package.json.
       - uses: oven-sh/setup-bun@v2

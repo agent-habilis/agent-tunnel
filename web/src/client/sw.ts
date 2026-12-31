@@ -3,7 +3,8 @@
  * Answers every fetch under `/share/_site/<hash>/` over the tunnel that the shell
  * page holds. See `messages.ts` for the protocol.
  */
-import { imagePage, pageKind, TEXT_PAGE_MAX_BYTES, textPage } from './utils/file-page/index.ts'
+import { imagePage, markdownPage, pageKind, TEXT_PAGE_MAX_BYTES, textPage } from './utils/file-page/index.ts'
+import { FALLBACK_HASH } from './utils/markdown/assets/index.ts'
 import {
   forget,
   forgetCount,
@@ -15,6 +16,7 @@ import {
   sameBytes,
   type Keeping,
 } from './utils/kept/index.ts'
+import { isDownload, isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import {
   isForgetRequest,
   type FetchRequest,
@@ -24,9 +26,19 @@ import {
   type WorkerSignal,
 } from './utils/messages.ts'
 import { contentType } from './utils/mime.ts'
-import { frameUrlFor, isShellOf, siteLocation, siteRequest, type SiteRequest } from './utils/route/index.ts'
+import {
+  fileName,
+  frameUrlFor,
+  isShellOf,
+  shellLinkFor,
+  siteLocation,
+  siteRequest,
+  type SiteRequest,
+} from './utils/route/index.ts'
 
 declare const self: ServiceWorkerGlobalScope
+/** The files of this build's Markdown renderer, from the build. */
+declare const MARKDOWN_FILES: readonly string[]
 
 /** How long to wait for the head before the fetch fails. */
 const HEAD_TIMEOUT_MS = 30_000
@@ -50,6 +62,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin) return
+  // Ours, though a frame's page asks: the renderer of its Markdown.
+  if (MARKDOWN_FILES.includes(url.pathname)) return
   const site = siteRequest(url)
   if (site) {
     if (event.request.destination === 'document') {
@@ -71,14 +85,45 @@ self.addEventListener('fetch', (event) => {
  * A frame URL opened as a page of its own, as a listing opens each file
  * (and iOS draws a PDF in a frame as an image of its first page). The tab
  * gets the file itself, so the browser shows it as it shows any file. While
- * the shell that holds the frame is open, its tunnel answers. Else there is
- * no shell around it: the server sends it to the shell link of the same path.
+ * the shell that holds the frame is open, its tunnel answers. Else there is no
+ * shell around it: the server sends it to the shell link of the same path.
+ * A Markdown file is sent there in either case: its own shell gives the tab a
+ * tunnel and the floating status, and it works on when the listing's tab goes.
+ * One known by its name is sent at once, with nothing asked for first.
  */
 async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
+  const { request } = event
+  const whole = request.method === 'GET' && !request.headers.has('range')
+  // A fragment the address has is kept over a redirect.
+  const toShell = () => Response.redirect(shellLinkFor(new URL(request.url))!, 302)
+  if (whole && isMarkdownName(fileName(site.path))) return toShell()
   // Straight from the tunnel, not from the kept pages: a kept copy checked
   // after would tell the shell, and this tab would keep the old file.
-  if (await ownerOf(site.hash, site.frame)) return viaShell(event.request, site)
-  return fetch(event.request)
+  if (!(await ownerOf(site.hash, site.frame))) return fetch(event.request)
+  const response = await viaShell(request, site)
+  // A form post, or a request for a part of the file, gets what the server says.
+  if (!whole) return response
+  if ((await markdownText(fileName(site.path), response)) === null) return response
+  void response.body?.cancel()
+  return toShell()
+}
+
+/** The bytes of a `response` that shows rendered, or `null` where the file itself is the answer. */
+async function markdownText(name: string, response: Response): Promise<Uint8Array | null> {
+  // 200 only: a 206 is a part of the file.
+  if (response.status !== 200 || !isMarkdown(name, response.headers.get('content-type'))) return null
+  // A download stays one.
+  if (isDownload(response.headers.get('content-disposition'))) return null
+  // Counted as it is read: an answer that came compressed says no length.
+  return readCapped(response.clone(), TEXT_PAGE_MAX_BYTES)
+}
+
+/** The page that shows `response` rendered, or `null` where the file itself is the answer. */
+async function markdownAnswer(name: string, response: Response): Promise<Response | null> {
+  const bytes = await markdownText(name, response)
+  if (!bytes) return null
+  void response.body?.cancel()
+  return htmlPage(markdownPage(name, new TextDecoder().decode(bytes)), markdownPolicy())
 }
 
 // ---------------------------------------------------------------- the answer
@@ -94,26 +139,56 @@ async function answer(event: FetchEvent, site: SiteRequest): Promise<Response> {
   const url = new URL(request.url)
   const opened = request.mode === 'navigate' && request.method === 'GET'
   const file = url.pathname.split('/').at(-1) ?? ''
-  const name = safeDecode(file)
+  const name = fileName(url.pathname)
   // An image needs nothing from the tunnel to show: its <img> asks for the file.
   if (opened && file !== '' && pageKind(contentType(name)) === 'image') return htmlPage(imagePage(name, file))
   const response = await kept(event, site, opened)
-  if (!opened || pageKind(response.headers.get('content-type')) !== 'text' || !response.ok) return response
+  if (!opened) return response
+  // A file to save stays as it is: in a page of ours it would only show.
+  if (isDownload(response.headers.get('content-disposition'))) return response
+  const page = await markdownAnswer(name, response)
+  if (page) return page
+  const type = response.headers.get('content-type')
+  if (!response.ok || pageKind(type) !== 'text') return response
   const length = Number(response.headers.get('content-length') ?? Infinity)
   if (length > TEXT_PAGE_MAX_BYTES) return response
-  return htmlPage(textPage(name, response.headers.get('content-type'), await response.text()))
+  return htmlPage(textPage(name, type, await response.text()))
 }
 
-function safeDecode(text: string): string {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
+/**
+ * What a rendered file may do: run the files of our renderer, and show images
+ * from anywhere. Nothing else, whatever got past the sanitizer.
+ */
+function markdownPolicy(): Record<string, string> {
+  const scripts = MARKDOWN_FILES.map((file) => `${self.location.origin}${file}`).join(' ')
+  return {
+    'content-security-policy': [
+      "default-src 'none'",
+      `script-src ${scripts} '${FALLBACK_HASH}'`,
+      // The parser.
+      `worker-src ${scripts}`,
+      "style-src 'unsafe-inline'",
+      // A formula's.
+      `font-src ${scripts}`,
+      // A diagram is an image made in the page.
+      "img-src 'self' data: blob: https: http:",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "object-src 'none'",
+    ].join('; '),
   }
 }
 
-function htmlPage(html: string): Response {
-  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } })
+function htmlPage(html: string, more: Record<string, string> = {}): Response {
+  return new Response(html, {
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-cache',
+      // The page's address holds the share's hash: no other host gets it.
+      'referrer-policy': 'no-referrer',
+      ...more,
+    },
+  })
 }
 
 // ---------------------------------------------------------------- the kept pages

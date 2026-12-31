@@ -47,7 +47,7 @@ test('every file that starts the app goes out compressed as the browser accepts'
     '/shell.js',
     '/shell.css',
     '/sw.js',
-    '/share/7g2fmCKyZdoZAM/',
+    '/share/Ag2fmCKy-doZ_M/',
     '/share/',
     wasm!,
   ]
@@ -68,7 +68,7 @@ test('every file that starts the app goes out compressed as the browser accepts'
 }, 60_000)
 
 test('a root-absolute link of the shared site goes back below its frame', async () => {
-  const frame = `${BASE}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/blog/`
+  const frame = `${BASE}/share/_site/Ag2fmCKy-doZ_M/1f2e3d4c/blog/`
   for (const pathname of ['/about?x=1', '/', '/dashboard']) {
     const response = await fetch(BASE + pathname, {
       method: 'POST',
@@ -76,7 +76,7 @@ test('a root-absolute link of the shared site goes back below its frame', async 
       headers: { 'sec-fetch-dest': 'iframe', referer: frame },
     })
     expect(response.status, pathname).toBe(307)
-    expect(response.headers.get('location'), pathname).toBe(`${BASE}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c${pathname}`)
+    expect(response.headers.get('location'), pathname).toBe(`${BASE}/share/_site/Ag2fmCKy-doZ_M/1f2e3d4c${pathname}`)
   }
 })
 
@@ -85,32 +85,32 @@ test('behind an edge that ends TLS, a frame referrer of https is the same site',
   const host = new URL(BASE).host
   const response = await fetch(`${BASE}/about`, {
     redirect: 'manual',
-    headers: { 'sec-fetch-dest': 'iframe', referer: `https://${host}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/blog/` },
+    headers: { 'sec-fetch-dest': 'iframe', referer: `https://${host}/share/_site/Ag2fmCKy-doZ_M/1f2e3d4c/blog/` },
   })
   expect(response.status).toBe(307)
-  expect(response.headers.get('location')).toBe(`https://${host}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/about`)
+  expect(response.headers.get('location')).toBe(`https://${host}/share/_site/Ag2fmCKy-doZ_M/1f2e3d4c/about`)
 })
 
 test('the web app is not moved for a frame of its own, or a page with no frame referrer', async () => {
-  const shell = await fetch(`${BASE}/share/7g2fmCKyZdoZAM/`, {
+  const shell = await fetch(`${BASE}/share/Ag2fmCKy-doZ_M/`, {
     redirect: 'manual',
     headers: { 'sec-fetch-dest': 'iframe', referer: `${BASE}/` },
   })
   expect(shell.status).toBe(200)
   const home = await fetch(`${BASE}/`, {
     redirect: 'manual',
-    headers: { referer: `${BASE}/share/_site/7g2fmCKyZdoZAM/1f2e3d4c/` },
+    headers: { referer: `${BASE}/share/_site/Ag2fmCKy-doZ_M/1f2e3d4c/` },
   })
   expect(home.status).toBe(200)
 })
 
 test('the pages stay at the edge until a deploy, and a redirect never does', async () => {
-  for (const pathname of ['/', '/share/', '/share/7g2fmCKyZdoZAM/docs/', '/home.js', '/home.css']) {
+  for (const pathname of ['/', '/share/', '/share/Ag2fmCKy-doZ_M/docs/', '/home.js', '/home.css']) {
     const response = await fetch(BASE + pathname, { redirect: 'manual' })
     expect(response.status, pathname).toBe(200)
     expect(response.headers.get('cache-control'), pathname).toContain('s-maxage=')
   }
-  const moved = await fetch(`${BASE}/app/7g2fmCKyZdoZAM/`, { redirect: 'manual' })
+  const moved = await fetch(`${BASE}/app/Ag2fmCKy-doZ_M/`, { redirect: 'manual' })
   expect(moved.headers.get('cache-control') ?? 'none').not.toContain('s-maxage=')
 })
 
@@ -127,7 +127,7 @@ test('a link of the first layout, under /app/, moves to this one', async () => {
   for (const [from, to] of [
     ['/app/', '/'],
     ['/app/share/', '/'],
-    ['/app/7g2fmCKyZdoZAM/docs/?q=1', '/share/7g2fmCKyZdoZAM/docs/?q=1'],
+    ['/app/Ag2fmCKy-doZ_M/docs/?q=1', '/share/Ag2fmCKy-doZ_M/docs/?q=1'],
   ] as const) {
     const response = await fetch(BASE + from, { redirect: 'manual' })
     expect(response.status, from).toBe(301)

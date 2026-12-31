@@ -8,6 +8,8 @@
  * gets: an `<img>`, a `fetch`, a download.
  */
 
+import { FALLBACK_SCRIPT, HELD_MS, MARKDOWN_ENTRY, SOURCE_ID } from '../markdown/assets/index.ts'
+
 /** Text bigger than this opens as the browser shows it: a page would hold all of it in memory twice. */
 export const TEXT_PAGE_MAX_BYTES = 2 * 1024 * 1024
 
@@ -63,6 +65,27 @@ function page(title: string, bodyClass: string, body: string): string {
     '</html>',
     '',
   ].join('\n')
+}
+
+/**
+ * Until the renderer runs: the source unseen, so it is not seen before the
+ * drawing takes its place. At the limit, or if the renderer does not load, the
+ * text is what shows. The loading ring is the shell's.
+ */
+const UNRENDERED_STYLE =
+  `#${SOURCE_ID}{visibility:hidden;animation:reveal 0s ${HELD_MS}ms forwards}` +
+  `.unrendered #${SOURCE_ID}{visibility:visible;animation:none}` +
+  '@keyframes reveal{to{visibility:visible}}'
+
+/** The page of a Markdown file: its source as text, and the renderer. */
+export function markdownPage(name: string, text: string): string {
+  // The parser drops 1 line break right after `<pre>`.
+  return page(
+    name,
+    'text',
+    `<style>${UNRENDERED_STYLE}</style><script>${FALLBACK_SCRIPT}</script>` +
+      `<pre id="${SOURCE_ID}">\n${escape(text)}</pre><script type="module" src="${MARKDOWN_ENTRY}"></script>`,
+  )
 }
 
 /** The page of an image: `src` is the file's URL, relative to the page, which is at that URL. */

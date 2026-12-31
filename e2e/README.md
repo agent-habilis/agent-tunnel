@@ -31,7 +31,7 @@ bun run.ts list                   # every scenario, with what it checks
 
 The exit code is 0 if every scenario passed, 1 if one failed, and 2 for an error or leftovers.
 
-Needs Google Chrome and the internet: a browser meets a provider on a public iroh relay.
+Needs Google Chrome and the internet: a browser meets a provider on one of our public relays.
 
 ## Rules
 
