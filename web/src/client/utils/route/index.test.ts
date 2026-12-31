@@ -12,6 +12,7 @@ import {
   siteRequest,
   sitePath,
   fileName,
+  pageBase,
 } from './index.ts'
 
 const HASH = 'Kq3zXv9a'
@@ -117,6 +118,15 @@ test('a request from the web app itself, or to a frame URL, stays', () => {
   expect(frameUrlFor(new URL('http://x/api'), null)).toBeNull()
   expect(frameUrlFor(new URL('http://x/api'), '')).toBeNull()
   expect(frameUrlFor(new URL('http://x/api'), `http://other/share/_site/${HASH}/${FRAME}/`)).toBeNull()
+})
+
+test('a page of the shared site has its frame as its base', () => {
+  const frame = `/share/_site/${HASH}/${FRAME}`
+  expect(pageBase(`${frame}/`)).toBe(frame)
+  expect(pageBase(frame)).toBe(frame)
+  expect(pageBase(`${frame}/dashboard`)).toBe(frame)
+  // Anywhere else, the root.
+  for (const path of ['/', '/dashboard', `/share/${HASH}/`, '/share/_site/']) expect(pageBase(path)).toBe('')
 })
 
 test('the first layout, under /app/, maps to this one', () => {

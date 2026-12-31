@@ -89,6 +89,16 @@ export function sitePath(hash: string, frame: string, path = '/'): string {
   return `${FRAME_PREFIX}${hash}/${frame}${path}`
 }
 
+/**
+ * The path that the page at `pathname` has as its root: the frame, for a page
+ * of a shared site, else none. The web app is such a page when its own server
+ * is shared.
+ */
+export function pageBase(pathname: string): string {
+  const match = FRAME_URL.exec(pathname)
+  return match ? sitePath(match[1]!, match[2]!, '') : ''
+}
+
 /** The shell link that shows the frame at `frameUrl`, or `null` if it is not a frame URL. */
 export function shellLinkFor(frameUrl: URL): string | null {
   const site = siteRequest(frameUrl)

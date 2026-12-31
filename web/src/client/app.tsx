@@ -12,10 +12,11 @@ import { Router, browserHistory, memoryHistory } from 'visage-router'
 
 import { ROUTES } from './routes.tsx'
 import { prepare } from './state.ts'
+import { pageBase } from './utils/route/index.ts'
 
 export const App = component(function* App(props: { path: string }) {
   // The server has no address bar: it renders the path of the request.
-  const history = this.server ? memoryHistory([untrack(() => props.path)]) : browserHistory()
+  const history = this.server ? memoryHistory([untrack(() => props.path)]) : browserHistory({ base: pageBase(location.pathname) })
   const render = () => <Router routes={ROUTES} history={history} />
   yield this.client(render)
   prepare()
