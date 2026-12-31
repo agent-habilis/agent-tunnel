@@ -111,7 +111,8 @@ export default {
     // The ring has its second to finish, and the frame goes to the folder after one.
     await until("no sign is left", async () => (await page.evaluate<number>(SIGNS)) === 0);
     await Bun.sleep(1000);
-    assertEqual(readdirSync(downloads), ["saved.md"], "saved once");
+    assertEqual(page.downloads, ["saved.md"], "saved once");
+    assertEqual(readdirSync(downloads), ["saved.md"], "nothing else in the folder");
 
     ctx.log("a viewer that can not start");
     await page.send("Network.enable");

@@ -17,6 +17,13 @@ const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/M
  */
 const SANDBOX_FLAGS = process.env.CI ? ["--no-sandbox"] : [];
 
+/**
+ * Some seconds after its start, Chrome downloads models for its own features, up to 33 MB each. A
+ * tab that has a download folder gets them there, as `downloads.html`: a scenario that looks at
+ * what a page saved then finds files that no page saved. Without this feature it asks for none.
+ */
+const NO_MODELS = "--disable-features=OptimizationHints";
+
 export type ChromeOptions = {
   runId: string;
   /** The profile goes in `<dir>/profile`, the console log in `<dir>/console.log`. */
@@ -51,6 +58,7 @@ export class Chrome {
         `--remote-debugging-port=${port}`,
         `--user-data-dir=${profile}`,
         "--no-first-run",
+        NO_MODELS,
         "about:blank",
       ]),
       { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
@@ -93,6 +101,7 @@ export class Chrome {
         "--remote-debugging-port=0",
         `--user-data-dir=${profile}`,
         "--no-first-run",
+        NO_MODELS,
         ...SANDBOX_FLAGS,
         "about:blank",
       ],
@@ -162,7 +171,7 @@ type Message = {
   method?: string;
   error?: { message: string };
   result?: unknown;
-  params?: { type?: string; args?: RemoteObject[]; exceptionDetails?: ExceptionDetails };
+  params?: { type?: string; args?: RemoteObject[]; exceptionDetails?: ExceptionDetails; suggestedFilename?: string };
 };
 
 /** The reply to `Runtime.evaluate`. */
@@ -190,6 +199,11 @@ export class Page {
   private readonly pending = new Map<number, (message: Message) => void>();
   private onLoad: (() => void) | null = null;
   private onCrash: (() => void) | null = null;
+  /**
+   * The name of each file this tab began to save, in order. A download folder does not tell 2 saves
+   * from 1: Chrome writes the second file of a name over the first.
+   */
+  readonly downloads: string[] = [];
 
   private constructor(private readonly socket: WebSocket) {}
 
@@ -204,6 +218,7 @@ export class Page {
       const message: Message = JSON.parse(String(event.data));
       if (message.method === "Page.loadEventFired") page.onLoad?.();
       if (message.method === "Inspector.targetCrashed") page.onCrash?.();
+      if (message.method === "Page.downloadWillBegin") page.downloads.push(message.params?.suggestedFilename ?? "");
       if (message.method === "Runtime.consoleAPICalled") {
         const text = (message.params?.args ?? []).map((arg) => arg.value ?? arg.description ?? "").join(" ");
         log(`console.${message.params?.type} | ${text}`);
