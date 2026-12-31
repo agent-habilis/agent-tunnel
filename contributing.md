@@ -168,8 +168,10 @@ It holds 1 file, on a distroless glibc base: the server compiled by
 `bun compile`. `web/src/server/build.ts` builds every file the server sends ahead of
 time (the bundles, the rendered pages, their br and gzip bytes, the wasm and
 the sample site) into `web/dist/`, and the compile embeds that folder. The
-compiled entry, `web/src/server/main.ts`, only reads and serves it. The same, outside
-Docker:
+compiled entry, `web/src/server/main.ts`, only reads and serves it.
+Its `/.well-known/version.json` says which release and commit serve.
+
+The same, outside Docker:
 
 ```sh
 cd web && bun run binary    # web/agent-tunnel-web, for this machine

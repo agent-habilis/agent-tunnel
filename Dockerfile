@@ -68,6 +68,11 @@ COPY scripts/wasm-inputs.ts scripts/
 COPY crates/agent-tunnel/src/listing.css ./crates/agent-tunnel/src/listing.css
 COPY fixtures/site ./fixtures/site
 COPY --from=wasm /src/crates/agent-tunnel-wasm/dist ./crates/agent-tunnel-wasm/dist
+# What /.well-known/version.json says: the release of the workspace manifest,
+# and the commit that scripts/web-image.ts passes. Late, so that a new commit
+# rebuilds no layer above.
+COPY Cargo.toml ./
+ARG AGENT_TUNNEL_COMMIT
 RUN bun web/src/server/build.ts web/dist
 WORKDIR /src/web
 RUN bun compile src/server/main.ts --asset dist --trim --outfile /agent-tunnel-web

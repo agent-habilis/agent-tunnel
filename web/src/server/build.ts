@@ -27,6 +27,8 @@ const CLIENT = path.join(WEB, 'src', 'client')
 const STATIC = path.join(WEB, 'src', 'static')
 const WASM_DIST = path.join(WEB, '..', 'crates', 'agent-tunnel-wasm', 'dist')
 const SAMPLE = path.join(WEB, '..', 'fixtures', 'site')
+/** The workspace manifest, whose version a release bumps (knope.toml). */
+const MANIFEST = path.join(WEB, '..', 'Cargo.toml')
 
 /**
  * The pages and their scripts and styles: the edge keeps them until the next
@@ -281,6 +283,20 @@ async function sample(): Promise<Assets> {
   return { ...Object.fromEntries(files), [SAMPLE_MANIFEST]: manifest }
 }
 
+/**
+ * `/.well-known/version.json`: the release of this build and the commit it was
+ * made from, the tag of its image (scripts/web-image.ts). `null` for a build
+ * that was not told one. No cache keeps it: it says what serves now.
+ */
+async function version(): Promise<Asset> {
+  const manifest = Bun.TOML.parse(await Bun.file(MANIFEST).text()) as { workspace: { package: { version: string } } }
+  const answer = { version: manifest.workspace.package.version, commit: process.env['AGENT_TUNNEL_COMMIT'] || null }
+  return {
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    identity: new TextEncoder().encode(JSON.stringify(answer)),
+  }
+}
+
 /** Build every asset from the sources. */
 export async function buildAssets(): Promise<Assets> {
   const [renderer, binary, { slots, scripts, chunks }] = await Promise.all([markdown(), wasm(), rendered()])
@@ -329,6 +345,7 @@ export async function buildAssets(): Promise<Assets> {
     '/sw.js': compressed(swJs, { ...JS, 'service-worker-allowed': SHARE_PREFIX }),
     [binary.path]: binary.asset,
     ...(await sample()),
+    '/.well-known/version.json': await version(),
   }
 }
 
