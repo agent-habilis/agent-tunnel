@@ -129,7 +129,7 @@ const features = () => (
     </h2>
     <ul class="bento">
       {FEATURES.map((feature) => (
-        <li class={`card card--raised feature ${'wide' in feature ? 'span-6' : 'span-3'} md-3`}>
+        <li class={`card feature ${'wide' in feature ? 'span-6' : 'span-3'} md-3`}>
           <span class="i-badge" attrs={hidden}>
             <span class={`i i-${feature.icon}`}></span>
           </span>
