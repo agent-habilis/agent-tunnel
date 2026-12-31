@@ -11,7 +11,6 @@ const SIBLINGS = [
   ['agent-gossip', 'https://agent-gossip.com'],
   ['agent-graph', 'https://github.com/agent-habilis/agent-graph'],
   ['agent-inject', 'https://github.com/agent-habilis/agent-inject'],
-  ['agent-share', 'https://github.com/agent-habilis/agent-share'],
 ] as const
 
 export const SiteFooter = component<{ class?: string }>(function* SiteFooter(props) {
