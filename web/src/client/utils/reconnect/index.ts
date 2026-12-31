@@ -12,6 +12,12 @@ export function retryDelayMs(attempt: number): number {
 /** A try that takes longer than this is abandoned, and the next one starts. */
 export const CONNECT_TIMEOUT_MS = 30_000
 
+/**
+ * A try that ends by itself after this, and closes what it opened: `Tunnel.connect` takes it. More
+ * than {@link CONNECT_TIMEOUT_MS}, so it cuts no try that the viewer still waits for.
+ */
+export const CONNECT_LIMIT_MS = CONNECT_TIMEOUT_MS + 3_000
+
 /** How often the shell checks that its tunnel is still open. */
 export const CLOSED_POLL_MS = 500
 
