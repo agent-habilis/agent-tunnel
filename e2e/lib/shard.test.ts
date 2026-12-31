@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseShard, shardOf, takeShard } from "./shard";
+import { parseShard, SECONDS, shardOf, takeShard } from "./shard";
 
 const dir = join(import.meta.dir, "../scenarios");
 const real: { name: string }[] = await Promise.all(
@@ -25,9 +25,12 @@ describe("shards", () => {
     expect(shard).toEqual(names(all).filter((name) => shard.includes(name)));
   });
 
-  test("the long scenarios are on different shards", () => {
+  test("the longest scenarios do not share a shard", () => {
+    const longest = Object.entries(SECONDS)
+      .toSorted(([, a], [, b]) => b - a)
+      .slice(0, 3);
     const of = (name: string) => [1, 2, 3].find((index) => names(shardOf(all, { index, count: 3 })).includes(name));
-    expect(new Set(["folder-markdown-stable", "folder-markdown-maths", "folder-markdown-tab"].map(of)).size).toBe(3);
+    expect(new Set(longest.map(([name]) => of(name))).size).toBe(3);
   });
 
   test("an invalid shard is an error", () => {

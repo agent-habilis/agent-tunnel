@@ -3,32 +3,33 @@
 export type Shard = { index: number; count: number };
 
 /**
- * Seconds of each long scenario, from a CI run. They only balance the shards: each other scenario,
- * a new one too, counts `DEFAULT_SECONDS` and runs.
+ * Seconds of each scenario of 5 s or more, the median of 5 CI runs. They only balance the shards:
+ * each other scenario, a new one too, counts `DEFAULT_SECONDS` and runs.
  */
-const SECONDS: Record<string, number> = {
+export const SECONDS: Record<string, number> = {
   "folder-markdown-stable": 77,
-  "folder-markdown-maths": 41,
-  "folder-markdown-tab": 38,
+  "viewer-relay-out": 51,
+  "folder-markdown-maths": 42,
+  "folder-markdown-tab": 40,
   "pipe-send": 36,
   "viewer-reconnect-keeps-page": 31,
-  "port-markdown-answers": 20,
   "viewer-reconnect": 20,
   "browser-provider-gone": 19,
+  "port-markdown-answers": 19,
+  "viewer-reconnect-closes-old": 19,
   "folder-markdown-hostile": 18,
   "folder-markdown-ring": 18,
-  "browser-sample-site": 15,
+  "browser-sample-site": 14,
   "folder-markdown-diagrams": 14,
-  "folder-tabs": 14,
-  "folder-renders": 12,
+  "folder-tabs": 12,
   "folder-markdown-look": 11,
-  "port-markdown": 10,
+  "folder-renders": 11,
+  "folder-slash-redirect": 10,
+  "port-markdown": 9,
   "folder-markdown-back": 7,
   "folder-markdown-safety": 7,
   "folder-markdown": 6,
-  "folder-bar-layout": 5,
-  "folder-gallery": 5,
-  "folder-no-watch": 5,
+  "viewer-late-tunnel": 6,
 };
 const DEFAULT_SECONDS = 4;
 /** The flags of `run.ts` that take no value. */
