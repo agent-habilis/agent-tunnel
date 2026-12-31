@@ -169,7 +169,9 @@ It holds 1 file, on a distroless glibc base: the server compiled by
 time (the bundles, the rendered pages, their br and gzip bytes, the wasm and
 the sample site) into `web/dist/`, and the compile embeds that folder. The
 compiled entry, `web/src/server/main.ts`, only reads and serves it.
-Its `/.well-known/version.json` says which release and commit serve.
+Its `/.well-known/version.json` says which release and commit serve. The version is
+that of the last release, so an image from a later commit has the same one: the
+commit names the build.
 
 The same, outside Docker:
 

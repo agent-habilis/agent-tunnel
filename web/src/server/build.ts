@@ -289,8 +289,10 @@ async function sample(): Promise<Assets> {
  * that was not told one. No cache keeps it: it says what serves now.
  */
 async function version(): Promise<Asset> {
-  const manifest = Bun.TOML.parse(await Bun.file(MANIFEST).text()) as { workspace: { package: { version: string } } }
-  const answer = { version: manifest.workspace.package.version, commit: process.env['AGENT_TUNNEL_COMMIT'] || null }
+  const manifest = Bun.TOML.parse(await Bun.file(MANIFEST).text()) as { workspace?: { package?: { version?: unknown } } }
+  const release = manifest.workspace?.package?.version
+  if (typeof release !== 'string') throw new Error(`no workspace.package.version in ${MANIFEST}`)
+  const answer = { version: release, commit: process.env['AGENT_TUNNEL_COMMIT'] || null }
   return {
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
     identity: new TextEncoder().encode(JSON.stringify(answer)),

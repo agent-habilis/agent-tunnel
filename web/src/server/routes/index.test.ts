@@ -2,34 +2,35 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import path from 'node:path'
 import zlib from 'node:zlib'
 
-const PORT = 3700 + Math.floor(Math.random() * 200)
-const BASE = `http://localhost:${PORT}`
-/** A second server, built with the commit that an image build passes. */
-const STAMPED_PORT = PORT + 200
-const STAMPED = `http://localhost:${STAMPED_PORT}`
 const COMMIT = '1a2b3c4d'
+let BASE: string
+/** A second server, built with the commit that an image build passes. */
+let STAMPED: string
 let servers: Bun.Subprocess<'ignore', 'pipe', 'inherit'>[] = []
 
-/** The dev server on `port`, once it serves, with `commit` in its environment. */
-async function start(port: number, commit: string): Promise<void> {
+/** The dev server on a free port, built with `commit` if it has one. Resolves to its address. */
+async function start(commit?: string): Promise<string> {
+  const { AGENT_TUNNEL_COMMIT: _, ...env } = process.env
   const server = Bun.spawn(['bun', path.join(import.meta.dir, '..', 'dev.ts')], {
-    env: { ...process.env, PORT: String(port), AGENT_TUNNEL_COMMIT: commit },
+    env: { ...env, PORT: '0', ...(commit !== undefined && { AGENT_TUNNEL_COMMIT: commit }) },
     stdout: 'pipe',
   })
   servers.push(server)
   const reader = server.stdout.getReader()
   let out = ''
-  while (!out.includes('agent-tunnel web on')) {
+  const serves = () => /agent-tunnel web on (\S+?)\/?\n/.exec(out)?.[1]
+  while (!serves()) {
     const { value, done } = await reader.read()
     if (done) throw new Error(`the server stopped: ${out}`)
     out += new TextDecoder().decode(value)
   }
   reader.releaseLock()
+  return serves()!
 }
 
-// An empty commit is none: a `docker build` without the arg gives that.
+// The first with the variable unset, as a `docker build` without the arg leaves it.
 beforeAll(async () => {
-  await Promise.all([start(PORT, ''), start(STAMPED_PORT, COMMIT)])
+  ;[BASE, STAMPED] = await Promise.all([start(), start(COMMIT)])
 }, 60_000)
 
 afterAll(() => {
