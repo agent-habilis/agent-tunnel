@@ -101,8 +101,8 @@ const hero = (start: { href: string; onclick: (event: MouseEvent) => void }) => 
         tunnel
       </h1>
       <div class="lead">
-        Share a folder of static files, or a local HTTP server, as a website, peer to peer. A viewer opens a link in a browser,
-        with no install.
+        The elegant, secure, and fast way to share data between agents and humans. Encrypted, peer to peer, and opened with just a
+        link.
       </div>
       <div class="row row--wrap fill-row">
         <a class="btn btn--dark btn--lg" id="get-started" {...start}>

@@ -191,6 +191,8 @@ textarea,
   max-width: 23em;
   font-size: var(--size-title3);
   font-weight: 500;
+  /* No word alone on the last line. */
+  text-wrap: pretty;
 }
 .hero-tunnel {
   position: relative;

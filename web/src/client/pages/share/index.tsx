@@ -273,7 +273,7 @@ const start = () => (
     <section class="card card--spread span-6" attrs={{ 'aria-labelledby': 'h-start' }}>
       <div class="stack">
         <h2 class="h3" id="h-start">
-          Share from this tab
+          Share
         </h2>
         <div class="quiet">Pick a folder or a few files and get a link. The share runs for as long as this tab is open.</div>
       </div>
@@ -282,7 +282,7 @@ const start = () => (
     <section class="card card--spread span-6" attrs={{ 'aria-labelledby': 'h-join' }}>
       <div class="stack">
         <h2 class="h3" id="h-join">
-          Join a share
+          Join
         </h2>
         <div class="quiet">Paste a link that somebody shared with you.</div>
       </div>
