@@ -25,6 +25,10 @@ describe("shards", () => {
     expect(shard).toEqual(names(all).filter((name) => shard.includes(name)));
   });
 
+  test("each weight is the weight of a scenario", () => {
+    expect(Object.keys(SECONDS).filter((name) => !names(all).includes(name))).toEqual([]);
+  });
+
   test("the longest scenarios do not share a shard", () => {
     const longest = Object.entries(SECONDS)
       .toSorted(([, a], [, b]) => b - a)
