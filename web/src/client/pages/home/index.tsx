@@ -1,6 +1,6 @@
 /**
  * The Home page, the landing page at `/`: the hero, which leads to the
- * app, the install steps, the features and the footer. It starts no share, and
+ * app and the docs, the install steps, the features and the footer. It starts no share, and
  * a share of this tab runs on while it shows.
  */
 import { component } from 'visage-dom'
@@ -9,7 +9,7 @@ import { Routing } from 'visage-router'
 import { SiteBar } from '../../components/site-bar/index.tsx'
 import { CopyButton } from '../../components/copy-button/index.tsx'
 import { tunnelLarge } from '../../components/tunnels/index.ts'
-import { app } from '../../routes.tsx'
+import { app, docs } from '../../routes.tsx'
 import { screenLink } from '../../screen.ts'
 
 const STEPS = [
@@ -92,7 +92,9 @@ const hidden = { 'aria-hidden': 'true' }
 /** The tunnel of the logo, large. */
 const tunnels = () => <div class="hero-tunnel">{tunnelLarge()}</div>
 
-const hero = (start: { href: string; onclick: (event: MouseEvent) => void }) => (
+type Link = { href: string; onclick: (event: MouseEvent) => void }
+
+const hero = (toApp: Link, toDocs: Link) => (
   <section class="card card--solid span-12 hero" id="overview" dataset={{ hue: 'blue' }} attrs={{ 'aria-labelledby': 'h-hero' }}>
     <div class="hero-text">
       <h1 class="poster" id="h-hero">
@@ -105,14 +107,11 @@ const hero = (start: { href: string; onclick: (event: MouseEvent) => void }) => 
         link.
       </div>
       <div class="row row--wrap fill-row">
-        <a class="btn btn--dark btn--lg" id="get-started" {...start}>
-          Get started
-          <span class="i i-arrow-right" attrs={hidden}></span>
+        <a class="btn btn--dark btn--lg" id="open-app" {...toApp}>
+          App
         </a>
-        {/* In a tab of its own: a load of this one would end a share. */}
-        <a class="btn btn--lg" href="https://github.com/agent-habilis/agent-tunnel" target="_blank" rel="noopener noreferrer">
-          GitHub
-          <span class="i i-arrow" attrs={hidden}></span>
+        <a class="btn btn--lg" id="open-docs" {...toDocs}>
+          Docs
         </a>
       </div>
     </div>
@@ -161,9 +160,10 @@ const features = () => (
  */
 export const HomePage = component(function* HomePage() {
   const routing = this.inject(Routing)
+  const link = (to: typeof app) => ({ href: routing.href(to), onclick: screenLink(routing, to) })
   yield () => (
     <>
-      <div class="bento landing">{hero({ href: routing.href(app), onclick: screenLink(routing, app) })}</div>
+      <div class="bento landing">{hero(link(app), link(docs))}</div>
       {/* Not inside main: it sticks for as long as its parent, down to the footer. */}
       <SiteBar />
       <main class="bento landing" id="main" attrs={{ tabindex: '-1' }}>

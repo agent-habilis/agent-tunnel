@@ -45,8 +45,8 @@ export default {
     assert(await inFrame<boolean>(tab, "win.sameDocument === true"), "no move loads the page");
 
     ctx.log("share a folder from the app in the frame");
-    await click(tab, "#get-started");
-    await shows("App", "App", "after Get started");
+    await click(tab, "#open-app");
+    await shows("App", "App", "after the App button");
     assert((await framePath(tab)).endsWith("/app"), "the app has its address below the frame");
     await inFrame(tab, `win.eval(${JSON.stringify(sampleFolder())})`);
     await click(tab, "#share-folder");
@@ -60,7 +60,7 @@ export default {
     await click(tab, ".sitebar-name");
     await shows("agent-tunnel", "Home", "after the dashboard");
     assert((await framePath(tab)).startsWith("/share/_site/"), "the landing page stays in the frame");
-    await click(tab, "#get-started");
+    await click(tab, "#open-app");
     await shows("Dashboard", "App", "while the share is on");
   },
 } satisfies Scenario;

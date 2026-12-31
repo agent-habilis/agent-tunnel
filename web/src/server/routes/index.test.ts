@@ -137,7 +137,14 @@ test('a load of the app is its start, and the landing page only leads there', as
   for (const id of ['share-folder', 'share-file', 'join-link']) expect(html, id).toContain(`id="${id}"`)
   expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*>App</)
   const landing = await (await fetch(`${BASE}/`)).text()
-  expect(landing).toMatch(/<a[^>]*id="get-started"[^>]*href="\/app"|<a[^>]*href="\/app"[^>]*id="get-started"/)
+  for (const [id, href] of [
+    ['open-app', '/app'],
+    ['open-docs', '/docs'],
+  ] as const) {
+    const button = landing.match(new RegExp(`<a[^>]*id="${id}"[^>]*>`))?.[0]
+    expect(button, id).toContain(`href="${href}"`)
+    expect(button, id).not.toContain('target=')
+  }
   for (const id of ['share-folder', 'share-file', 'join-link', 'stop-dialog']) expect(landing, id).not.toContain(`id="${id}"`)
 })
 

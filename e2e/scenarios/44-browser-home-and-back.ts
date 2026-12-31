@@ -6,7 +6,7 @@ import { assert, until } from "../lib/wait";
 export default {
   name: "browser-home-and-back",
   checks:
-    "a share runs on while its tab shows the landing page and the docs; Get started leads back; a link of an old binary and Join open it",
+    "a share runs on while its tab shows the landing page and the docs; its App button leads back; a link of an old binary and Join open it",
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
@@ -19,7 +19,7 @@ export default {
     const click = (selector: string) => provider.evaluate(`document.querySelector('${selector}').click()`);
 
     await click('.sitebar a[href="/"].pill');
-    await at("the tab shows the landing page", "location.pathname === '/' && !!document.querySelector('#get-started')");
+    await at("the tab shows the landing page", "location.pathname === '/' && !!document.querySelector('#open-app')");
     assert(!(await provider.evaluate<boolean>("!!document.querySelector('#pick')")), "the landing page starts no share");
 
     ctx.log("a viewer comes while the tab shows the landing page, with a link of an old binary");
@@ -36,11 +36,17 @@ export default {
     await at("the tab shows a page of the docs", "location.pathname === '/docs/pipe' && document.title.startsWith('Pipe')");
     await barSays(viewer, "connected");
     await click('.sitebar a[href="/"].pill');
-    await at("the tab shows the landing page again", "location.pathname === '/' && !!document.querySelector('#get-started')");
+    await at("the tab shows the landing page again", "location.pathname === '/' && !!document.querySelector('#open-app')");
 
-    await click("#get-started");
+    ctx.log("by the 2 buttons of the landing page");
+    await click("#open-docs");
+    await at("the Docs button shows the docs", "location.pathname === '/docs' && !!document.querySelector('.docs h1')");
+    await click('.sitebar a[href="/"].pill');
+    await at("the landing page is back", "location.pathname === '/' && !!document.querySelector('#open-app')");
+
+    await click("#open-app");
     await at(
-      "Get started shows the dashboard of the same share",
+      "the App button shows the dashboard of the same share",
       `document.querySelector('#link')?.value === ${JSON.stringify(link)}`,
     );
     await at("the dashboard counts the viewer", "document.querySelector('#st-viewers')?.textContent === '1'");
