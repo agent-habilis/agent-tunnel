@@ -4,6 +4,7 @@
 //   bun run.ts folder-renders port-root-absolute
 //   bun run.ts folder              every scenario whose name starts with `folder`
 //   bun run.ts list
+//   bun run.ts all --shard 2/3    1 of 3 shards of the scenarios, as CI runs them
 //
 // Flags: --no-build (reuse the built provider and wasm client), --keep (keep the run folder),
 //        --verbose (stream every process's output and every browser's console live).
@@ -24,6 +25,7 @@ import { build, requireBuilt } from "./lib/build";
 import { cleanup, leftovers, newRunId, preClean, runDir } from "./lib/sandbox";
 import { Context, type Scenario } from "./lib/scenario";
 import { cleanupRemote, Forward, REMOTE, REMOTE_BINARY, shellLine, ssh } from "./lib/remote";
+import { parseShard, shardOf } from "./lib/shard";
 import { startWeb, type Web } from "./lib/web";
 import { stamp } from "./lib/wait";
 
@@ -38,9 +40,13 @@ async function loadScenarios(): Promise<Scenario[]> {
 }
 
 function parseArgs(argv: string[]) {
+  const at = argv.indexOf("--shard");
+  const shard = at < 0 ? null : parseShard(argv[at + 1] ?? "");
+  if (at >= 0) argv = argv.toSpliced(at, 2);
   const flags = new Set(argv.filter((arg) => arg.startsWith("--")));
   const names = argv.filter((arg) => !arg.startsWith("--"));
   return {
+    shard,
     names: names.length ? names : ["all"],
     build: !flags.has("--no-build"),
     keep: flags.has("--keep"),
@@ -75,11 +81,12 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Pr
 async function main(): Promise<number> {
   const args = parseArgs(Bun.argv.slice(2));
   const all = await loadScenarios();
+  const sharded = (scenarios: Scenario[]) => (args.shard ? shardOf(scenarios, args.shard) : scenarios);
   if (args.names[0] === "list") {
-    for (const s of all) console.log(`${s.name.padEnd(26)} ${s.checks}`);
+    for (const s of sharded(all)) console.log(`${s.name.padEnd(26)} ${s.checks}`);
     return 0;
   }
-  const scenarios = select(all, args.names);
+  const scenarios = sharded(select(all, args.names));
 
   const binary = args.build ? await build() : requireBuilt();
   preClean();

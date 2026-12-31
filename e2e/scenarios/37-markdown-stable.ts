@@ -56,21 +56,21 @@ async function tapTo(page: Page, href: string) {
 }
 
 /**
- * Seen once, as it stays. `from`: when the reader asked for it, on the clock of
- * the frames. A file first seen at or past the limit, as on a slow machine, has
- * only to show no diagram's source.
+ * Seen once, as it stays, and before the limit: past it the file shows as far as
+ * it is drawn, so a machine that slow checks less, and that is a failure. `from`:
+ * when the reader asked for it, on the clock of the frames.
  */
 function check(ctx: Context, what: string, seen: Seen[], from = 0) {
   const heights = [...new Set(seen.map((frame) => frame.height))];
   const waited = seen[0]!.ms - from;
   ctx.log(`${what}: first seen after ${waited} ms; heights ${heights.join(" ")}`);
   const diagrams = Math.max(...seen.map((frame) => frame.diagrams));
-  if (waited >= LIMIT_MS) return { what, got: { diagrams }, want: { diagrams: 0 } };
+  const first = waited < LIMIT_MS ? "before the limit" : `too late: ${waited} ms after the ask, the limit is ${LIMIT_MS} ms`;
   const maths = Math.max(...seen.map((frame) => frame.maths));
   return {
     what,
-    got: { heights: heights.length, diagrams, maths, fonts: seen[0]!.fonts },
-    want: { heights: 1, diagrams: 0, maths: 0, fonts: "loaded" },
+    got: { first, heights: heights.length, diagrams, maths, fonts: seen[0]!.fonts },
+    want: { first: "before the limit", heights: 1, diagrams: 0, maths: 0, fonts: "loaded" },
   };
 }
 

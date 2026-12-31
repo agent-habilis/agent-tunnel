@@ -20,10 +20,13 @@ pub(crate) fn run(sh: &Shell) -> TaskOutcome {
     // same types and compiles faster.
     crate::web_wasm::refresh(sh)?;
     let _guard = sh.push_dir(repo_root());
-    output::status("Testing", "the staleness rule of the wasm glue");
+    output::status(
+        "Testing",
+        "the staleness rule of the wasm glue and the e2e shards",
+    );
     cmd!(
         sh,
-        "bun test scripts/wasm-inputs.test.ts scripts/dockerfile.test.ts"
+        "bun test scripts/wasm-inputs.test.ts scripts/dockerfile.test.ts e2e/lib/shard.test.ts"
     )
     .quiet()
     .run()?;
