@@ -25,7 +25,7 @@ import { build, requireBuilt } from "./lib/build";
 import { cleanup, leftovers, newRunId, preClean, runDir } from "./lib/sandbox";
 import { Context, type Scenario } from "./lib/scenario";
 import { cleanupRemote, Forward, REMOTE, REMOTE_BINARY, shellLine, ssh } from "./lib/remote";
-import { parseShard, shardOf } from "./lib/shard";
+import { shardOf, takeShard } from "./lib/shard";
 import { startWeb, type Web } from "./lib/web";
 import { stamp } from "./lib/wait";
 
@@ -40,11 +40,9 @@ async function loadScenarios(): Promise<Scenario[]> {
 }
 
 function parseArgs(argv: string[]) {
-  const at = argv.indexOf("--shard");
-  const shard = at < 0 ? null : parseShard(argv[at + 1] ?? "");
-  if (at >= 0) argv = argv.toSpliced(at, 2);
-  const flags = new Set(argv.filter((arg) => arg.startsWith("--")));
-  const names = argv.filter((arg) => !arg.startsWith("--"));
+  const { shard, rest } = takeShard(argv);
+  const flags = new Set(rest.filter((arg) => arg.startsWith("--")));
+  const names = rest.filter((arg) => !arg.startsWith("--"));
   return {
     shard,
     names: names.length ? names : ["all"],

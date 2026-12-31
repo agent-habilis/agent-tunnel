@@ -32,6 +32,26 @@ const SECONDS: Record<string, number> = {
 };
 const DEFAULT_SECONDS = 4;
 
+/**
+ * `--shard i/n`, or `--shard=i/n`, out of the arguments of a run, and the other arguments. Another
+ * flag that names a shard is an error: a run that ignores it runs every scenario, and passes.
+ */
+export function takeShard(argv: string[]): { shard: Shard | null; rest: string[] } {
+  let shard: Shard | null = null;
+  const rest: string[] = [];
+  for (let at = 0; at < argv.length; at++) {
+    const arg = argv[at]!;
+    if (arg !== "--shard" && !arg.startsWith("--shard=")) {
+      if (arg.startsWith("-") && /shard/i.test(arg)) throw new Error(`${arg} is not a flag: give --shard i/n`);
+      rest.push(arg);
+      continue;
+    }
+    if (shard) throw new Error("give --shard 1 time");
+    shard = parseShard(arg === "--shard" ? (argv[++at] ?? "") : arg.slice("--shard=".length));
+  }
+  return { shard, rest };
+}
+
 /** `2/3`: the second of 3 shards. */
 export function parseShard(text: string): Shard {
   const [, index, count] = (/^(\d+)\/(\d+)$/.exec(text) ?? []).map(Number);

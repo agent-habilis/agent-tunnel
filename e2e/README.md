@@ -102,7 +102,8 @@ The run folder also holds `web.log`, the web server's output.
 
 When a scenario fails, the runner prints the error and the tail of each log, and copies the logs
 and `error.txt` to `e2e/logs/<runId>/<scenario>/`. That folder outlives the `/tmp` cleanup and is
-gitignored. The next run clears it. CI uploads it as the `e2e-logs` artifact.
+gitignored. The next run clears it. CI uploads it per shard, as the `e2e-logs-1` to
+`e2e-logs-3` artifacts.
 
 ## Scenarios
 

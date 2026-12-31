@@ -4,7 +4,7 @@ import { SAMPLE_SITE } from "../lib/scenario";
 import { floatingStatus, h1Is, inFrame, tap } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
 
-type Seen = { height: number; diagrams: number; maths: number; fonts: string; ms: number };
+type Seen = { height: number; diagrams: number; maths: number; fonts: string; ms: number; own: number };
 
 /**
  * In each document, each frame where the article can be seen: how tall the file
@@ -22,7 +22,7 @@ const RECORD = `(() => {
       !code.closest('.md-code')?.previousElementSibling?.matches('.md-note') &&
       code.getClientRects().length > 0 && getComputedStyle(code).visibility === 'visible').length
     const ms = Math.round(performance.timeOrigin + performance.now() - top.performance.timeOrigin)
-    seen.push({ height: host.scrollHeight, diagrams: undrawn('code.language-mermaid'), maths: undrawn('code[class^="language-math"]'), fonts: document.fonts.status, ms })
+    seen.push({ height: host.scrollHeight, diagrams: undrawn('code.language-mermaid'), maths: undrawn('code[class^="language-math"]'), fonts: document.fonts.status, ms, own: Math.round(performance.now()) })
   }
   requestAnimationFrame(tick)
 })()`;
@@ -58,11 +58,13 @@ async function tapTo(page: Page, href: string) {
 /**
  * Seen once, as it stays, and before the limit: past it the file shows as far as
  * it is drawn, so a machine that slow checks less, and that is a failure. `from`:
- * when the reader asked for it, on the clock of the frames.
+ * when the reader asked for it, on the clock of the frames. With no `from`, the
+ * clock is the one of the file's own page, as the product's limit is: the time to
+ * reach the provider does not count.
  */
-function check(ctx: Context, what: string, seen: Seen[], from = 0) {
+function check(ctx: Context, what: string, seen: Seen[], from?: number) {
   const heights = [...new Set(seen.map((frame) => frame.height))];
-  const waited = seen[0]!.ms - from;
+  const waited = from === undefined ? seen[0]!.own : seen[0]!.ms - from;
   ctx.log(`${what}: first seen after ${waited} ms; heights ${heights.join(" ")}`);
   const diagrams = Math.max(...seen.map((frame) => frame.diagrams));
   const first = waited < LIMIT_MS ? "before the limit" : `too late: ${waited} ms after the ask, the limit is ${LIMIT_MS} ms`;
@@ -123,7 +125,7 @@ export default {
 
     for (const { what, got, want } of results) assertEqual(got, want, `${what}: it is seen as it stays`);
 
-    // Within the limit on any machine, so the check above can not pass empty.
+    // Within the limit on any machine: no slow start explains a failure here.
     ctx.log("at full speed");
     await page.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     for (const file of ["mermaid.md", "math.md"]) {

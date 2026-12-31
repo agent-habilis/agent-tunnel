@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseShard, shardOf } from "./shard";
+import { parseShard, shardOf, takeShard } from "./shard";
 
 const dir = join(import.meta.dir, "../scenarios");
 const real: { name: string }[] = await Promise.all(
@@ -35,6 +35,26 @@ describe("shards", () => {
     for (const text of ["", "0/3", "4/3", "1", "a/3", "1/0", "1/3/5", "-1/3", "1.5/3"]) {
       expect(() => parseShard(text)).toThrow("is not a shard");
     }
+  });
+
+  test("--shard takes both forms, and leaves the other arguments", () => {
+    for (const argv of [
+      ["all", "--shard", "2/3", "--keep"],
+      ["all", "--shard=2/3", "--keep"],
+    ]) {
+      expect(takeShard(argv)).toEqual({ shard: { index: 2, count: 3 }, rest: ["all", "--keep"] });
+    }
+    expect(takeShard(["all"])).toEqual({ shard: null, rest: ["all"] });
+  });
+
+  test("a second or a misspelt shard flag is an error, not a run of everything", () => {
+    expect(() => takeShard(["--shard", "1/3", "--shard", "2/3"])).toThrow("1 time");
+    expect(() => takeShard(["--shard=1/3", "--shard=1/3"])).toThrow("1 time");
+    for (const flag of ["--shards=1/3", "-shard", "--Shard"]) {
+      expect(() => takeShard(["all", flag, "1/3"])).toThrow("is not a flag");
+    }
+    expect(() => takeShard(["--shard"])).toThrow("is not a shard");
+    expect(() => takeShard(["--shard="])).toThrow("is not a shard");
   });
 
   test("an empty shard is an error, not a green run", () => {
