@@ -1,3 +1,9 @@
+## 0.1.8 (2026-12-31)
+
+### Fixes
+
+- A viewer that connects again no longer keeps what its old connection held
+
 ## 0.1.7 (2026-12-30)
 
 ### Fixes
