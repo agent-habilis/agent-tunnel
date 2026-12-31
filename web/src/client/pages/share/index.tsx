@@ -301,9 +301,8 @@ export const SharePage = component(function* SharePage() {
       <>
         <SiteBar />
         <main class="bento dashboard" id="main" attrs={{ tabindex: '-1' }}>
-          <div class="span-12 section-head page-head">
-            <h1 class="h1">{current ? 'Dashboard' : 'App'}</h1>
-          </div>
+          {/* For a screen reader: the bar and the boxes say it to the eye. */}
+          <h1 class="visually-hidden">{current ? 'Dashboard' : 'App'}</h1>
           {current ? <Sharing current={current} /> : start()}
         </main>
         <StopDialog />

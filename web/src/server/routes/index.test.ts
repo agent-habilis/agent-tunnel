@@ -136,6 +136,8 @@ test('a load of the app is its start, and the landing page only leads there', as
   const html = await response.text()
   for (const id of ['share-folder', 'share-file', 'join-link']) expect(html, id).toContain(`id="${id}"`)
   expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*>App</)
+  // Its title is for a screen reader only.
+  expect(html.match(/<h1.*?<\/h1>/g)).toEqual(['<h1 class="visually-hidden">App</h1>'])
   const landing = await (await fetch(`${BASE}/`)).text()
   for (const [id, href] of [
     ['open-app', '/app'],
