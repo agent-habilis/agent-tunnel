@@ -29,7 +29,15 @@ import {
   type ShellReply,
   type WorkerSignal,
 } from './utils/messages.ts'
-import { CLOSED_POLL_MS, CONNECT_LIMIT_MS, CONNECT_TIMEOUT_MS, retryDelayMs, retryText, Wait, withTimeout } from './utils/reconnect/index.ts'
+import {
+  CLOSED_POLL_MS,
+  CONNECT_LIMIT_MS,
+  CONNECT_TIMEOUT_MS,
+  retryDelayMs,
+  retryText,
+  Wait,
+  withTimeout,
+} from './utils/reconnect/index.ts'
 import { reloadPlan, swapStylesheets } from './utils/reload/index.ts'
 import { changedPaths, Fingerprint, ShownAnswers, type Used } from './utils/shown/index.ts'
 import { fillStatusCards } from './utils/status-cards/index.ts'
