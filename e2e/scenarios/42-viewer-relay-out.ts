@@ -19,7 +19,8 @@ export default {
     const provider = await ctx.provider("provider", ["folder", SAMPLE_SITE]);
     const page = await (await ctx.chrome("viewer")).page();
     await recordResources(page);
-    // The viewer's limit and the longer one of the tunnel, both short while the relay is out.
+    // The viewer's limit and the longer one of the tunnel, both short while the relay is out. The
+    // patch cannot tell whose timer it is: one of iroh with such a length is shortened too.
     await page.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `window.__relayOut = true
         window.__given = 0

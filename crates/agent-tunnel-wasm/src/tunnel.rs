@@ -171,7 +171,8 @@ pub struct Tunnel {
 impl Tunnel {
     /// Connect to the provider that `ticket` names, in `limit_ms` at most.
     /// Some steps wait with no end of their own, a relay out of reach for one:
-    /// without the limit each such try would keep its endpoint for good.
+    /// without the limit each such try would keep its endpoint for good. A call
+    /// from JS without `limit_ms` passes 0, and fails at once.
     ///
     /// # Errors
     /// The ticket does not decode, or no connection can be made in time.
