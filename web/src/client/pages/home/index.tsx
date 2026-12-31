@@ -108,9 +108,11 @@ const hero = (toApp: Link, toDocs: Link) => (
       </div>
       <div class="row row--wrap fill-row">
         <a class="btn btn--dark btn--lg" id="open-app" {...toApp}>
+          <span class="i i-app-window" attrs={hidden}></span>
           App
         </a>
         <a class="btn btn--lg" id="open-docs" {...toDocs}>
+          <span class="i i-book-open" attrs={hidden}></span>
           Docs
         </a>
       </div>
