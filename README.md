@@ -218,8 +218,11 @@ instructions tell the agent to share artifacts with it, and to share a port
 when you ask to open a local server elsewhere. A share stays live while the
 app runs the server, and stops with it.
 
-- `share_folder` refuses the disk, your home folder and the folders above
-  it, hidden folders (`~/.ssh`), `~/Library`, and the system's folders.
+- `share_folder` refuses the root of a disk, your home folder and the folders
+  above it, hidden folders (`~/.ssh`), `~/Library`, and the system's folders.
+  It also refuses the folders that hold all your files of a kind: `~/Desktop`,
+  `~/Documents`, `~/Downloads`, `~/Movies`, `~/Music`, `~/Pictures` and
+  `~/Public`, and the temporary folder. A folder inside them is fine.
 - `share_port` reaches servers on this machine only. `agent-tunnel mcp
 --any-host` lets it reach other machines on your network.
 - A folder share serves no dotfile (`.env`, `.git/`), even by direct URL;
@@ -297,12 +300,13 @@ flowchart TD
   service worker, the JS, and the wasm, all built ahead of time
   (`web/src/server/build.ts`). It has no state, and it does not take part in a share.
   In production it is 1 binary, compiled by `bun compile` (`web/src/server/main.ts`).
-- **Shell** (`web/src/client/shell.ts`): the page at the link. It holds 1 tunnel
-  to the provider, shows the status bar, and shows the shared site in a
-  frame.
+- **Shell** (`web/src/client/viewer.ts`): the page at the link. It holds 1 tunnel
+  to the provider, and shows the shared site in a frame, with the floating
+  status over it.
 - **Service worker** (`web/src/client/sw.ts`): catches each request of the frame
   and gives it to the shell. The shell sends the request over the tunnel
-  and streams the response back.
+  and streams the response back. What the frame has loaded before can come from
+  a kept copy at once, and is checked over the tunnel after.
 - **wasm client** (`crates/agent-tunnel-wasm`): a habilis-network endpoint
   in the browser. It makes the WebRTC session, opens 1 QUIC stream per request,
   and decodes a compressed body.
