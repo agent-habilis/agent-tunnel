@@ -1,6 +1,7 @@
 /**
  * The menu of the bar on a narrow screen of the docs, as on agent-gossip.com:
- * the pages of the site, and under a line the pages of the docs. A `<details>`,
+ * the pages of the site, then under a line each the pages of the docs and the
+ * links to other sites. A `<details>`,
  * so it opens with no script; the script closes it on Escape, on a press
  * outside, and on a move to another page.
  */
@@ -12,7 +13,17 @@ import { pathLink } from '../../screen.ts'
 
 export type DocLink = { href: string; title: string; open: boolean }
 
-export const SiteMenu = component<{ pages: DocLink[] }>(function* SiteMenu(props) {
+export type OuterLink = { href: string; title: string }
+
+/** A row to another site. In a tab of its own: a load of this one would end a share. */
+export const outerLink = ({ href, title }: OuterLink) => (
+  <a class="pill" href={href} target="_blank" rel="noopener noreferrer">
+    {title}
+    <span class="i i-arrow" attrs={{ 'aria-hidden': 'true' }}></span>
+  </a>
+)
+
+export const SiteMenu = component<{ pages: DocLink[]; links: readonly OuterLink[] }>(function* SiteMenu(props) {
   const routing = this.inject(Routing)
   const base = routing.href(home).replace(/\/$/, '')
   const link = (href: string, title: string, current?: 'page' | 'true') => (
@@ -56,6 +67,9 @@ export const SiteMenu = component<{ pages: DocLink[] }>(function* SiteMenu(props
         <hr class="rule" />
         <span class="eyebrow">Docs</span>
         {props.pages.map(({ href, title, open }) => link(href, title, open ? 'page' : undefined))}
+        <hr class="rule" />
+        <span class="eyebrow">Links</span>
+        {props.links.map(outerLink)}
       </div>
     </details>
   )

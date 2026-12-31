@@ -54,6 +54,9 @@
 .sidebar h2 {
   padding-inline: var(--space-3);
 }
+.sidebar ul + h2 {
+  margin-top: var(--space-3);
+}
 .sidebar ul,
 .toc ul {
   display: grid;
@@ -91,6 +94,11 @@
 .toc a:hover {
   border-color: var(--accent-soft);
   color: var(--text-strong);
+}
+/* A link to another site: its arrow at the end of the row. */
+:is(.sidebar, .site-menu-panel) .i-arrow {
+  margin-left: auto;
+  color: var(--text-quiet);
 }
 /* Inside its own scroller, which would cut an outline off. */
 :is(.sidebar, .toc) a:focus-visible {
@@ -333,7 +341,7 @@
   display: grid;
   gap: 2px;
   width: 16rem;
-  max-height: 75dvh;
+  max-height: calc(100dvh - var(--under-bar) - var(--gap));
   overflow-y: auto;
   padding: var(--space-2);
   border-radius: var(--radius-md);
