@@ -26,48 +26,32 @@ const PIPE_STEPS = [
 
 /** 8 cards in rows of 4, then 2 `wide` ones that fill a row of their own. */
 const FEATURES = [
-  {
-    icon: 'network',
-    title: 'Peer to peer',
-    text: 'The bytes go from the provider to the viewer. The web server sends only the app.',
-  },
-  { icon: 'lock', title: 'Encrypted', text: 'Every tunnel runs over QUIC with TLS 1.3, peer to peer.' },
+  { icon: 'network', title: 'Peer to peer', text: 'Data goes from the provider to the viewer. Our web server never sees it.' },
+  { icon: 'lock', title: 'Encrypted', text: 'Every tunnel uses QUIC with TLS 1.3, encrypted from one end to the other.' },
   {
     icon: 'globe',
     title: 'No install to view',
-    text: 'A viewer needs only a browser. The address bar follows the pages of the shared site.',
+    text: 'A viewer needs only a browser. Each page of the site keeps its own address.',
   },
   { icon: 'folders', title: 'Folder or port', text: 'Share a folder of static files, or put a local HTTP server behind a link.' },
-  { icon: 'devices', title: 'Terminal or tab', text: ['The provider is the ', 'agent-tunnel', ' binary, or this browser tab.'] },
-  {
-    icon: 'reload',
-    title: 'Live reload',
-    text: 'An edit on disk reloads the open pages, from the binary or a live folder in this tab. A CSS edit swaps the styles in place.',
-  },
-  {
-    icon: 'film',
-    title: 'Media',
-    text: 'Byte ranges get a 206, so audio and video seek. A folder with no index gets a file listing.',
-  },
+  { icon: 'devices', title: 'Terminal or tab', text: 'Share from the terminal with the binary, or straight from a browser tab.' },
+  { icon: 'reload', title: 'Live reload', text: 'Save a file and the open pages reload. A CSS edit swaps styles in place.' },
+  { icon: 'film', title: 'Media', text: 'Audio and video can seek. A folder with no index page gets a file list.' },
   {
     icon: 'earth',
     title: 'Multi-machine',
-    text: 'Same host, the local network, or across the public internet, with a relay as the fallback.',
+    text: 'Works on one host, a local network or the internet, with a relay as fallback.',
   },
   {
     icon: 'terminal',
     title: 'Pipe between agents',
-    text: 'Pipe a command on one machine into a command on another, or connect 2 commands in both directions. Agents can chat over it too.',
+    text: 'Pipe a command into one on another machine, or connect two in both directions.',
     wide: true,
   },
   {
     icon: 'bot',
     title: 'Agent apps',
-    text: [
-      '',
-      'agent-tunnel mcp',
-      ' gives Claude, Codex, Cursor and opencode the shares as tools: an agent shares what it made, and hands you the link.',
-    ],
+    text: 'Claude, Codex, Cursor and opencode can share their work and give you a link.',
     wide: true,
   },
 ] as const
@@ -134,17 +118,7 @@ const features = () => (
             <span class={`i i-${feature.icon}`}></span>
           </span>
           <h3 class="h3">{feature.title}</h3>
-          <div class="feature-text">
-            {typeof feature.text === 'string' ? (
-              feature.text
-            ) : (
-              <>
-                {feature.text[0]}
-                <code>{feature.text[1]}</code>
-                {feature.text[2]}
-              </>
-            )}
-          </div>
+          <div class="feature-text">{feature.text}</div>
         </li>
       ))}
     </ul>

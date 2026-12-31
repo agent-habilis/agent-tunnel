@@ -193,8 +193,8 @@ to agent-gossip.
 - 2 feature cards, **Pipe between agents** and **Agent apps**, each 2 columns
   wide: they fill a row under the 2 rows of 4.
 - The **Encrypted** card says that every tunnel runs inside a WebRTC data
-  channel. That is not true of a pipe: "Every tunnel runs over QUIC with
-  TLS 1.3, peer to peer."
+  channel. That is not true of a pipe: "Every tunnel uses QUIC with TLS 1.3,
+  encrypted from one end to the other."
 - The hero does not name the pipe: it leads to the app at `/app`, which shares
   from the tab, and a tab cannot open a pipe.
 
