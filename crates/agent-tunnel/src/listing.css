@@ -41,6 +41,8 @@ body {
   background: var(--bg);
   color: var(--label);
   font: 17px/1.35 var(--font);
+  /* As the site: without it Safari and Chrome draw the same words bolder here. */
+  -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
 }
 .i {
@@ -471,60 +473,99 @@ h1 {
   color: var(--label2);
   font-size: 13px;
 }
-/* The agent-habilis footer, as the web app's: no box, on the page under the
-   cards, at the bottom of the screen or lower. */
-.foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+/* The footer of every site: the HTML of visage's SiteFooter, and its rules, all of
+   them, at the end. Before them what they need of visage: its sizes, and the
+   classes of the row, the 2 lines and the small button. */
+.site-footer {
+  --space-2: 8px;
+  --space-4: 16px;
+  --space-6: 32px;
+  --size-lead: 17px;
+  --radius-sm: 10px;
+  --font-rounded: ui-rounded, "SF Pro Rounded", var(--font);
   width: 100%;
   max-width: calc(1200px + 2 * var(--margin));
-  margin: 32px auto 0;
-  padding: var(--pad) calc(var(--margin) + 8px) calc(20px + env(safe-area-inset-bottom));
+  margin-inline: auto;
+  /* The margin of the page, as a border: the rules at the end set the padding. */
+  border-inline: var(--margin) solid transparent;
+  border-bottom: env(safe-area-inset-bottom) solid transparent;
+  line-height: 1.33;
 }
-.habilis {
+.row {
   display: flex;
   align-items: center;
   gap: 12px;
-  border-radius: 10px;
-  color: inherit;
-  font-size: 15px;
-  text-decoration: none;
+  min-width: 0;
 }
-.habilis-logo {
-  flex: none;
-  width: calc(2lh + 2px);
-  height: calc(2lh + 2px);
+.row--wrap {
+  flex-wrap: wrap;
 }
-.habilis-text {
+.row--between {
+  justify-content: space-between;
+}
+.stack--tight {
   display: grid;
   gap: 2px;
 }
-.habilis-text strong {
-  font-weight: 600;
+.strong {
+  font-weight: 500;
 }
-.habilis-text span {
-  color: rgb(235 235 245 / 0.3);
-}
-@media (hover: hover) {
-  .habilis:hover strong {
-    text-decoration: underline;
-    text-underline-offset: 0.18em;
-  }
-}
-.habilis:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.foot-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.label {
+  line-height: 1.35;
 }
 .btn--sm {
   height: 32px;
   padding: 0 12px;
-  font-size: 15px;
+  font-size: 17px;
+  line-height: 1;
 }
+.habilis-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* ---------- footer of a public site (SiteFooter in src/site-footer): start ----------
+   The logo and the name on the leading side, the other projects as small buttons on the trailing one, with no box.
+   It sets its own padding and text size, so that it is the same in the layout of every site */
+.site-footer {
+  --pad: 28px;
+  --size-body: var(--size-lead);
+  margin-top: var(--space-6);
+  gap: var(--space-4);
+  padding-inline: var(--space-2);
+  background: transparent;
+  border-radius: 0;
+}
+@media (max-width: 639px) {
+  .site-footer {
+    --pad: 20px;
+  }
+}
+.foot-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.habilis-link {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+.habilis-link :is(.strong, .label) {
+  font-size: var(--size-body);
+}
+.habilis-link .strong {
+  font-family: var(--font-rounded);
+}
+.habilis-link:hover .strong {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+/* as tall as the 2 lines beside it, with the gap between them, and square */
+.habilis-logo {
+  display: block;
+  flex: none;
+  font-size: var(--size-body);
+  width: calc(2lh + 2px);
+  height: calc(2lh + 2px);
+}
+/* ---------- footer of a public site: end ---------- */
