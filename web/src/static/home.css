@@ -296,26 +296,53 @@ textarea,
 .features .bento {
   gap: var(--inset);
 }
-/* Flex, and no size container: in Safari on iOS a row could keep the minimum
-   height of these cards, and the text went out at the bottom. */
+/* Gray, so that the titles lead. Everything starts at the top of a card, and the
+   cards of a row are as high as the highest one. Flex, and no size container: in
+   Safari on iOS the text could go out at the bottom. */
 .feature {
+  /* Not --pad: the landing page makes that one larger. */
+  --feature-pad: 20px;
+  --feature-badge: 40px;
+  --feature-badge-bg: var(--gray3);
+  --feature-gap: var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0;
+  min-height: 0;
   container-type: normal;
+  padding: var(--feature-pad);
   border-radius: var(--radius-inner);
   /* As the commands of Install and Pipe: visage's fill of a field. */
   background: var(--fill3);
 }
-.feature-text {
-  /* At the bottom of the card: the room that is left is over it. */
-  margin-top: auto;
-  color: var(--text-strong);
-}
 .feature .i-badge {
-  margin-bottom: var(--space-2);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
+  box-sizing: border-box;
+  width: var(--feature-badge);
+  height: var(--feature-badge);
+  margin-bottom: var(--feature-gap);
+  background: var(--feature-badge-bg);
+  color: var(--label);
+  /* A symbol of 22px: visage draws .i at 1.25em. */
+  font-size: calc(22px / 1.25);
+}
+.feature .h3 {
+  margin-bottom: var(--space-1);
+  font-size: 20px;
+}
+.feature-text {
+  color: var(--text-quiet);
+  font-size: 15px;
+  text-wrap: pretty;
+}
+@media (max-width: 430px) {
+  .feature {
+    --feature-pad: 16px;
+  }
+}
+@media (forced-colors: active) {
+  .feature .i-badge {
+    border: 1px solid CanvasText;
+  }
 }
 
 /* Join a share: the field with its button beside it, or over it on a phone. An
@@ -422,9 +449,6 @@ textarea,
 }
 
 @media (max-width: 639px) {
-  .feature {
-    min-height: 0;
-  }
   /* The buttons of a row share its width, an easy tap each. */
   .fill-row > .btn {
     flex: 1 1 0;
