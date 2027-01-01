@@ -80,6 +80,8 @@ const LinkCard = component<{ current: Session }>(function* LinkCard(props) {
               </button>
             </span>
           </div>
+          {/* On a phone or tablet only (home.css), where the system stops a tab that is not in front. */}
+          <p class="quiet keep-open">Keep this tab open and in front. The share pauses when you leave it.</p>
           <div class="row row--wrap fill-row">
             <a id="open" class="btn btn--primary" href={current.link} target="_blank" rel="noopener">
               Open<span class="i i-arrow"></span>

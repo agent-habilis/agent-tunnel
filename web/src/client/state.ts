@@ -10,6 +10,7 @@ import { SAMPLE_MS } from './utils/bar/index.ts'
 import { startProvider, type Served } from './utils/provide.ts'
 import { shellPath } from './utils/route/index.ts'
 import type { FileSource } from './utils/sources.ts'
+import { keepScreenOn } from './utils/wake-lock/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** The bars of the upload graph: 1 per 4 s, the last minute. */
@@ -121,8 +122,10 @@ export async function share(
     const sampler = setInterval(() => sample(provider, started), SAMPLE_MS)
     // Closing this tab ends the share, so the browser asks first.
     window.addEventListener('beforeunload', keepOpen)
+    const letScreenGo = keepScreenOn()
     stopSession = async () => {
       clearInterval(sampler)
+      letScreenGo()
       window.removeEventListener('beforeunload', keepOpen)
       await provider.stop()
     }

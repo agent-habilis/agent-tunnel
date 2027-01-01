@@ -567,6 +567,16 @@ textarea,
   background: color-mix(in srgb, var(--gray3), var(--label) 14%);
 }
 
+/* Where the system stops a tab that is not in front: HAND_HELD of utils/wake-lock. */
+.keep-open {
+  margin: 0;
+}
+@media not ((hover: none) and (pointer: coarse)) {
+  .keep-open {
+    display: none;
+  }
+}
+
 /* Install steps. */
 .install {
   display: grid;
