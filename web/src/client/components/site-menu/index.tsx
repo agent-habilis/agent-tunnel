@@ -37,6 +37,12 @@ export const SiteMenu = component<{ pages: DocLink[] }>(function* SiteMenu(props
     }
     document.addEventListener('keydown', close, { signal: this.aborted })
     document.addEventListener('pointerdown', close, { signal: this.aborted })
+    // The list beside the text has the same pages: where it is longer than the window, it starts at the open one.
+    requestAnimationFrame(() => {
+      const list = document.querySelector<HTMLElement>('.sidebar')
+      const row = list?.querySelector<HTMLElement>('[aria-current]')
+      if (list && row) list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2
+    })
   }
   yield () => (
     <details class="site-menu">

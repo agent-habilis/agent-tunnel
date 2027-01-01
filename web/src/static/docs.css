@@ -43,16 +43,6 @@
   max-height: calc(100dvh - var(--under-bar) - var(--gap));
   overflow-y: auto;
 }
-.sidebar {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--inset);
-  border-radius: var(--radius-lg);
-  background: var(--bg2);
-}
-.sidebar h2 {
-  padding-inline: var(--space-3);
-}
 .sidebar ul,
 .toc ul {
   display: grid;
@@ -62,18 +52,36 @@
   padding: 0;
   list-style: none;
 }
-.sidebar .pill {
-  display: flex;
-  justify-content: flex-start;
-  width: 100%;
-  padding-inline: var(--space-3);
-  color: var(--text-quiet);
-  font-weight: var(--weight-body);
+/* One line down the list, white at the open page. Its rows have no gap, so that
+   the line is whole. */
+.sidebar ul {
+  gap: 0;
 }
-.sidebar .pill[aria-current='page'] {
-  background: var(--fill3);
+.sidebar a {
+  display: block;
+  /* A row of 35px, with room between the lines of a name that wraps. */
+  padding: calc((35px - 1.2em) / 2) var(--space-4);
+  border-left: 2px solid var(--separator);
+  color: var(--text-quiet);
+  font-size: var(--size-lead);
+  font-weight: var(--weight-body);
+  line-height: 1.2;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .sidebar a:hover {
+    color: var(--text-strong);
+  }
+}
+.sidebar a[aria-current='page'] {
+  border-color: var(--label);
   color: var(--text-strong);
   font-weight: 600;
+}
+@media (forced-colors: active) {
+  .sidebar a[aria-current='page'] {
+    border-color: Highlight;
+  }
 }
 .toc {
   display: grid;
