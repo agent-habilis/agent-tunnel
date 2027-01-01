@@ -30,11 +30,15 @@ import {
   type WorkerSignal,
 } from './utils/messages.ts'
 import {
+  beatMs,
   CLOSED_POLL_MS,
   CONNECT_LIMIT_MS,
   CONNECT_TIMEOUT_MS,
+  FIRST_WAIT_MS,
+  QUICK_TIMEOUT_MS,
   retryDelayMs,
   retryText,
+  tries,
   Wait,
   withTimeout,
 } from './utils/reconnect/index.ts'
@@ -45,6 +49,7 @@ import { emptyTransfer, sampled } from './utils/transfer/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
 import { fileName, newFrameId, SHARE_PREFIX, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
 import { openShares, showShareLink } from './utils/share-in-share/index.ts'
+import { waitSign, type Sign, type WaitSign } from './utils/wait-sign/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -63,19 +68,30 @@ let siteFrame: HTMLIFrameElement | null = null
 let transfer = emptyTransfer()
 /** A page has loaded in the frame: it is known whether it is a listing. */
 let pageShown = false
+/** From the start until a page of the share is seen in the frame: the wait sign speaks, and no floating status. */
+let awaiting = true
+/** What the wait sign says. */
+export const shownSign = signal<Sign>('none')
+let sign: WaitSign | null = null
+
+/** A page is there, or none will come: the wait sign ends. */
+function endAwaiting(): void {
+  awaiting = false
+  sign?.end()
+}
 
 /**
  * The status changed, or the frame shows another page. The floating status is
  * for a page of the shared site. A listing, which is agent-tunnel's own page,
  * has its cards for it (utils/status-cards), filled here. Until the first
  * page loads, it is not known which of the 2 comes, so nothing floats while
- * all goes well: only a connection in trouble shows.
+ * all goes well. Before a page is seen, the wait sign says what is wrong.
  */
 function setStatus(patch: Partial<BarModel> = {}): void {
   const next = { ...status.value, ...patch }
   const doc = siteFrame?.contentDocument
   const inCards = doc ? fillStatusCards(doc, next, transfer) : false
-  status.value = { ...next, inPage: inCards || (!pageShown && goesWell(next)) }
+  status.value = { ...next, inPage: inCards || (!pageShown && (awaiting || goesWell(next))) }
 }
 
 /**
@@ -121,7 +137,12 @@ export function startViewer(frame: HTMLIFrameElement): void {
   if (!route) return showShareLink(document, new URL(location.href))
   siteFrame = frame
   const element = document.querySelector('#wait')
-  if (element) ring = loadingSign(element)
+  if (element) {
+    ring = loadingSign(element)
+    // It is on, in the HTML.
+    ring.open((window as { agentTunnelOpened?: number }).agentTunnelOpened)
+    sign = waitSign(ring, (next) => (shownSign.value = next))
+  }
   // Where a page in the frame finds it.
   Object.assign(window, { agentTunnelWait: ring })
   // A reload of the shell loads the frame's page anew, which can not tell: the first one is told.
@@ -137,8 +158,10 @@ export function startViewer(frame: HTMLIFrameElement): void {
     if (frame.getAttribute('src')) ring?.limit(BACKSTOP_MS)
   })
   const frameId = tabFrameId(route.hash)
-  if (isMarkdownName(fileName(route.path))) {
-    signUntilLoaded(frame)
+  asked = route.path
+  const markdown = isMarkdownName(fileName(route.path))
+  signUntilSeen(frame, markdown)
+  if (markdown) {
     const folder = new URL('.', new URL(route.path, location.origin)).pathname
     first = { path: route.path, folder: sitePath(route.hash, frameId, folder) }
   }
@@ -151,33 +174,51 @@ export function startViewer(frame: HTMLIFrameElement): void {
     if (isStaleNotice(event.data) && frame.contentWindow?.location.href === event.data.url) frame.contentWindow.location.reload()
   })
   // Back online, or back in view (a laptop that slept): try now, not at the end of the backoff.
-  window.addEventListener('online', () => wait.wake())
+  window.addEventListener('online', () => {
+    sign?.network()
+    wait.wake()
+  })
+  window.addEventListener('offline', () => sign?.network())
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') wait.wake()
   })
   void run(frame, route.hash, route.path, frameId).catch((error: unknown) => {
     console.error(error)
+    endAwaiting()
     ring?.drop()
     setStatus({ state: 'disconnected' })
   })
 }
 
 /**
- * A link to a Markdown file shows black until the tunnel brings it: the ring
- * says so once that takes a moment. The file's page takes it over, and ends it
- * once drawn. A page that is no file of ours ends it as it loads.
+ * The ring of the open stays until the page is painted. A Markdown file's page
+ * takes the ring over, and ends it once drawn. `markdown`: the link names such a
+ * file, whose page is known by its load. Any other page ends it at its first
+ * paint, not at its load: a large image can hold that up.
  */
-function signUntilLoaded(frame: HTMLIFrameElement): void {
-  ring?.start()
-  const loaded = () => {
-    // Not the empty page the frame starts with.
-    if (!frame.getAttribute('src')) return
-    frame.removeEventListener('load', loaded)
+function signUntilSeen(frame: HTMLIFrameElement, markdown: boolean): void {
+  const seen = () => {
+    if (!awaiting) return
+    endAwaiting()
     const ours = frame.contentDocument?.querySelector(`${HOST_TAG}, #${SOURCE_ID}`)
     if (!ours) void ring?.done()
   }
-  frame.addEventListener('load', loaded)
+  // Not the empty page the frame starts with.
+  // A moment for its paint, which may come after the load.
+  frame.addEventListener('load', () => frame.getAttribute('src') && setTimeout(seen, markdown ? 0 : PAINT_MS))
+  if (markdown) return
+  const look = () => {
+    if (!awaiting) return
+    // `null` for a page whose policy keeps it apart: its load tells.
+    const view = frame.contentDocument?.defaultView
+    if (view?.performance.getEntriesByName('first-contentful-paint').length) seen()
+    else requestAnimationFrame(look)
+  }
+  look()
 }
+
+/** After its load, how long a page is waited for to paint. An empty one never does. */
+const PAINT_MS = 200
 
 /** After the frame's load: the limit a page has for itself, and more. */
 const BACKSTOP_MS = HELD_MS + 2000
@@ -186,6 +227,19 @@ const BACKSTOP_MS = HELD_MS + 2000
 let ring: Ring | null = null
 /** The Markdown file a link asked for, and its folder's frame URL, until the file's first answer. */
 let first: { path: string; folder: string } | null = null
+
+/** The path that the link asks for. */
+let asked = ''
+
+/** The file of the link is all sent. The browser saved it, if the frame is still empty: no page comes to end the ring. */
+function askedIsSent(request: FetchRequest): void {
+  if (!awaiting || request.path.split('?', 1)[0] !== asked) return
+  setTimeout(() => {
+    if (!awaiting || siteFrame?.contentDocument?.URL !== 'about:blank') return
+    endAwaiting()
+    void ring?.done()
+  }, SAVE_MS)
+}
 
 /** What a browser has to start a save, before the frame goes on. */
 const SAVE_MS = 1000
@@ -201,6 +255,7 @@ function firstAnswer(request: FetchRequest, head: [string, string][]): (() => vo
   const disposition = head.find(([name]) => name.toLowerCase() === 'content-disposition')?.[1]
   if (!isDownload(disposition ?? null)) return null
   // No page loads for it, to end the ring.
+  endAwaiting()
   void ring?.done()
   // Not at once: a navigation in the task of the file's last bytes may end the save.
   return () => setTimeout(() => siteFrame && (siteFrame.src = folder), SAVE_MS)
@@ -222,6 +277,7 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
   for (let first = true; ; first = false) {
     const open = await connect(hash, first)
     tunnel = open
+    if (awaiting) sign?.connected()
     for (const resolve of waiting) resolve(open)
     waiting = []
     // The sharer's dashboard names this viewer after its key: the same name here.
@@ -247,15 +303,49 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
   }
 }
 
+/** Try to connect now: beside the try that runs, or in place of the wait for the next one. */
+let tryNow = () => {}
+
+/** The button of the wait sign. */
+export function tryAgain(): void {
+  sign?.again()
+  tryNow()
+}
+
 /** A tunnel to `hash`, tried until 1 opens. `first`: the shell has not been connected yet. */
 async function connect(hash: string, first: boolean): Promise<Tunnel> {
-  for (let attempt = 0; ; attempt++) {
+  const close = (late: Tunnel) => late.close()
+  // 1 long try always runs, for a slow connection, and the ones beside it are short.
+  let long = false
+  const tryOnce = async () => {
+    if (long) return withTimeout(Tunnel.connect(hash, QUICK_TIMEOUT_MS + 3000), QUICK_TIMEOUT_MS, close)
+    long = true
     try {
-      return await withTimeout(Tunnel.connect(hash, CONNECT_LIMIT_MS), CONNECT_TIMEOUT_MS, (late) => late.close())
+      return await withTimeout(Tunnel.connect(hash, CONNECT_LIMIT_MS), CONNECT_TIMEOUT_MS, close)
+    } finally {
+      long = false
+    }
+  }
+  const began = Date.now()
+  for (let attempt = 0; ; attempt++) {
+    if (awaiting) sign?.trying()
+    const { result, again } = tries(tryOnce, close)
+    tryNow = again
+    let timer: ReturnType<typeof setTimeout>
+    const beat = () => {
+      if (shownSign.value !== 'none' && document.visibilityState === 'visible') again()
+      timer = setTimeout(beat, beatMs(Date.now() - began))
+    }
+    timer = setTimeout(beat, beatMs(0))
+    try {
+      return await result
     } catch (error) {
       console.warn('agent-tunnel: no connection, trying again', error)
+    } finally {
+      clearTimeout(timer)
     }
-    const waitMs = retryDelayMs(attempt)
+    tryNow = () => wait.wake()
+    const waitMs = awaiting ? retryDelayMs(attempt, FIRST_WAIT_MS) : retryDelayMs(attempt)
     setStatus({ state: first ? 'connecting' : 'disconnected', trying: false, detail: retryText(waitMs) })
     await wait.sleep(waitMs)
     setStatus({ trying: true, detail: first ? pathText(null) : 'reconnecting…' })
@@ -823,6 +913,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
       else remember(String(print))
     }
     if (!cancelled) reply({ type: 'end' })
+    askedIsSent(request)
     saved?.()
   } catch (error) {
     if (compared && !cancelled) remember(null)

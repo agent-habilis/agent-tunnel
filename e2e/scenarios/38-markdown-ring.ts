@@ -1,7 +1,7 @@
 import type { Page } from "../lib/chrome";
 import type { Scenario } from "../lib/scenario";
 import { SAMPLE_SITE } from "../lib/scenario";
-import { h1Is, inFrame, tap } from "../lib/viewer";
+import { h1Is, inFrame, pageIsSeen, tap } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
 
 /**
@@ -15,7 +15,7 @@ const RECORD = `(() => {
   window.__under = 0
   window.__samples = []
   new MutationObserver((changes) => {
-    for (const { target } of changes) if (target.id === 'wait') window.__ring.push({ on: target.classList.contains('on'), ms: performance.now() })
+    for (const { target } of changes) if (target.id === 'wait') window.__ring.push({ on: target.classList.contains('on'), ms: target.classList.contains('opening') && target.classList.contains('on') ? window.agentTunnelOpened : performance.now() })
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] })
   /** The rings of the shell and of the frame, what turns, and how far the middle is from the screen's. */
   const sample = () => {
@@ -27,7 +27,7 @@ const RECORD = `(() => {
       rings: [document, frame, layer?.shadowRoot].reduce((all, root) => all + (root?.querySelectorAll('[role=progressbar]').length ?? 0), 0),
       spins: spins.length,
       moves: [...new Set(spins.flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k))))].filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)),
-      started: spins[0]?.startTime ?? -1,
+      started: spins[0]?.startTime ?? null,
       off: Math.max(Math.abs((box.left + box.right) / 2 - innerWidth / 2), Math.abs((box.top + box.bottom) / 2 - innerHeight / 2)),
     }
   }
@@ -51,10 +51,12 @@ const onFor = (page: Page) =>
   page.evaluate<number[]>(`window.__ring.reduce((all, change, i, list) =>
     change.on && !list[i + 1]?.on && list[i + 1] ? [...all, Math.round(list[i + 1].ms - change.ms)] : all, [])`);
 
-type Sample = { rings: number; spins: number; moves: string[]; started: number; off: number };
+type Sample = { rings: number; spins: number; moves: string[]; started: number | null; off: number };
 
 /** 300 ms unseen, then 1 s seen, its fade out included: the class goes 150 ms before the end. */
 const LEAST_ON_MS = 300 + 1000 - 150 - 20;
+/** The ring that opens a share is seen at once, and its fade comes after its second. */
+const LEAST_OPEN_MS = 1000 - 20;
 
 export default {
   name: "folder-markdown-ring",
@@ -70,6 +72,7 @@ export default {
     await page.send("Network.setCacheDisabled", { cacheDisabled: true });
     const hold = () => page.send("Fetch.enable", { patterns: [{ urlPattern: "*/_agent-tunnel/markdown.js" }] });
 
+    /** The ring of a plain page, which its page ends at once, is not of this scenario. */
     const fresh = () => page.evaluate("void Object.assign(window, { __ring: [], __samples: [] })");
     /** Until the ring is seen, and a little more. */
     const seen = async () => {
@@ -85,15 +88,15 @@ export default {
         ['[1,1,["transform"]]'],
         `${what}: 1 ring, turned by transform alone`,
       );
-      // A new animation has no start time for its first frames.
-      const starts = new Set(samples.map((s) => s.started).filter((ms) => ms >= 0));
+      // A new animation has no start time for its first frames. One of the page's first frame can start just before 0.
+      const starts = new Set(samples.map((s) => s.started).filter((ms) => ms !== null));
       assertEqual(starts.size, 1, `${what}: never restarted`);
       assert(
         samples.every((s) => s.off <= 1),
         `${what}: in the middle of the screen (${of((s) => s.off)})`,
       );
     };
-    const gone = async (what: string, shows = ".md h1") => {
+    const gone = async (what: string, shows = ".md h1", least = LEAST_ON_MS) => {
       await until("the file shows", () =>
         inFrame<boolean>(
           page,
@@ -104,11 +107,11 @@ export default {
       const times = await onFor(page);
       // Off again before it was seen is as good; 1 was seen.
       assert(
-        times.every((ms) => ms < 300 || ms >= LEAST_ON_MS),
+        times.every((ms) => ms < 300 || ms >= least),
         `${what}: never seen, or for its second (on for ${times} ms)`,
       );
       assert(
-        times.some((ms) => ms >= LEAST_ON_MS),
+        times.some((ms) => ms >= least),
         `${what}: seen for 1 s (on for ${times} ms)`,
       );
       await check(what);
@@ -120,21 +123,24 @@ export default {
     await page.goto(`${provider.link}markdown/math.md`);
     await seen();
     await page.send("Fetch.disable");
-    await gone("the first load");
+    await gone("the first load", undefined, LEAST_OPEN_MS);
 
     ctx.log("a file that opens as text");
     // Away first: a new hash alone loads nothing.
     await page.goto(provider.link);
     await h1Is(page, "agent-tunnel fixture");
+    await pageIsSeen(page);
     await hold();
     await page.goto(`${provider.link}markdown/math.md#~raw`);
     await seen();
     await page.send("Fetch.disable");
-    await gone("as text", ".md-raw:not([hidden])");
+    await gone("as text", ".md-raw:not([hidden])", LEAST_OPEN_MS);
 
     ctx.log("a layer over a page that is scrolled");
     await page.goto(provider.link);
     await h1Is(page, "agent-tunnel fixture");
+    await pageIsSeen(page);
+    await fresh();
     await inFrame(
       page,
       "(() => { doc.body.style.height = '3000px'; const a = doc.createElement('a'); a.id = 'to'; a.href = 'markdown/math.md'; a.textContent = 'to'; a.style.cssText = 'position:absolute;top:1500px'; doc.body.append(a); a.scrollIntoView() })()",
@@ -167,6 +173,7 @@ export default {
     ctx.log("a page that never ends its ring");
     await page.goto(provider.link);
     await h1Is(page, "agent-tunnel fixture");
+    await pageIsSeen(page);
     // As a renderer from before the ring was the shell's.
     await page.evaluate("void (window.agentTunnelWait.done = () => Promise.resolve())");
     await page.send("Network.setCacheDisabled", { cacheDisabled: true });

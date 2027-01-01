@@ -5,8 +5,13 @@ export const SEEN_MS = 1000
 /** The fade of the ring in shell.css. */
 export const FADE_MS = 150
 
+/** The fade of the ring that opens a share, to its page: in shell.html. */
+export const OPEN_FADE_MS = 100
+
 /** The 1 loading ring of the shell, which every load in it shares. */
 export type Ring = {
+  /** A share is opened: the ring on black, with no delay, over its page until `done`. `since`: when it was seen first. */
+  open: (since?: number) => void
   /** A load began. While the ring is on, it goes on, with the same clock. */
   start: () => void
   /** There is something to show: resolves once the ring is gone, which is when to show it. */
@@ -23,6 +28,8 @@ export type Ring = {
  */
 export function loadingSign(element: Element, now: () => number = () => performance.now()): Ring {
   let since: number | null = null
+  /** It opens a share. */
+  let opening = false
   /** Which ring is on: a clock may give 2 the same time. */
   let count = 0
   let leaving: Promise<void> | null = null
@@ -33,6 +40,8 @@ export function loadingSign(element: Element, now: () => number = () => performa
     clearTimeout(timer)
     since = null
     leaving = null
+    opening = false
+    element.classList.remove('opening')
     release()
   }
 
@@ -42,9 +51,26 @@ export function loadingSign(element: Element, now: () => number = () => performa
     end()
   }
 
+  /** Over the page that is there already: what waits for the end shows as the fade begins. */
+  const leave = (ms: number): Promise<void> => {
+    leaving = new Promise((resolve) => {
+      release = resolve
+      timer = setTimeout(
+        () => {
+          element.classList.remove('on')
+          resolve()
+          timer = setTimeout(end, OPEN_FADE_MS)
+        },
+        Math.max(0, ms),
+      )
+    })
+    return leaving
+  }
+
   const done = (): Promise<void> => {
     if (leaving) return leaving
     if (since === null) return Promise.resolve()
+    if (opening) return leave(SEEN_MS - (now() - since))
     const seen = now() - since - SIGN_MS
     if (seen <= 0) {
       drop()
@@ -64,6 +90,14 @@ export function loadingSign(element: Element, now: () => number = () => performa
   }
 
   return {
+    open(at = now()) {
+      end()
+      since = at
+      opening = true
+      count++
+      element.classList.remove('gone')
+      element.classList.add('on', 'opening')
+    },
     start() {
       if (since !== null && !leaving) return
       end()
