@@ -233,7 +233,7 @@
   --notice-icon: url('/icons/info.svg');
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
-  column-gap: 14px;
+  column-gap: 10px;
   padding: 18px 20px;
   border-radius: 20px;
   background: color-mix(in srgb, var(--notice) 15%, black);
@@ -252,15 +252,17 @@
   align-self: center;
   width: 22px;
   height: 22px;
+  /* As below the title: the 2 stand on one line. */
+  margin-bottom: var(--space-2);
   background: var(--notice);
   -webkit-mask: var(--notice-icon) center / contain no-repeat;
   mask: var(--notice-icon) center / contain no-repeat;
 }
-.callout > * {
-  grid-column: 2;
+.callout > :not(.callout-title) {
+  grid-column: 1 / -1;
 }
 .article .callout-title {
-  margin-bottom: 0;
+  margin-bottom: var(--space-2);
   color: var(--notice);
   font-weight: 600;
 }
