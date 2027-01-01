@@ -179,6 +179,9 @@ html {
 .message-symbol[data-icon='unlink'] {
   --i: url("/icons/unlink.svg");
 }
+.message-symbol[data-icon='download'] {
+  --i: url("/icons/download.svg");
+}
 .message-symbol[data-icon='rotate-cw'] {
   --i: url("/icons/rotate-cw.svg");
 }
@@ -202,14 +205,25 @@ html {
   text-decoration: none;
   cursor: pointer;
 }
+/* Gray, as the other buttons of the app: nothing is wrong. */
+.message-button[data-quiet='true'] {
+  background: rgb(118 118 128 / 0.24);
+  color: rgb(255 255 255);
+}
 @media (hover: hover) {
   .message-button:hover {
     background: rgb(218 218 222);
+  }
+  .message-button[data-quiet='true']:hover {
+    background: rgb(120 120 128 / 0.32);
   }
 }
 .message-button:active {
   background: rgb(190 190 196);
   transform: scale(0.97);
+}
+.message-button[data-quiet='true']:active {
+  background: rgb(120 120 128 / 0.36);
 }
 .message-button:focus-visible {
   outline: 2px solid rgb(255 255 255);

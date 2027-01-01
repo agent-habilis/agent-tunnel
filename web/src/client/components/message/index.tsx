@@ -32,7 +32,7 @@ export const MessageView = component<{ message: ReadonlySignal<Message | null>; 
           </div>
           {button &&
             (button.href === undefined ? (
-              <button type="button" class="message-button" onclick={props.onPress}>
+              <button type="button" class="message-button" dataset={{ quiet: button.quiet === true }} onclick={props.onPress}>
                 {label}
               </button>
             ) : (

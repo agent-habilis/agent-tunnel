@@ -1,11 +1,11 @@
 /**
  * The messages of the viewer, in place of the page of the share. Each has the
- * look of the app's empty states, and 1 button: the best next thing to do.
+ * look of the app's empty states, and 1 button at most: the best next thing to do.
  */
 import { APP_PATH, otherShare } from '../route/index.ts'
 
 /** The icons of shell.css. */
-export type MessageIcon = 'unplug' | 'wifi-off' | 'external-link' | 'unlink' | 'rotate-cw' | 'arrow-right'
+export type MessageIcon = 'unplug' | 'wifi-off' | 'external-link' | 'unlink' | 'rotate-cw' | 'arrow-right' | 'download'
 
 export type Message = {
   /** `data-message` of its page, for the tests too. */
@@ -13,8 +13,8 @@ export type Message = {
   icon: MessageIcon
   title: string
   text: string
-  /** With an `href` it is a link, else `press` runs. */
-  button: { label: string; icon: MessageIcon; href?: string }
+  /** With an `href` it is a link, else the viewer acts on its name. `quiet`: gray, as nothing is wrong. */
+  button?: { label: string; icon: MessageIcon; href?: string; quiet?: true }
 }
 
 const RETRY = { label: 'Retry', icon: 'rotate-cw' } as const
@@ -35,6 +35,20 @@ export const OFFLINE: Message = {
   title: 'You are offline',
   text: 'This page opens once you have a connection again.',
   button: RETRY,
+}
+
+/**
+ * The browser saves the file of the link, `file`, and shows no page for it.
+ * `listed`: its share has a list of its files.
+ */
+export function savedMessage(file: string, listed: boolean): Message {
+  return {
+    name: 'saved',
+    icon: 'download',
+    title: 'Download started',
+    text: file,
+    ...(listed && { button: { label: 'See the files', icon: 'arrow-right', quiet: true } }),
+  }
 }
 
 /** The address can be of no share: another try does not help. */

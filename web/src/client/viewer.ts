@@ -46,9 +46,9 @@ import { reloadPlan, swapStylesheets } from './utils/reload/index.ts'
 import { changedPaths, Fingerprint, ShownAnswers, type Used } from './utils/shown/index.ts'
 import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
-import { MODE_HEADER } from './utils/site/index.ts'
+import { LISTING_QUERY, MODE_HEADER } from './utils/site/index.ts'
 import { fileName, isTicket, newFrameId, SHARE_PREFIX, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
-import { inShareMessage, WRONG_LINK, type Message } from './utils/message/index.ts'
+import { inShareMessage, savedMessage, WRONG_LINK, type Message } from './utils/message/index.ts'
 import { openShares } from './utils/share-in-share/index.ts'
 import { waitSign, type WaitSign } from './utils/wait-sign/index.ts'
 import { loadWasm } from './utils/wasm.ts'
@@ -158,7 +158,10 @@ export function startViewer(frame: HTMLIFrameElement): void {
   Object.assign(window, { agentTunnelReloaded: load?.type === 'reload' })
   frame.addEventListener('load', () => {
     // Not the empty page the frame starts with.
-    if (frame.getAttribute('src')) Object.assign(window, { agentTunnelReloaded: false })
+    if (!frame.getAttribute('src')) return
+    Object.assign(window, { agentTunnelReloaded: false })
+    // The files, after a saved one.
+    if (message.value?.name === 'saved' && frame.contentDocument?.URL !== 'about:blank') message.value = null
   })
   // A page that never ends it, as an old renderer from the browser's cache.
   frame.addEventListener('load', () => {
@@ -167,6 +170,7 @@ export function startViewer(frame: HTMLIFrameElement): void {
   })
   const frameId = tabFrameId(route.hash)
   asked = route.path
+  askedFolder = sitePath(route.hash, frameId, `${asked.slice(0, asked.lastIndexOf('/') + 1)}?${LISTING_QUERY}`)
   const markdown = isMarkdownName(fileName(route.path))
   signUntilSeen(frame, markdown)
   if (markdown) {
@@ -238,15 +242,35 @@ let first: { path: string; folder: string } | null = null
 
 /** The path that the link asks for. */
 let asked = ''
+/** The frame's URL of the list of the folder that it is in. */
+let askedFolder = ''
 
-/** The file of the link is all sent. The browser saved it, if the frame is still empty: no page comes to end the ring. */
-function askedIsSent(request: FetchRequest): void {
+/**
+ * The answer for the link has begun, with `status` and `head`. If the frame is
+ * still empty after a moment, no page comes: the browser saves the file, and a
+ * message says so while the rest of it is on its way.
+ */
+function askedCame(request: FetchRequest, status: number, head: [string, string][]): void {
   if (!awaiting || request.path.split('?', 1)[0] !== asked) return
-  setTimeout(() => {
+  setTimeout(async () => {
     if (!awaiting || siteFrame?.contentDocument?.URL !== 'about:blank') return
     endAwaiting()
-    void ring?.done()
+    await ring?.done()
+    // An answer with no file, or a page that came late after all.
+    if (NO_FILE.has(status) || siteFrame.contentDocument?.URL !== 'about:blank') return
+    const header = (name: string) => head.find(([each]) => each.toLowerCase() === name)?.[1]
+    const file = downloadName(header('content-disposition') ?? null, fileName(asked))
+    // Only a share of files says how it reads them, and it has a list.
+    message.value = savedMessage(file, header(MODE_HEADER) !== undefined)
   }, SAVE_MS)
+}
+
+/** No Content, and Reset Content: the browser stays where it is. */
+const NO_FILE = new Set([204, 205])
+
+/** The list of the folder that the saved file is in, in the frame: the shell stays, and so does the save. */
+function seeFiles(): void {
+  if (siteFrame) siteFrame.src = askedFolder
 }
 
 /** What a browser has to start a save, before the frame goes on. */
@@ -314,8 +338,9 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
 /** Try to connect now: beside the try that runs, or in place of the wait for the next one. */
 let tryNow = () => {}
 
-/** The button of the wait sign. */
-export function tryAgain(): void {
+/** The button of the message. */
+export function pressMessage(): void {
+  if (message.value?.name === 'saved') return seeFiles()
   sign?.again()
   tryNow()
 }
@@ -910,6 +935,12 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     const head: [string, string][] = JSON.parse(response.headersJson)
     reply({ type: 'head', status: response.status, headers: head })
     const saved = firstAnswer(request, head)
+    const { status } = response
+    let begun = false
+    const came = () => {
+      if (!begun) askedCame(request, status, head)
+      begun = true
+    }
     // How the share reads its files, for the status: a file or listing reply says it.
     const mode = head.find(([name]) => name.toLowerCase() === MODE_HEADER)?.[1]
     if (mode === 'live' || mode === 'snapshot') setStatus({ live: mode === 'live' })
@@ -919,6 +950,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
       if (cancelled) break
       if (compared) print.add(bytes)
       reply({ type: 'chunk', bytes }, [bytes.buffer])
+      came()
     }
     response.free()
     if (compared) {
@@ -926,7 +958,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
       else remember(String(print))
     }
     if (!cancelled) reply({ type: 'end' })
-    askedIsSent(request)
+    came()
     saved?.()
   } catch (error) {
     if (compared && !cancelled) remember(null)
