@@ -13,6 +13,14 @@
     <meta property="og:title" content="agent-tunnel" />
     <meta property="og:description" content="{{DESCRIPTION}}" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Transitions are on from here (home.css). The read first puts our colours in place.
+         Before the style sheets: a script after them waits for them. -->
+    <script>
+      addEventListener('load', () => {
+        document.body.getBoundingClientRect()
+        document.documentElement.dataset.loaded = ''
+      })
+    </script>
     <link rel="stylesheet" href="/visage.css" />
     <link rel="stylesheet" href="/bar.css" />
     <link rel="stylesheet" href="/home.css" />

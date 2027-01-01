@@ -17,6 +17,13 @@
   --link-line: color-mix(in srgb, var(--link) 50%, transparent);
   --selection: var(--gray2);
 }
+/* No transition until the page has loaded (the script in the head of the page): with
+   a slow style sheet, a link or a button faded from the browser's colours to ours. */
+:root:not([data-loaded]) *,
+:root:not([data-loaded]) *::before,
+:root:not([data-loaded]) *::after {
+  transition: none !important;
+}
 /* The text styles of Apple's Human Interface Guidelines for iOS: a size, and a line
    height as line / size. The names, the values and the rules are those of the next
    visage (its system.css at 0273023), and this block can go with it. */
