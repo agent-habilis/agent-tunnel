@@ -17,11 +17,12 @@ import { HomePage } from './pages/home/index.tsx'
 
 export const shell = route({ path: '/' })
 export const home = route({ parent: shell, path: '' })
-export const app = route({ parent: shell, path: 'app' })
+/** Outside the shell: the app has no footer. */
+export const app = route({ path: '/app' })
 export const docs = route({ parent: shell, path: 'docs' })
 export const docsPage = route({ parent: shell, path: 'docs/:name' })
 
-/** The footer under each screen. The site bar is in the screens: the Home page has it under its hero. */
+/** The footer under the Home page and the docs. The site bar is in the screens: the Home page has it under its hero. */
 const Shell = component(function* Shell() {
   yield () => (
     <>

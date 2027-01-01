@@ -150,6 +150,18 @@ test('a load of the app is its start, and the landing page only leads there', as
   for (const id of ['share-folder', 'share-file', 'join-link', 'stop-dialog']) expect(landing, id).not.toContain(`id="${id}"`)
 })
 
+test('the landing page and the docs have the footer, and the app has none', async () => {
+  for (const [pathname, footers] of [
+    ['/', 1],
+    ['/docs', 1],
+    ['/docs/pipe', 1],
+    ['/app', 0],
+  ] as const) {
+    const html = await (await fetch(BASE + pathname)).text()
+    expect(html.match(/<footer/g)?.length ?? 0, pathname).toBe(footers)
+  }
+})
+
 test('each page of the docs has its own head and text, and one that is not there is a 404', async () => {
   for (const [pathname, title] of [
     ['/docs', 'What is agent-tunnel'],

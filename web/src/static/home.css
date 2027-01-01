@@ -420,8 +420,9 @@ textarea,
   margin-top: var(--space-6);
   gap: var(--space-4);
 }
-/* The footer is at least at the bottom of the screen: the page fills it, the
-   screen's content takes the room left, and its cards keep their height. */
+/* The footer, where a screen has one, is at least at the bottom of the window:
+   the page fills it, the screen's content takes the room left, and its cards
+   keep their height. */
 .site {
   min-height: 100vh;
   min-height: 100dvh;
@@ -556,6 +557,10 @@ textarea,
 .dashboard .kv dd,
 #up-rate {
   font-variant-numeric: tabular-nums;
+}
+/* No footer follows the app: the page's margin is under its last box. */
+.dashboard {
+  margin-bottom: var(--margin);
 }
 /* The Status rows at the body's line height, no extra gap between them. */
 .dashboard .kv {
