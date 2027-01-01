@@ -234,7 +234,7 @@
   opacity: 1;
 }
 
-/* The tunnel of the logo: 20px wide, so its eyes are 3px each. */
+/* The tunnel of the logo: 20px wide, so its eyes are 3.6px each. */
 .status-toggle svg {
   width: 20px;
   height: 22px;
