@@ -68,7 +68,7 @@ export const DocsPage = component(function* DocsPage() {
         <SiteBar menu={<SiteMenu pages={links} />} />
         {/* Every link in here moves with no load: a share of this tab runs on. */}
         <div class="docs" onclick={pathLink(routing, base)}>
-          <nav class="docs-side sidebar" attrs={{ 'aria-labelledby': 'h-docs' }}>
+          <nav class="sidebar" attrs={{ 'aria-labelledby': 'h-docs' }}>
             <h2 class="eyebrow" id="h-docs">
               Docs
             </h2>
