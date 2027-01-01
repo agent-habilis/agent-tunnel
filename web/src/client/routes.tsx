@@ -11,8 +11,8 @@
  */
 import { component, lazy } from 'visage-dom'
 import { Outlet, route, type RouteEntry } from 'visage-router'
+import { SiteFooter } from 'visage/site-footer'
 
-import { SiteFooter } from './components/site-footer/index.tsx'
 import { HomePage } from './pages/home/index.tsx'
 
 export const shell = route({ path: '/' })
@@ -27,7 +27,7 @@ const Shell = component(function* Shell() {
   yield () => (
     <>
       <Outlet />
-      <SiteFooter />
+      <SiteFooter site="agent-tunnel" />
     </>
   )
 })

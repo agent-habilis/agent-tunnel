@@ -70,9 +70,12 @@ async function bundle(entry: string, define: Record<string, string> = {}): Promi
   return script.text()
 }
 
+/** A style sheet of visage, as vendored. */
+const vendored = (name: string) => Bun.file(path.join(WEB, 'vendor', 'visage', name)).text()
+
 /** The custom properties of system.css's first `:root`: its colours, radii, spacing and fonts. */
 async function designTokens(): Promise<string> {
-  const css = await Bun.file(path.join(WEB, 'vendor', 'visage', 'system.css')).text()
+  const css = await vendored('system.css')
   const root = /^:root\s*\{([\s\S]*?)^\}/m.exec(css.replace(/\/\*[\s\S]*?\*\//g, ''))
   const tokens = root?.[1]!
     .split(';')
@@ -84,7 +87,7 @@ async function designTokens(): Promise<string> {
 
 /** The button group of system.css, for the Markdown file's shadow root, which can not take the whole sheet. */
 async function buttonGroup(): Promise<string> {
-  const css = await Bun.file(path.join(WEB, 'vendor', 'visage', 'system.css')).text()
+  const css = await vendored('system.css')
   const rules = rulesFor(css, '.btn-group')
   if (!rules) throw new Error('no button group in system.css')
   return rules
@@ -338,7 +341,7 @@ export async function buildAssets(): Promise<Assets> {
     ...Object.fromEntries(Object.entries(chunks).map(([name, code]) => [`/${name}`, compressed(code, JS)])),
     '/home.css': compressed(await withIcons('home.css'), CSS),
     '/docs.css': compressed(await withIcons('docs.css'), CSS),
-    '/visage.css': compressed(await Bun.file(path.join(WEB, 'vendor', 'visage', 'system.css')).text(), CSS),
+    '/visage.css': compressed((await Promise.all(['system.css', 'site-footer.css'].map(vendored))).join('\n'), CSS),
     '/bar.css': compressed(await text('bar.css'), CSS),
     '/info-tip.css': compressed(await text('info-tip.css'), CSS),
     ...Object.fromEntries(icons),
