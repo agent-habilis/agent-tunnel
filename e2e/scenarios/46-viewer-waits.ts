@@ -8,7 +8,7 @@ import { MESSAGE_MS } from "../../web/src/client/utils/wait-sign/index.ts";
 const RECORD = `if (window === top) {
   window.__signs = []
   new MutationObserver(() => {
-    const sign = document.querySelector('#wait-sign')?.dataset.sign
+    const sign = document.querySelector('#message')?.dataset.message
     if (sign && sign !== window.__signs.at(-1)) window.__signs.push(sign)
   }).observe(document, { subtree: true, childList: true, attributes: true })
 }`;
@@ -17,8 +17,8 @@ const signs = (page: Page) => page.evaluate<string[]>("window.__signs");
 
 const says = (page: Page, sign: string) =>
   until(
-    `the wait sign is ${sign}`,
-    () => page.evaluate<boolean>(`document.querySelector('#wait-sign')?.dataset.sign === '${sign}'`),
+    `the message is ${sign}`,
+    () => page.evaluate<boolean>(`document.querySelector('#message')?.dataset.message === '${sign}'`),
     20_000,
   );
 
@@ -27,13 +27,13 @@ const ringIsOn = (page: Page) => page.evaluate<boolean>("document.querySelector(
 /** What the message shows, and what else is there with it. */
 const message = (page: Page) =>
   page.evaluate(`({
-    title: document.querySelector('#wait-sign [role=status] h1')?.textContent,
-    button: document.querySelector('#wait-sign button')?.textContent,
+    title: document.querySelector('#message [role=status] h1')?.textContent,
+    button: document.querySelector('#message button')?.textContent,
     ring: document.querySelector('#wait').classList.contains('on'),
     bar: !!document.querySelector('#bar'),
   })`);
 
-const MESSAGE = { title: "Waiting for the sharer", button: "Try now", ring: false, bar: false };
+const MESSAGE = { title: "Waiting for the sharer", button: "Retry", ring: false, bar: false };
 
 /** The sharer hangs (SIGSTOP), as a tab that the phone has stopped, and comes back (SIGCONT). */
 export default {
@@ -50,6 +50,11 @@ export default {
     await sampleRenders(page);
     assertEqual((await signs(page)).includes("waiting"), false, "a good open shows no message");
 
+    ctx.log("a part of the link is missing");
+    await page.goto(`${provider.link.slice(0, -8)}/`);
+    await says(page, "wrong-link");
+    assertEqual(await ringIsOn(page), false, "no ring, as no try can help");
+
     ctx.log("the sharer hangs");
     provider.proc.pause(true);
     await page.goto(provider.link);
@@ -57,8 +62,8 @@ export default {
     await says(page, "waiting");
     assertEqual(await message(page), MESSAGE, "the message alone, with no ring and no status");
 
-    ctx.log("Try now");
-    await page.evaluate("document.querySelector('#wait-sign button').click()");
+    ctx.log("Retry");
+    await page.evaluate("document.querySelector('#message button').click()");
     await says(page, "none");
     assert(await ringIsOn(page), "the ring is back");
     await says(page, "waiting");

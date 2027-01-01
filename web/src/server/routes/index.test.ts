@@ -181,6 +181,18 @@ test('each page of the docs has its own head and text, and one that is not there
   expect((await fetch(`${BASE}/docs/nope`)).status).toBe(404)
 })
 
+test('an address that is not there: a page for a person, with no script, and a word for a program', async () => {
+  for (const pathname of ['/nope', '/docs/nope']) {
+    const page = await fetch(BASE + pathname, { headers: { accept: 'text/html,*/*' } })
+    expect([page.status, page.headers.get('cache-control')], pathname).toEqual([404, 'no-cache'])
+    const html = await page.text()
+    expect(html).toContain('<title>Page not found — agent-tunnel</title>')
+    expect(html).toContain('Go to Home')
+    expect(html).not.toContain('home.js')
+  }
+  expect(await (await fetch(`${BASE}/nope.js`)).text()).toBe('not found')
+})
+
 test('the address of the app before leads to it, and no cache keeps that', async () => {
   for (const pathname of ['/dashboard', '/dashboard/']) {
     const response = await fetch(BASE + pathname, { redirect: 'manual' })

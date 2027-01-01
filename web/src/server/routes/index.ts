@@ -8,6 +8,7 @@ import { negotiate } from '../../client/utils/encoding/index.ts'
 import {
   APP_PATH,
   DASHBOARD_PATH,
+  NOT_FOUND,
   DOCS_PATH,
   frameUrlFor,
   legacyPath,
@@ -97,6 +98,12 @@ export function startServer(assets: Assets, port: number): void {
       const site = siteRequest(url)
       if (site) return Response.redirect(shellPath(site.hash, site.path), 302)
 
+      // A page for a person; for a script or a program, the word.
+      const notFound = assets[NOT_FOUND]
+      if (notFound && request.headers.get('accept')?.includes('text/html')) {
+        const page = send(request, notFound)
+        return new Response(page.body, { status: 404, headers: { ...Object.fromEntries(page.headers), ...NO_CACHE } })
+      }
       return new Response('not found', { status: 404 })
     },
   })

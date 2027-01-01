@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test'
 import { Window as Page } from 'happy-dom'
 
-import { openShares, showShareLink } from './index.ts'
+import { openShares } from './index.ts'
 
 const INNER = `A${'b'.repeat(51)}`
 const LINK = `/share/${INNER}/`
@@ -52,14 +52,4 @@ test('a click that a script makes opens nothing', () => {
 test('a page of the shared site opens as ever', () => {
   expect(click('#page', true).defaultPrevented).toBe(false)
   expect(opened).toEqual([])
-})
-
-test('a share in a share shows its link, and for a wrong address says so', () => {
-  const frame = '/share/_site/Kq3zXv9a/1f2e3d4c'
-  showShareLink(document, new URL(`http://x${frame}${LINK}a.md#b`))
-  const link = document.querySelector('a')!
-  expect([link.textContent, link.getAttribute('href')]).toEqual(['Open this share', `${LINK}a.md#b`])
-  showShareLink(document, new URL(`http://x${frame}/share/photos/`))
-  expect(document.querySelector('a')).toBeNull()
-  expect(document.body.textContent).toBe('This address is of no share')
 })

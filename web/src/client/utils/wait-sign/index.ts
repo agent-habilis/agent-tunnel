@@ -3,9 +3,7 @@
  * painted: the loading ring, and in its place, when nobody answers, a message.
  */
 import type { Ring } from '../loading-sign/index.ts'
-
-/** `waiting`: the message that nobody answers. `offline`: that this device has no network. */
-export type Sign = 'none' | 'waiting' | 'offline'
+import { OFFLINE, WAITING, type Message } from '../message/index.ts'
 
 /**
  * How long a try to connect may go on before the message comes. A connection of
@@ -29,18 +27,18 @@ export type WaitSign = {
 /** `ring` is on, in the HTML. */
 export function waitSign(
   ring: Pick<Ring, 'open' | 'drop'>,
-  show: (sign: Sign) => void,
+  show: (message: Message | null) => void,
   online: () => boolean = () => navigator.onLine,
 ): WaitSign {
   let timer: ReturnType<typeof setTimeout> | undefined
   let message = false
 
-  const say = () => show(online() ? 'waiting' : 'offline')
+  const say = () => show(online() ? WAITING : OFFLINE)
   const end = () => {
     clearTimeout(timer)
     timer = undefined
     message = false
-    show('none')
+    show(null)
   }
   const trying = () => {
     timer ??= setTimeout(() => {

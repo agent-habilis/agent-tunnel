@@ -13,6 +13,7 @@ import { component, lazy } from 'visage-dom'
 import { Outlet, route, type RouteEntry } from 'visage-router'
 import { SiteFooter } from 'visage/site-footer'
 
+import { NotFoundPage } from './components/not-found/index.tsx'
 import { HomePage } from './pages/home/index.tsx'
 
 export const shell = route({ path: '/' })
@@ -21,6 +22,8 @@ export const home = route({ parent: shell, path: '' })
 export const app = route({ path: '/app' })
 export const docs = route({ parent: shell, path: 'docs' })
 export const docsPage = route({ parent: shell, path: 'docs/:name' })
+/** Any other address. */
+const notFound = route({ parent: shell, path: '*' })
 
 /** The footer under the Home page and the docs. The site bar is in the screens: the Home page has it under its hero. */
 const Shell = component(function* Shell() {
@@ -40,6 +43,7 @@ export const ROUTES: readonly RouteEntry[] = [
   { route: home, component: HomePage },
   { route: docs, component: docsView },
   { route: docsPage, component: docsView },
+  { route: notFound, component: NotFoundPage },
   // Most visitors go on to the app, so the Share page is in the cache before the move.
   {
     route: app,

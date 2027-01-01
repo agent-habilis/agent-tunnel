@@ -88,13 +88,12 @@ html {
 }
 
 /*
- * A message in place of the shared page: nobody answers, or no network
- * (components/wait-sign), and a share opened in the page of another one
- * (utils/share-in-share). It is the empty state of the app, with the values of
- * visage's .empty, .i-badge and .btn, and no card around it. rem, as the status:
+ * A message in place of the shared page (components/message): it has the values
+ * of the app's empty states (visage's .empty and .i-badge) and of its main
+ * button (.btn--primary .btn--lg), and no card around it. rem, as the status:
  * the text follows the size that the reader has set.
  */
-.message {
+#message {
   position: fixed;
   top: 0;
   left: 0;
@@ -103,7 +102,7 @@ html {
   height: 100vh;
   height: 100dvh;
   display: grid;
-  gap: 20px;
+  gap: 32px;
   align-content: safe center;
   justify-items: center;
   overflow: auto;
@@ -116,7 +115,7 @@ html {
     sans-serif;
   text-align: center;
 }
-#wait-sign[data-sign='none'] {
+#message[data-message='none'] {
   display: none;
 }
 .message-text {
@@ -124,41 +123,10 @@ html {
   gap: 12px;
   justify-items: center;
 }
-.message-icon {
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: 56px;
-  height: 56px;
-  margin-bottom: 8px;
-  border-radius: 50%;
-  background: rgb(118 118 128 / 0.24);
-  color: rgb(235 235 245 / 0.6);
-}
-.message-icon::before {
-  content: '';
-  width: 30px;
-  height: 30px;
-  background: currentColor;
-  -webkit-mask: var(--i) center / contain no-repeat;
-  mask: var(--i) center / contain no-repeat;
-}
-.message-icon[data-icon='unplug'] {
-  --i: url("/icons/unplug.svg");
-}
-.message-icon[data-icon='wifi-off'] {
-  --i: url("/icons/wifi-off.svg");
-}
-.message-icon[data-icon='external-link'] {
-  --i: url("/icons/external-link.svg");
-}
-.message-icon[data-icon='unlink'] {
-  --i: url("/icons/unlink.svg");
-}
-.message :is(h1, p) {
+#message :is(h1, p) {
   margin: 0;
 }
-.message h1 {
+#message h1 {
   font-family:
     ui-rounded,
     'SF Pro Rounded',
@@ -171,48 +139,83 @@ html {
   line-height: calc(28 / 22);
   text-wrap: balance;
 }
-.message p {
+#message p {
   max-width: 40ch;
   color: rgb(235 235 245 / 0.6);
+  overflow-wrap: anywhere;
 }
-.message :is(button, a) {
+.message-icon {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: rgb(118 118 128 / 0.24);
+  color: rgb(235 235 245 / 0.6);
+}
+.message-symbol {
+  flex: none;
+  width: calc(22.8rem / 17);
+  height: calc(22.8rem / 17);
+  background: currentColor;
+  -webkit-mask: var(--i) center / contain no-repeat;
+  mask: var(--i) center / contain no-repeat;
+}
+.message-icon > .message-symbol {
+  width: 30px;
+  height: 30px;
+}
+.message-symbol[data-icon='unplug'] {
+  --i: url("/icons/unplug.svg");
+}
+.message-symbol[data-icon='wifi-off'] {
+  --i: url("/icons/wifi-off.svg");
+}
+.message-symbol[data-icon='external-link'] {
+  --i: url("/icons/external-link.svg");
+}
+.message-symbol[data-icon='unlink'] {
+  --i: url("/icons/unlink.svg");
+}
+.message-symbol[data-icon='rotate-cw'] {
+  --i: url("/icons/rotate-cw.svg");
+}
+.message-symbol[data-icon='arrow-right'] {
+  --i: url("/icons/arrow-right.svg");
+}
+.message-button {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 20px;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0 24px;
   border: 0;
   border-radius: 999px;
-  background: rgb(118 118 128 / 0.24);
-  color: rgb(255 255 255);
+  background: rgb(255 255 255);
+  color: rgb(23 23 26);
   font-family: inherit;
   font-size: 1rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: calc(22 / 17);
   text-decoration: none;
   cursor: pointer;
 }
 @media (hover: hover) {
-  .message button:hover {
-    background: rgb(120 120 128 / 0.32);
+  .message-button:hover {
+    background: rgb(218 218 222);
   }
 }
-.message button:active {
-  background: rgb(120 120 128 / 0.36);
-}
-/* The link is the one thing to do there: the main button. */
-.message a {
-  background: rgb(255 255 255);
-  color: rgb(23 23 26);
-  font-weight: 700;
-}
-.message :is(button, a):active {
+.message-button:active {
+  background: rgb(190 190 196);
   transform: scale(0.97);
 }
-.message :is(button, a):focus-visible {
+.message-button:focus-visible {
   outline: 2px solid rgb(255 255 255);
   outline-offset: 2px;
 }
-.message > * {
+#message > * {
   animation: message-in 150ms linear;
 }
 @keyframes message-in {
@@ -221,18 +224,19 @@ html {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .message > * {
+  #message > * {
     animation: none;
   }
-  .message :is(button, a):active {
+  .message-button:active {
     transform: none;
   }
 }
 @media (forced-colors: active) {
-  .message :is(button, a, .message-icon) {
+  .message-button,
+  .message-icon {
     border: 1px solid CanvasText;
   }
-  .message-icon::before {
+  .message-symbol {
     background: CanvasText;
   }
 }

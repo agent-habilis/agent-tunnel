@@ -11,7 +11,7 @@ function setup() {
   const ring = { open: () => void seen.push('ring'), drop: () => void seen.push('no ring') }
   const sign = waitSign(
     ring,
-    (what) => void seen.push(what),
+    (message) => void seen.push(message?.name ?? 'none'),
     () => device.online,
   )
   /** What came since the last look. */

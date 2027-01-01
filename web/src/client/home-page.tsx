@@ -13,7 +13,7 @@ import { App } from './app.tsx'
 import { ToastView } from './components/toast/index.tsx'
 import { PAGES } from './pages/docs/index.tsx'
 import { ROUTES } from './routes.tsx'
-import { APP_PATH, HOME_PATH } from './utils/route/index.ts'
+import { APP_PATH, HOME_PATH, NOT_FOUND } from './utils/route/index.ts'
 import { SITE_DESCRIPTION, SITE_TITLE, docTitle } from './utils/title/index.ts'
 
 /**
@@ -38,7 +38,11 @@ export async function homeDocuments(build: ClientBuild): Promise<HomeDocument[]>
     { path: APP_PATH, ...site },
     ...PAGES.map(({ href, title, description }) => ({ path: href, title: docTitle(title), description })),
   ]
-  return Promise.all(pages.map(async (page) => ({ ...page, ...(await app(build, page.path)) })))
+  const notFound = { path: NOT_FOUND, title: docTitle('Page not found'), description: 'There is no such page on this site.' }
+  return Promise.all([
+    ...pages.map(async (page) => ({ ...page, ...(await app(build, page.path)) })),
+    { ...notFound, html: (await app(build, `/${NOT_FOUND}`)).html, preload: '' },
+  ])
 }
 
 /** The slots of home.html that are the same on every page, by name. */

@@ -1,4 +1,4 @@
-import { CONNECT_TIMEOUT_MS } from "../../web/src/client/utils/reconnect/index.ts";
+import { CONNECT_TIMEOUT_MS, TRIES } from "../../web/src/client/utils/reconnect/index.ts";
 import { recordResources, relaySockets } from "../lib/relay-sockets";
 import { SAMPLE_SITE, type Scenario } from "../lib/scenario";
 import { barSays, sampleRenders } from "../lib/viewer";
@@ -44,10 +44,10 @@ export default {
     await sampleRenders(page);
     await Bun.sleep(SETTLE_MS);
 
-    // A try that had ended could not reach the relay now. 1 more than the tunnel in use is the try
-    // that ran while the relay came back.
+    // A try that had ended could not reach the relay now. The ones that can are those that ran side by
+    // side while the relay came back, the tunnel in use among them, and 1 that was just given up.
     const { made } = await relaySockets(page);
-    assert(made <= 2, `the tries that were given up have ended (${made} reached the relay)`);
+    assert(made <= TRIES + 1, `the tries that were given up have ended (${made} reached the relay)`);
 
     const only = async () => (await relaySockets(page)).open === 1;
     await until("only the tunnel in use has a relay connection", only, 10_000);

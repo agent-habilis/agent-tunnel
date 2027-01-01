@@ -47,9 +47,10 @@ import { changedPaths, Fingerprint, ShownAnswers, type Used } from './utils/show
 import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
-import { fileName, newFrameId, SHARE_PREFIX, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
-import { openShares, showShareLink } from './utils/share-in-share/index.ts'
-import { waitSign, type Sign, type WaitSign } from './utils/wait-sign/index.ts'
+import { fileName, isTicket, newFrameId, SHARE_PREFIX, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
+import { inShareMessage, WRONG_LINK, type Message } from './utils/message/index.ts'
+import { openShares } from './utils/share-in-share/index.ts'
+import { waitSign, type WaitSign } from './utils/wait-sign/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -70,9 +71,16 @@ let transfer = emptyTransfer()
 let pageShown = false
 /** From the start until a page of the share is seen in the frame: the wait sign speaks, and no floating status. */
 let awaiting = true
-/** What the wait sign says. */
-export const shownSign = signal<Sign>('none')
+/** What stands in place of the shared page. */
+export const message = signal<Message | null>(null)
 let sign: WaitSign | null = null
+
+/** No page will come, and no try is made: `only` stands in its place. */
+function showOnly(only: Message): void {
+  endAwaiting()
+  ring?.drop()
+  message.value = only
+}
 
 /** A page is there, or none will come: the wait sign ends. */
 function endAwaiting(): void {
@@ -133,16 +141,16 @@ export function startViewer(frame: HTMLIFrameElement): void {
   if (started) return
   started = true
   const route = shellRoute(location.pathname)
-  // Below the frame of another share.
-  if (!route) return showShareLink(document, new URL(location.href))
-  siteFrame = frame
   const element = document.querySelector('#wait')
   if (element) {
     ring = loadingSign(element)
     // It is on, in the HTML.
     ring.open((window as { agentTunnelOpened?: number }).agentTunnelOpened)
-    sign = waitSign(ring, (next) => (shownSign.value = next))
+    sign = waitSign(ring, (next) => (message.value = next))
   }
+  // Below the frame of another share, or a link with a part missing.
+  if (!route || !isTicket(route.hash)) return showOnly(route ? WRONG_LINK : inShareMessage(new URL(location.href)))
+  siteFrame = frame
   // Where a page in the frame finds it.
   Object.assign(window, { agentTunnelWait: ring })
   // A reload of the shell loads the frame's page anew, which can not tell: the first one is told.
@@ -333,13 +341,18 @@ async function connect(hash: string, first: boolean): Promise<Tunnel> {
     tryNow = again
     let timer: ReturnType<typeof setTimeout>
     const beat = () => {
-      if (shownSign.value !== 'none' && document.visibilityState === 'visible') again()
+      if (message.value !== null && document.visibilityState === 'visible') again()
       timer = setTimeout(beat, beatMs(Date.now() - began))
     }
     timer = setTimeout(beat, beatMs(0))
     try {
       return await result
     } catch (error) {
+      // No ticket: a part of the link is missing, and no try can succeed.
+      if (awaiting && String(error).includes('decode the hash')) {
+        showOnly(WRONG_LINK)
+        return new Promise(() => {})
+      }
       console.warn('agent-tunnel: no connection, trying again', error)
     } finally {
       clearTimeout(timer)

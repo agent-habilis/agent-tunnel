@@ -308,6 +308,9 @@ textarea,
 .i-book-open {
   --i: url("/icons/book-open.svg");
 }
+.i-circle-question {
+  --i: url("/icons/circle-question-mark.svg");
+}
 .i-arrow-right {
   --i: url("/icons/arrow-right.svg");
 }
@@ -575,6 +578,18 @@ textarea,
   .keep-open {
     display: none;
   }
+}
+
+/* A message alone on its page, with no box: in the middle of the free height. */
+.site > .alone {
+  display: grid;
+  gap: 32px;
+  align-content: center;
+  justify-items: center;
+  padding-block: var(--space-7);
+}
+.alone > .empty {
+  padding: 0;
 }
 
 /* Install steps. */

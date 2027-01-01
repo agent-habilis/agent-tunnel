@@ -9,7 +9,7 @@ const page = (title: string, body: string) => `<!doctype html><title>${title}</t
 /** Wait until the frame shows the page that stands in for a share, and give its text. */
 const standIn = (tab: Page) =>
   until("the frame says that the share opens on its own", () =>
-    inFrame<string>(tab, `doc.querySelector('#share-link')?.innerText`),
+    inFrame<string>(tab, `doc.querySelector('#message h1') && doc.querySelector('#message').innerText`),
   );
 
 /** Wait until the frame has loaded a page of its share. */
@@ -78,18 +78,18 @@ export default {
       await until("its style sheet is there", () =>
         inFrame<boolean>(
           tab,
-          "win.getComputedStyle(doc.querySelector('#share-link')).position === 'fixed' && doc.querySelector('#wait') === null",
+          "win.getComputedStyle(doc.querySelector('#message')).position === 'fixed' && !doc.querySelector('#wait').classList.contains('on')",
         ),
       ),
       true,
       "styled, and with no ring",
     );
     assertEqual((await shellPath(tab)).startsWith(pathOf(app.link)), true, "the tab stays at the outer share");
-    await inFrame(tab, "doc.querySelector('#share-link a').click()");
+    await inFrame(tab, "doc.querySelector('#message a').click()");
     await Bun.sleep(1500);
     await standIn(tab);
     assertEqual((await shellPath(tab)).startsWith(pathOf(app.link)), true, "a script's click on it stays in the frame");
-    await tap(tab, "#share-link a");
+    await tap(tab, "#message a");
     await h1Is(tab, "inner");
     assertEqual(await shellPath(tab), link, "a click of the person opens it");
 
@@ -97,6 +97,6 @@ export default {
     await tab.goto(app.link);
     await loaded(tab);
     await moveByScript(tab, "/share/photos/");
-    assertEqual(await standIn(tab), "This address is of no share", "a wrong address says so, with no link");
+    assertEqual((await standIn(tab)).includes("Go to the app"), true, "a wrong address says so, and leads to the app");
   },
 } satisfies Scenario;

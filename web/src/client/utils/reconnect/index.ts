@@ -63,7 +63,7 @@ export function beatMs(sinceMs: number): number {
 }
 
 /** The most tries at once. */
-const TRIES = 3
+export const TRIES = 3
 
 /**
  * A try, and with `again()` more beside it: a new one must not cut one that is

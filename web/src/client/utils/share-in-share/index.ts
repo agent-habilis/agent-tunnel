@@ -33,33 +33,3 @@ export function openShares(view: Window, open: OpenShare = openShare, signal?: A
     { signal },
   )
 }
-
-/**
- * The page in place of the viewer, at `address`, which is below the frame of
- * another share. With no `target`: a script's click on the link stays in the frame.
- */
-export function showShareLink(doc: Document, address: URL): void {
-  const path = otherShare(address, address.origin)
-  const page = doc.createElement('main')
-  page.id = 'share-link'
-  page.className = 'message'
-  const text = doc.createElement('div')
-  text.className = 'message-text'
-  const icon = doc.createElement('span')
-  icon.className = 'message-icon'
-  icon.dataset['icon'] = path === null ? 'unlink' : 'external-link'
-  icon.ariaHidden = 'true'
-  const title = doc.createElement('h1')
-  title.textContent = path === null ? 'This address is of no share' : 'This share opens on a page of its own'
-  text.append(icon, title)
-  page.append(text)
-  if (path !== null) {
-    const link = doc.createElement('a')
-    link.href = path
-    link.textContent = 'Open this share'
-    page.append(link)
-  }
-  // The page's style sheets are in its body too, and stay.
-  for (const child of [...doc.body.children]) if (child.localName !== 'link') child.remove()
-  doc.body.append(page)
-}

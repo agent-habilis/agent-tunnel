@@ -19,7 +19,7 @@ import { isRelease } from '../../../scripts/wasm-inputs.ts'
 import { rulesFor } from './css-rules/index.ts'
 import { NO_CACHE, SAMPLE_MANIFEST, SAMPLE_PREFIX, writeAssets, type Asset, type Assets } from './assets/index.ts'
 import { MARKDOWN_ENTRY, OWN_DIRECTORY } from '../client/utils/markdown/assets/index.ts'
-import { SHARE_PREFIX } from '../client/utils/route/index.ts'
+import { NOT_FOUND, SHARE_PREFIX } from '../client/utils/route/index.ts'
 
 /** web/: its tsconfig.json has the JSX and visage-dom of the components. */
 const WEB = path.resolve(import.meta.dir, '..', '..')
@@ -206,6 +206,9 @@ async function wasm(): Promise<{ path: string; asset: Asset }> {
   return { path: `/wasm/agent_tunnel_wasm_bg.${digest}.wasm`, asset: { headers, identity: identity!, br: br!, gzip: gzip! } }
 }
 
+/** How home.html loads its script. */
+const SCRIPT = '<script type="module" src="/home.js"></script>'
+
 /** What render-pages.tsx writes: the slots, the page scripts, and the chunks they load later, by file name. */
 type Rendered = {
   /** The pages of home.html, by their path. */
@@ -321,7 +324,9 @@ export async function buildAssets(): Promise<Assets> {
   const homePages = await Promise.all(
     documents.map(async ({ path, title, description, html, preload }) => {
       const own = { TITLE: Bun.escapeHTML(title), DESCRIPTION: Bun.escapeHTML(description), APP: html, PRELOAD: preload }
-      return [path, compressed(await page('home.html', own), HTML)] as const
+      const whole = await page('home.html', own)
+      // The router knows no address that the site does not have: that page is without the script.
+      return [path, compressed(path === NOT_FOUND ? whole.replace(SCRIPT, '') : whole, HTML)] as const
     }),
   )
   /** The icons of the home page (src/static/icons/, Lucide), at `/icons/<name>.svg`. */

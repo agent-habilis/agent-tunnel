@@ -30,6 +30,8 @@
 
 /** The address of the landing page. */
 export const HOME_PATH = '/'
+/** The place among the assets of the page for an address that the site does not have: no address, as it has no `/`. */
+export const NOT_FOUND = '404'
 
 /** The address of the app: its start, and the dashboard of a share. */
 export const APP_PATH = '/app'
@@ -144,8 +146,13 @@ function below(site: SiteRequest, url: URL): URL {
   return new URL(url.origin + site.path + url.hash)
 }
 
+/** Whether `hash` can be the ticket of a share: `photos` can not. */
+export function isTicket(hash: string): boolean {
+  return hash.length >= HASH_MIN && !hash.startsWith(PIPE_PREFIX)
+}
+
 function linkOf(hash: string, path: string): string | null {
-  return hash.length < HASH_MIN || hash.startsWith(PIPE_PREFIX) ? null : shellPath(hash, path)
+  return isTicket(hash) ? shellPath(hash, path) : null
 }
 
 /**
