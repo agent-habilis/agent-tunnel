@@ -49,6 +49,11 @@ describe('parseDoc', () => {
     ])
   })
 
+  test('a table is in a box, which scrolls a wide one', () => {
+    const [table] = doc('| a | b |\n|---|---|\n| 1 | 2 |').content
+    expect(table?.kind === 'html' && table.html).toMatch(/^<div class="table-box"><table>[\s\S]*<\/table><\/div>$/)
+  })
+
   test('a page with no title, or 2 headings of 1 name, stops the build', () => {
     expect(() => parseDoc('# T', '/docs/t')).toThrow('title')
     expect(() => doc('## A\n\n## A')).toThrow('the id a')

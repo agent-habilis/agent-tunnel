@@ -75,6 +75,8 @@ export function parseDoc(source: string, href: string): DocPage {
     })
     // In a tab of its own: a load of this one would end a share.
     .replaceAll('<a href="https://', '<a target="_blank" rel="noopener noreferrer" href="https://')
+    // The box scrolls a wide table: the table itself stays one, for the layout and for screen readers.
+    .replace(/<table>[\s\S]*?<\/table>/g, '<div class="table-box">$&</div>')
     .replace(/<blockquote>\s*<p>\[!(\w+)\]\s*([\s\S]*?)<\/blockquote>/g, (_, mark: string, inner: string) => {
       const kind = mark.toLowerCase()
       const name = NOTICES.get(kind)
