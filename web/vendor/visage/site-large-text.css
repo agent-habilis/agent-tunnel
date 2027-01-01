@@ -1,4 +1,4 @@
-/* Copied from visage's system.css, commit fa161f83c1e6108dc3f4b837770043fe542086a4. Do not edit it here. It goes when the whole new system.css comes, and the last style sheet of the page with it. */
+/* Copied from visage's system.css, commit 8c97bc2394616c1446deab0e0bacdc3d62e14d03. Do not edit it here. It goes when the whole new system.css comes, and the last style sheet of the page with it. */
 /* ---------- large text on a public site: start ----------
    A reader can set a text of 53 on a phone. All text grows, but for that of the site bar, and nothing is wider
    than the screen. None of this shows at the usual sizes. A site with rules of its own puts this after them. */
@@ -29,6 +29,12 @@
   :is(.btn--lg, .pager > .btn) > .i { flex: none; }
   /* the title of a hero is as large as the screen lets its longest word be */
   .hero.hero .poster { font-size: min(4rem, 21vw); }
+  /* the titles of an article too: 5.3em is "Networking", 5.8em "Environment", 6.3em "wait_for_files" */
+  .site .article h1 { font-size: min(calc(34rem / 17), 16.8vw); }
+  .site .article h2 { font-size: min(calc(28rem / 17), 15.4vw); }
+  .site .article :is(h3, h4) { font-size: min(calc(22rem / 17), 14vw); }
+  /* beside its circle a step has less room: 4.9em is "something" */
+  .site .article .connected-steps :is(h2, h3, h4) { font-size: min(1rem, 10.6vw); }
   /* a field is as high as its text */
   .field, .input { height: auto; min-height: var(--control); }
   .field.field--wrap .mono.mono * { white-space: normal; }

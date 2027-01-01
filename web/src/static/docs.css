@@ -177,60 +177,10 @@
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-/* The first line and the copy button are level, and 1 line stands in the middle of
-   its box: the room over the text is what the button needs, and 16px at least. */
-.code-block {
-  --code-line: calc(var(--type-subhead) * var(--type-subhead-line));
-  --code-pad: max(var(--space-4), (var(--control) + 2 * var(--space-2) - var(--code-line)) / 2);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  border-radius: var(--radius-md);
-  background: var(--bg2);
-}
-.code-block pre {
-  margin: 0 var(--space-3) 0 0;
-  padding: var(--code-pad) 0 var(--code-pad) var(--space-5);
-  border-radius: inherit;
-  font-size: var(--type-subhead);
-  line-height: var(--type-subhead-line);
-  /* It wraps: the end of a command is the part that matters. */
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.code-block .icon-btn {
-  margin: calc(var(--code-pad) + (var(--code-line) - var(--control)) / 2) var(--space-2) var(--space-2) 0;
-  background: var(--bg3);
-}
-
-/* ---- tables: as wide as the text. A wider one scrolls in its box, and the page does not ---- */
-.table-box {
-  overflow-x: auto;
-  border-radius: var(--radius-md);
-  background: var(--bg2);
-}
-.article table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--size-body);
-  line-height: var(--line-body);
-}
-.article :is(th, td) {
-  padding: var(--space-3) var(--space-4);
-  text-align: left;
-  vertical-align: top;
-}
-.article th {
-  color: var(--text-quiet);
-  font-size: var(--size-label);
-  line-height: var(--line-label);
-}
+/* ---- the box of a command and the tables are visage's (vendor/visage/site-article.css) ---- */
 /* An option or a command stays whole: the words beside it wrap. */
 .article td:first-child code {
   white-space: nowrap;
-}
-.article tbody td {
-  border-top: 0.5px solid var(--separator);
 }
 
 /* ---- a notice: its symbol and title in the colour of its kind, on a tint of it ---- */

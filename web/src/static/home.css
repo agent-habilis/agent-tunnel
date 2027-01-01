@@ -127,6 +127,14 @@ body {
 .site-footer {
   --line-body: var(--line-lead);
 }
+/* With very large text no word of a title breaks: it is as large as the longest word
+   lets it be on the screen. 4em is "Features", 4.7em "Markdown". */
+.site .h2 {
+  font-size: min(var(--size-h2), 17.2vw);
+}
+.site .site-feature > .h3 {
+  font-size: min(var(--type-title-3), 15.8vw);
+}
 /* The sentence under the title of a section. */
 :is(.section-title, .install-head, .not-found) > .quiet {
   font-size: var(--type-body);
