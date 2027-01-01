@@ -540,33 +540,19 @@ textarea,
 .btn--primary:active {
   background: var(--accent-press);
 }
-/* The copy button of a command is white, as the main button. */
-.field > .icon-btn {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-@media (hover: hover) {
-  .field > .icon-btn:hover {
-    background: var(--accent-hover);
-    color: var(--on-accent);
-  }
-}
-.field > .icon-btn:active {
-  background: var(--accent-press);
-}
-/* The one of a share's link is gray, as Open is the main button of its box: a gray
+/* The copy button of a command or a link is gray, as it is no main button: a gray
    that shows on the row, and a step lighter under the pointer and when pressed. */
-.link-row .field > .icon-btn {
+.field > .icon-btn {
   background: var(--gray3);
   color: var(--text-strong);
 }
 @media (hover: hover) {
-  .link-row .field > .icon-btn:hover {
+  .field > .icon-btn:hover {
     background: color-mix(in srgb, var(--gray3), var(--label) 8%);
     color: var(--text-strong);
   }
 }
-.link-row .field > .icon-btn:active {
+.field > .icon-btn:active {
   background: color-mix(in srgb, var(--gray3), var(--label) 14%);
 }
 
