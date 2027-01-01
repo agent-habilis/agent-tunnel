@@ -1,4 +1,4 @@
-/* Copied from visage's system.css, commit 8c97bc2394616c1446deab0e0bacdc3d62e14d03. Do not edit it here. It goes when the whole new system.css comes, and the last style sheet of the page with it. */
+/* Copied from visage's system.css, commit 131f2f57826e13743d624baa02271364dfdad6bd. Do not edit it here. It goes when the whole new system.css comes, and the last style sheet of the page with it. */
 /* ---------- large text on a public site: start ----------
    A reader can set a text of 53 on a phone. All text grows, but for that of the site bar, and nothing is wider
    than the screen. None of this shows at the usual sizes. A site with rules of its own puts this after them. */
@@ -25,8 +25,10 @@
   .sitebar-box { gap: 2px; }
   /* where a narrow phone shows the name and no logo, the logo is back */
   .sitebar-box.sitebar-box.sitebar-box > .sitebar-name.sitebar-name > :first-child { display: block; }
-  .btn--lg, .pager > .btn { max-width: 100%; height: auto; min-height: var(--h); padding-block: var(--space-2); border-radius: calc(var(--control-lg) / 2); white-space: normal; overflow-wrap: anywhere; }
+  .btn--lg, .pager > .btn { max-width: 100%; height: auto; min-height: var(--h); padding-block: var(--space-2); border-radius: calc(var(--control-lg) / 2); white-space: normal; overflow-wrap: break-word; }
   :is(.btn--lg, .pager > .btn) > .i { flex: none; }
+  /* 2 buttons that share a row go under each other when a word of one has no room */
+  .site .fill-row > .btn { min-width: min-content; padding-inline: var(--space-4); }
   /* the title of a hero is as large as the screen lets its longest word be */
   .hero.hero .poster { font-size: min(4rem, 21vw); }
   /* the titles of an article too: 5.3em is "Networking", 5.8em "Environment", 6.3em "wait_for_files" */
@@ -35,6 +37,16 @@
   .site .article :is(h3, h4) { font-size: min(calc(22rem / 17), 14vw); }
   /* beside its circle a step has less room: 4.9em is "something" */
   .site .article .connected-steps :is(h2, h3, h4) { font-size: min(1rem, 10.6vw); }
+  /* the titles of a home: 4.1em is "Features", 4.7em "Markdown" */
+  .site.site .h2 { font-size: min(var(--size-h2), 17.2vw); }
+  .site.site .site-feature > .h3 { font-size: min(var(--type-title-3), 15.8vw); }
+  /* the menu, back and next: the width that is left for 5.2em, "Networking" */
+  .site-menu-panel .pill { font-size: min(1rem, (100vw - 110px) / 5.25); }
+  .pager > .btn { font-size: min(1rem, (100vw - 110px) / 5.25); }
+  /* the numbered steps of a home: the circle is as large as its number needs, and the title has the rest */
+  .site .steps.numbered > li { grid-template-columns: auto minmax(0, 1fr); }
+  .site .steps.numbered > li::before { width: 1.6em; height: 1.6em; }
+  .site .steps.numbered > li > span:first-of-type { font-size: min(var(--type-headline), 10vw); }
   /* a field is as high as its text */
   .field, .input { height: auto; min-height: var(--control); }
   .field.field--wrap .mono.mono * { white-space: normal; }
