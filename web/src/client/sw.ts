@@ -230,7 +230,8 @@ async function kept(event: FetchEvent, site: SiteRequest, opened: boolean): Prom
 async function recheck(request: Request, site: SiteRequest, at: Keeping, old: Response, opened: boolean): Promise<void> {
   let fresh: Response
   try {
-    fresh = await viaShell(request, site)
+    // Also once the person has left the page: the next visit is shown this copy.
+    fresh = await viaShell(request, site, null)
   } catch {
     // Offline for now: the kept copy stands.
     return
@@ -317,7 +318,12 @@ function owns(shell: Client, frame: string): Promise<boolean> {
   })
 }
 
-async function viaShell(request: Request, { hash, frame, path }: SiteRequest): Promise<Response> {
+/** `signal`: ends the wait for an answer that nobody needs any more. */
+async function viaShell(
+  request: Request,
+  { hash, frame, path }: SiteRequest,
+  signal: AbortSignal | null = request.signal,
+): Promise<Response> {
   const shell = await ownerOf(hash, frame)
   if (!shell) {
     return new Response('The tunnel page is not open. Open the link again.', { status: 503 })
@@ -334,22 +340,36 @@ async function viaShell(request: Request, { hash, frame, path }: SiteRequest): P
   }
   const channel = new MessageChannel()
   shell.postMessage(message, body ? [channel.port2, body] : [channel.port2])
-  return responseFrom(channel.port1, request.url, { hash, frame })
+  return responseFrom(channel.port1, request.url, { hash, frame }, signal)
 }
 
 /** Build a streamed `Response` from the shell's replies on `port`. */
-function responseFrom(port: MessagePort, requestUrl: string, site: Pick<SiteRequest, 'hash' | 'frame'>): Promise<Response> {
+function responseFrom(
+  port: MessagePort,
+  requestUrl: string,
+  site: Pick<SiteRequest, 'hash' | 'frame'>,
+  signal: AbortSignal | null,
+): Promise<Response> {
   return new Promise((resolve, reject) => {
     let body: ReadableStreamDefaultController<Uint8Array> | null = null
-    const timer = setTimeout(() => {
+    // Before the head: the shell does not send the request again for nobody.
+    const giveUp = (reason: Error) => {
+      clearTimeout(timer)
+      const cancel: WorkerSignal = { type: 'cancel' }
+      port.postMessage(cancel)
       port.close()
-      reject(new Error('the provider did not answer in time'))
-    }, HEAD_TIMEOUT_MS)
+      reject(reason)
+    }
+    const timer = setTimeout(() => giveUp(new Error('the provider did not answer in time')), HEAD_TIMEOUT_MS)
+    const left = () => giveUp(new Error('the page does not wait for the answer any more'))
+    signal?.addEventListener('abort', left, { once: true })
+    if (signal?.aborted) left()
 
     port.onmessage = ({ data }: MessageEvent<ShellReply>) => {
       switch (data.type) {
         case 'head': {
           clearTimeout(timer)
+          signal?.removeEventListener('abort', left)
           const stream = new ReadableStream<Uint8Array>({
             start(controller) {
               body = controller
