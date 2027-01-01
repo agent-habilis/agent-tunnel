@@ -389,6 +389,7 @@ details[open] > summary {
   gap: 10px;
   margin-bottom: 8px;
   color: var(--notice);
+  font-family: var(--font-rounded);
   font-weight: 600;
 }
 

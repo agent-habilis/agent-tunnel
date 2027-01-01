@@ -264,6 +264,7 @@
 .article .callout-title {
   margin-bottom: var(--space-2);
   color: var(--notice);
+  font-family: var(--font-display);
   font-weight: 600;
 }
 @media (max-width: 430px) {
