@@ -80,7 +80,7 @@
   box-shadow: var(--status-edge);
   color: rgb(255 255 255);
   font:
-    15px/1.35 -apple-system,
+    calc(15rem / 17) / calc(20 / 15) -apple-system,
     BlinkMacSystemFont,
     system-ui,
     sans-serif;
@@ -144,7 +144,7 @@
   border-radius: 999px;
   background: rgb(118 118 128 / 0.24);
   color: rgb(255 255 255);
-  font-size: 15px;
+  font-size: inherit;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -342,14 +342,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: calc(28rem / 17);
   padding: 0 12px 0 10px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--tone, var(--status-yellow)) 18%, transparent);
   color: var(--tone, var(--status-yellow));
   font-size: inherit;
-  font-weight: 700;
-  line-height: 1;
+  font-weight: 600;
   white-space: nowrap;
   transition:
     color var(--status-tint),

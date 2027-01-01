@@ -619,9 +619,8 @@ async function fillText(view: Window, src: string, into: HTMLElement): Promise<v
     const text = await response.text()
     const cut = text.length > TEXT_PAGE_MAX_BYTES
     const shown = cut ? `${text.slice(0, TEXT_PAGE_MAX_BYTES)}\n\n… cut: the file is longer.` : text
-    into.textContent = response.ok
-      ? formatText(response.headers.get('content-type'), shown)
-      : `${response.status}: the file did not open.`
+    if (response.ok) into.textContent = formatText(response.headers.get('content-type'), shown)
+    else sayIn(into, `${response.status}: the file did not open.`)
     // The rest is 1 tap away: the file in a tab of its own, whole, as the browser shows it.
     if (response.ok && cut) {
       const whole = into.ownerDocument.createElement('a')
@@ -631,13 +630,20 @@ async function fillText(view: Window, src: string, into: HTMLElement): Promise<v
       whole.textContent = 'Open the whole file'
       whole.setAttribute(
         'style',
-        'display:block;padding:0 20px 96px;margin-top:-72px;font:16px/1.5 system-ui,sans-serif;color:#0091ff;text-decoration-color:rgb(0 145 255 / 0.5);text-underline-offset:0.18em',
+        'display:block;padding:0 20px 96px;margin-top:-72px;font:17px/22px system-ui,sans-serif;color:#0091ff;text-decoration-color:rgb(0 145 255 / 0.5);text-underline-offset:0.18em',
       )
       into.after(whole)
     }
   } catch (error) {
-    into.textContent = `The file did not open: ${(error as Error).message}`
+    sayIn(into, `The file did not open: ${(error as Error).message}`)
   }
+}
+
+/** Our words in place of a file's text: the size of our text, not of the file's. */
+function sayIn(into: HTMLElement, message: string): void {
+  into.style.fontSize = '17px'
+  into.style.lineHeight = '22px'
+  into.textContent = message
 }
 
 /**
@@ -701,7 +707,7 @@ async function fillMarkdown(
     const text = layer.ownerDocument.createElement('pre')
     text.setAttribute(
       'style',
-      'margin:0;padding:20px;color:#fff;font:14px/1.5 monospace;white-space:pre-wrap;height:100%;overflow:auto',
+      'margin:0;padding:20px;color:#fff;font:17px/22px monospace;white-space:pre-wrap;height:100%;overflow:auto',
     )
     text.textContent = message
     layer.append(text)

@@ -1,3 +1,15 @@
+/* 1rem is the body size of the text: 17px, and on a touch screen the size that the
+   reader has set (Dynamic Type), as on the site. */
+html {
+  font-size: 106.25%;
+}
+@media (pointer: coarse) {
+  @supports (font: -apple-system-body) {
+    html {
+      font: -apple-system-body;
+    }
+  }
+}
 * {
   box-sizing: border-box;
 }
