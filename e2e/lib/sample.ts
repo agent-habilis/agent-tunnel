@@ -140,12 +140,7 @@ export async function checkListing(page: Page, opened: (suffix: string) => Promi
   );
   assertEqual(
     links,
-    [
-      `agent-tunnel ${origin}/ _blank`,
-      `Home ${origin}/ _blank`,
-      `Docs ${origin}/docs _blank`,
-      `App ${origin}/app _blank`,
-    ],
+    [`agent-tunnel ${origin}/ _blank`, `Home ${origin}/ _blank`, `Docs ${origin}/docs _blank`, `App ${origin}/app _blank`],
     "the bar leads to the site that serves the share",
   );
   for (const to of ["/docs", "/app"]) {
