@@ -350,6 +350,7 @@ export async function buildAssets(): Promise<Assets> {
       (await Promise.all(['system.css', 'site-footer.css', 'site-features.css'].map(vendored))).join('\n'),
       CSS,
     ),
+    '/site-large-text.css': compressed(await vendored('site-large-text.css'), CSS),
     '/bar.css': compressed(await text('bar.css'), CSS),
     '/info-tip.css': compressed(await text('info-tip.css'), CSS),
     ...Object.fromEntries(icons),

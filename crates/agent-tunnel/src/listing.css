@@ -104,12 +104,28 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* The name goes as a whole when it has no room, and the mark stays: the name is
+     then a 2nd line of the box, which is cut. The ::before gives the 1st line the
+     height of the box, so the mark is in its middle. As visage's site bar. */
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  height: 44px;
+  min-width: 29px;
+  overflow: hidden;
   margin-right: auto;
   border-radius: 10px;
   color: var(--label);
+  font-size: min(1rem, 23px);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
+}
+.brand::before {
+  content: '';
+  width: 0;
+  height: 100%;
+  margin-right: -8px;
 }
 .brand svg {
   flex: none;
@@ -118,11 +134,14 @@ body {
 }
 .pill {
   display: inline-flex;
+  flex: none;
   align-items: center;
   height: 44px;
   padding: 0 12px;
   border-radius: 999px;
   color: var(--label2);
+  /* As the bars of iOS: the text stops at 23px, so the links stay on 1 line. */
+  font-size: min(1rem, 23px);
   text-decoration: none;
 }
 @media (hover: hover) {
@@ -146,12 +165,6 @@ body {
   }
   .pill {
     padding: 0 8px;
-  }
-}
-/* No room for the name: the mark alone. Its words stay for a screen reader. */
-@container (max-width: 19.9rem) {
-  .brand {
-    font-size: 0;
   }
 }
 /* A button, as visage's: a pill of the tertiary fill, a step

@@ -1,0 +1,41 @@
+/* Copied from visage's system.css, commit fa161f83c1e6108dc3f4b837770043fe542086a4. Do not edit it here. It goes when the whole new system.css comes, and the last style sheet of the page with it. */
+/* ---------- large text on a public site: start ----------
+   A reader can set a text of 53 on a phone. All text grows, but for that of the site bar, and nothing is wider
+   than the screen. None of this shows at the usual sizes. A site with rules of its own puts this after them. */
+/* the site bar, as the bars of iOS: its text stops at 23, so the links stay on 1 line */
+.sitebar-box > :is(.pill, .sitebar-name) { font-size: min(var(--size-lead), 23px); }
+.sitebar-box > .pill { flex: none; }
+/* the name goes as a whole when it has no room, and the logo stays: a second line of the box, which is cut.
+   The ::before gives the first line the height of the box, so the logo is in its middle */
+.sitebar-name { flex: 0 1 auto; flex-wrap: wrap; align-content: flex-start; height: calc(var(--bar-h) - 12px); min-width: 32px; overflow: hidden; }
+.sitebar-name::before { content: ""; width: 0; height: 100%; margin-right: calc(-1 * var(--space-2)); }
+.sitebar-name > :first-child { flex: none; }
+/* the menu of the docs grows with the text, and scrolls */
+.site-menu-panel { width: min(16rem, 100vw - 2 * var(--margin) - 2 * var(--bar-pad)); }
+.site-menu-panel .pill { height: auto; padding-block: var(--space-2); white-space: normal; overflow-wrap: anywhere; }
+.site-menu-group .pill { padding-left: calc(var(--space-3) + min(1.1rem, 24px)); }
+.site-menu > summary { display: grid; }
+/* the link that skips the bar is outside of the page box; of 3 lines, it waits a whole screen above */
+.skip-link { max-width: calc(100vw - 2 * var(--margin)); height: auto; min-height: var(--control); white-space: normal; }
+.skip-link:not(:focus-visible) { top: -100vh; }
+/* back and next: next goes under back when they do not fit beside each other, and a long title wraps */
+.pager > .btn { max-width: 100%; height: auto; min-height: var(--h); white-space: normal; }
+/* a page of less than 17 letters M: in rem, so it is a phone with large text, and no phone with the usual one */
+@container page (max-width: 16.9rem) {
+  .sitebar-box { gap: 2px; }
+  /* where a narrow phone shows the name and no logo, the logo is back */
+  .sitebar-box.sitebar-box.sitebar-box > .sitebar-name.sitebar-name > :first-child { display: block; }
+  .btn--lg, .pager > .btn { max-width: 100%; height: auto; min-height: var(--h); padding-block: var(--space-2); border-radius: calc(var(--control-lg) / 2); white-space: normal; overflow-wrap: anywhere; }
+  :is(.btn--lg, .pager > .btn) > .i { flex: none; }
+  /* the title of a hero is as large as the screen lets its longest word be */
+  .hero.hero .poster { font-size: min(4rem, 21vw); }
+  /* a field is as high as its text */
+  .field, .input { height: auto; min-height: var(--control); }
+  .field.field--wrap .mono.mono * { white-space: normal; }
+  /* a long word breaks, but not in a table, which scrolls */
+  .site > *, .article { overflow-wrap: anywhere; }
+  .site table { overflow-wrap: normal; }
+  .article :not(pre) > code { padding-inline: 2px; }
+  .article ul.features.features { grid-template-columns: minmax(0, 1fr); }
+}
+/* ---------- large text on a public site: end ---------- */

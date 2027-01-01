@@ -58,6 +58,7 @@ test('every file that starts the app goes out compressed as the browser accepts'
     '/home.js',
     '/home.css',
     '/visage.css',
+    '/site-large-text.css',
     '/bar.css',
     '/shell.js',
     '/shell.css',

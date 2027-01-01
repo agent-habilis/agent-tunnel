@@ -245,12 +245,6 @@ textarea,
     padding-inline: 8px;
   }
 }
-/* No room for the name: the mark alone. Its words stay for a screen reader. */
-@container (max-width: 19.9rem) {
-  .sitebar-name {
-    font-size: 0;
-  }
-}
 .sitebar-box > .pill {
   color: var(--text-quiet);
 }
@@ -561,12 +555,15 @@ textarea,
   margin: 0;
   color: var(--text-quiet);
   font-family: inherit;
-  font-size: var(--size-body);
+  /* As the bars of iOS: the text stops at 23px, so the page keeps the screen. */
+  font-size: min(var(--size-body), 23px);
   font-weight: 400;
   line-height: var(--line-body);
 }
 .preview-bar .btn {
+  flex: none;
   min-height: 44px;
+  font-size: min(var(--size-lead), 23px);
 }
 @keyframes preview-in {
   from {
