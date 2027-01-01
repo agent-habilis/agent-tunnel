@@ -58,6 +58,24 @@ const HONEST = [
 const NOTES = Array.from({ length: 900 }, (_, i) => `$${HONEST[i % HONEST.length]}$\n\n`).join("");
 const CASES: Record<string, string> = { ...HOSTILE, notes: NOTES };
 
+/**
+ * The files with work for many slices. Their worst frame gap is compared with
+ * all their late frames, not with a time: a slow machine makes both longer.
+ * Measured at full and at a quarter of the speed: 5 to 18 % in slices, 53 to
+ * 92 % when `SLICE_MS` of markdown/maths.ts lets all be drawn in one block.
+ */
+const MANY_SLICES = new Set(["chains", "braces", "fractions", "long", "many", "notes"]);
+const WORST_SHARE = 1 / 3;
+/** A shorter gap is fine whatever its share: a fast machine has few late frames. */
+const SHORT_MS = 200;
+/** A frame that took longer is late: work held it up. */
+const LATE_MS = 25;
+/**
+ * For every file. One formula cannot be split: those of `roots` take 100 to
+ * 200 ms on a GitHub runner, and 460 ms at a quarter of this speed.
+ */
+const HANGS_MS = 1000;
+
 type Seen = {
   math: number;
   display: number;
@@ -138,10 +156,10 @@ export default {
 
     ctx.log("hostile formulas");
     await page.evaluate(
-      `(() => { window.__gap = 0; let last = performance.now(); const tick = () => { const now = performance.now(); window.__gap = Math.max(window.__gap, now - last); last = now; requestAnimationFrame(tick) }; requestAnimationFrame(tick) })()`,
+      `(() => { window.__gaps = []; let last = performance.now(); const tick = () => { const now = performance.now(); window.__gaps.push(now - last); last = now; requestAnimationFrame(tick) }; requestAnimationFrame(tick) })()`,
     );
     for (const name of Object.keys(CASES)) {
-      await page.evaluate("window.__gap = 0");
+      await page.evaluate("window.__gaps = []");
       const from = Date.now();
       await open(name);
       // No more formulas come: each is drawn, refused, or past the limits.
@@ -159,13 +177,20 @@ export default {
         90_000,
       );
       const now = (await seen())!;
-      const gap = await page.evaluate<number>("Math.round(window.__gap)");
-      ctx.log(`${name}: ${now.math} drawn, ${now.errors} refused by KaTeX, in ${done - from} ms, worst frame gap ${gap} ms`);
+      const gaps = (await page.evaluate<number[]>("window.__gaps.map(Math.round)")).sort((a, b) => b - a);
+      const gap = gaps[0]!;
+      const busy = gaps.filter((ms) => ms > LATE_MS).reduce((sum, ms) => sum + ms, 0);
+      ctx.log(
+        `${name}: ${now.math} drawn, ${now.errors} refused by KaTeX, in ${done - from} ms, worst frame gap ${gap} of ${busy} ms`,
+      );
       assert(now.math <= 1000, `${name}: no more than the limit (${now.math})`);
       if (name === "notes") assertEqual(now.math, 900, "every ordinary formula draws");
       assertEqual(now.links, 0, `${name}: no link and no image of a formula`);
       assert(!now.wide, `${name}: the page is no wider`);
-      assert(gap < 200, `${name}: the page stays alive (worst ${gap})`);
+      assert(gap < HANGS_MS, `${name}: the page does not hang (worst ${gap} ms)`);
+      if (MANY_SLICES.has(name)) {
+        assert(gap < SHORT_MS || gap < busy * WORST_SHARE, `${name}: the work is in slices (worst ${gap} of ${busy} ms)`);
+      }
       await barSays(page, "connected");
       await inFrame(page, "win.history.back()");
       await h1Is(page, "Home");
