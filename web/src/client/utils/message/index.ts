@@ -55,8 +55,8 @@ export function savedMessage(file: string, listed: boolean): Message {
 export const WRONG_LINK: Message = {
   name: 'wrong-link',
   icon: 'unlink',
-  title: 'This address is of no share',
-  text: 'A part of the link may be missing. Ask for it again.',
+  title: 'This link does not work',
+  text: 'It may be incomplete. Ask for it again.',
   button: { label: 'Go to the app', icon: 'arrow-right', href: APP_PATH },
 }
 
