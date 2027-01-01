@@ -147,8 +147,8 @@ const TransferCard = component(function* TransferCard() {
             <h2 class="h3" id="h-transfer">
               Transfer
             </h2>
-            {/* Dim at 0, green while bytes go. */}
-            <span class="badge" id="up-rate" title="Upload" dataset={rate.value > 0 ? { hue: 'green' } : {}}>
+            {/* Dim at 0, white while bytes go. */}
+            <span class="badge" id="up-rate" title="Upload" dataset={rate.value > 0 ? { hue: 'white' } : {}}>
               <span attrs={{ 'aria-hidden': 'true' }}>↑</span>
               <Rate bytesPerSecond={rate.value} />
             </span>

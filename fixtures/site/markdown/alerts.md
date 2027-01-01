@@ -1,4 +1,4 @@
-> Look for: 5 kinds of alert, each with its own colour and icon, then a plain quote.
+> Look for: 5 kinds of alert, each with its own icon, then a plain quote.
 
 # Alerts
 

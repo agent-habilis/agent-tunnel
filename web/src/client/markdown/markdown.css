@@ -155,13 +155,20 @@ h6 {
   color: var(--label2);
 }
 
+/* A link: the words of the text, with a line. */
 a {
-  color: var(--green);
-  text-decoration: none;
+  color: var(--label);
+  text-decoration: underline;
+  text-decoration-color: var(--gray);
+  text-underline-offset: 0.18em;
 }
 
 a:hover {
-  text-decoration: underline;
+  text-decoration-color: currentColor;
+}
+
+::selection {
+  background: var(--gray2);
 }
 
 ul,
@@ -346,8 +353,20 @@ details[open] > summary {
 
 .md-alert {
   margin: 0 0 16px;
-  padding: 8px 16px;
-  border-left: 0.25em solid var(--alert);
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--bg2);
+}
+
+/* Forced colours take the ground away, and the symbol with it. */
+@media (forced-colors: active) {
+  .md-alert {
+    border: 1px solid;
+  }
+
+  .md-alert-title::before {
+    forced-color-adjust: none;
+  }
 }
 
 .md-alert > :last-child {
@@ -359,7 +378,7 @@ details[open] > summary {
   align-items: center;
   gap: var(--space-2);
   margin-bottom: 8px;
-  color: var(--alert);
+  color: var(--label);
   font-weight: 500;
 }
 
@@ -373,27 +392,22 @@ details[open] > summary {
 }
 
 .md-alert-note {
-  --alert: var(--blue);
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6.5'/%3E%3Cpath d='M8 7v4M8 5v.1'/%3E%3C/svg%3E");
 }
 
 .md-alert-tip {
-  --alert: var(--green);
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 10.5C4 9.5 3.5 8 3.5 6.5a4.5 4.5 0 0 1 9 0c0 1.5-.5 3-2 4v1h-5zM6 14h4'/%3E%3C/svg%3E");
 }
 
 .md-alert-important {
-  --alert: var(--purple);
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2.5h12v9H8l-3 2.5v-2.5H2zM8 5v3M8 9.5v.1'/%3E%3C/svg%3E");
 }
 
 .md-alert-warning {
-  --alert: var(--orange);
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2l6.5 11.5h-13zM8 6.5v3M8 11.5v.1'/%3E%3C/svg%3E");
 }
 
 .md-alert-caution {
-  --alert: var(--red);
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.2 1.5h5.6l3.7 3.7v5.6l-3.7 3.7H5.2l-3.7-3.7V5.2zM8 5v3.5M8 11v.1'/%3E%3C/svg%3E");
 }
 
@@ -674,7 +688,7 @@ details[open] > summary {
 }
 
 .md-stepper > button:focus-visible {
-  outline: 3px solid var(--green);
+  outline: 2px solid var(--label);
   outline-offset: 2px;
 }
 
@@ -704,5 +718,5 @@ details[open] > summary {
 }
 
 .md-math-error {
-  color: var(--orange);
+  color: var(--red);
 }

@@ -1,9 +1,8 @@
-/* The docs, on visage and home.css: the look of agent-gossip.com's docs, in green.
+/* The docs, on visage and home.css: the look of agent-gossip.com's docs.
    The same names and rules as in agent-inject: keep the 2 in step. A short line,
-   and the accent only for what can be pressed or says where you are. */
+   in white and grays. */
 
 :root {
-  --accent-soft: var(--accent);
   /* Where the page starts under the bar once it sticks. */
   --under-bar: calc(var(--sitebar-top) + var(--bar-h) + var(--gap));
 }
@@ -72,8 +71,8 @@
   font-weight: var(--weight-body);
 }
 .sidebar .pill[aria-current='page'] {
-  background: color-mix(in srgb, var(--accent-soft) 18%, transparent);
-  color: var(--accent-soft);
+  background: var(--fill3);
+  color: var(--text-strong);
   font-weight: 600;
 }
 .toc {
@@ -89,7 +88,7 @@
   text-decoration: none;
 }
 .toc a:hover {
-  border-color: var(--accent-soft);
+  border-color: var(--accent);
   color: var(--text-strong);
 }
 /* Inside its own scroller, which would cut an outline off. */
@@ -137,9 +136,9 @@
   font-weight: 600;
 }
 .article a:not(.btn) {
-  color: var(--accent-soft);
+  color: var(--text-strong);
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+  text-decoration-color: var(--link-line);
   text-underline-offset: 0.18em;
 }
 .article a:not(.btn):hover {
@@ -219,15 +218,25 @@
   gap: var(--space-3);
   padding: var(--space-5);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent) 32%, var(--bg));
+  background: var(--bg2);
 }
 .callout::before {
   content: '';
   width: 1.2rem;
   height: 1.2rem;
-  background: var(--accent-soft);
+  background: var(--accent);
   -webkit-mask: url('/icons/info.svg') center / contain no-repeat;
   mask: url('/icons/info.svg') center / contain no-repeat;
+}
+/* Forced colours take the 2 grounds away: the box gets a line, and the symbol the colour of the text. */
+@media (forced-colors: active) {
+  .callout {
+    border: 1px solid;
+  }
+  .callout::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
 }
 .callout > :last-child {
   margin-bottom: 0;
@@ -379,7 +388,7 @@
   padding-left: calc(var(--space-3) + 1.1rem);
 }
 .site-menu-panel .pill[aria-current] {
-  color: var(--accent-soft);
+  color: var(--text-strong);
 }
 .site-menu-panel .pill:focus-visible {
   outline-offset: -3px;
