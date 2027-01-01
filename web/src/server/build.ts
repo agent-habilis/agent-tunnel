@@ -346,7 +346,10 @@ export async function buildAssets(): Promise<Assets> {
     ...Object.fromEntries(Object.entries(chunks).map(([name, code]) => [`/${name}`, compressed(code, JS)])),
     '/home.css': compressed(await withIcons('home.css'), CSS),
     '/docs.css': compressed(await withIcons('docs.css'), CSS),
-    '/visage.css': compressed((await Promise.all(['system.css', 'site-footer.css'].map(vendored))).join('\n'), CSS),
+    '/visage.css': compressed(
+      (await Promise.all(['system.css', 'site-footer.css', 'site-features.css'].map(vendored))).join('\n'),
+      CSS,
+    ),
     '/bar.css': compressed(await text('bar.css'), CSS),
     '/info-tip.css': compressed(await text('info-tip.css'), CSS),
     ...Object.fromEntries(icons),

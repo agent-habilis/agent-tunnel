@@ -1,0 +1,23 @@
+/* Copied from visage's system.css, commit f654ed7bd383da461330e3f6d5f1a7e566604afd. Do not edit it here. It goes when the whole new system.css comes. */
+/* ---------- features of a public site (SiteFeatures in src/site-features): start ----------
+   Gray cards in a box, as far from each other as from the edge of the box. In a card the symbol and the title
+   stand at the top and the text at the bottom, so in a row the titles start on one line and the texts end on one. */
+.site-features { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); overflow-wrap: anywhere; }
+.site-features > .h2 { padding: calc(var(--pad) - var(--inset)) calc(var(--pad) - var(--inset)) 0; }
+/* 2 in a row, and 1 where the text is so large, or the box so narrow, that a title has no room */
+.site-features > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8.25rem, 50% - var(--inset) / 2)), 1fr)); gap: var(--inset); margin: 0; padding: 0; list-style: none; }
+/* 4 in a row, and a last row of 2 is as wide as the others */
+@container (min-width: 984px) {
+  .site-features > ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .site-feature:nth-child(4n + 1):nth-last-child(2), .site-feature:nth-child(4n + 2):last-child { grid-column: span 2; }
+}
+/* flex, and no size container or minimum height: in Safari on iOS a row could keep the minimum height of
+   these cards, and the text went out at the bottom */
+.site-feature { display: flex; flex-direction: column; container-type: normal; margin: 0; padding: 20px; border-radius: var(--radius-inner); background: var(--fill3); }
+.site-feature > .i-badge { box-sizing: border-box; flex: none; width: 40px; height: 40px; margin-bottom: 16px; background: var(--gray3); color: var(--label); }
+.site-feature > .i-badge > .i { width: 22px; height: 22px; }
+.site-feature > .h3 { margin: 0; font-family: var(--font-rounded); font-size: var(--type-title-3); line-height: var(--type-title-3-line); font-weight: 600; }
+.site-feature > p { margin: auto 0 0; padding-top: 4px; color: var(--text-quiet); font-size: var(--type-second); line-height: var(--type-second-line); text-wrap: pretty; }
+@media (max-width: 430px) { .site-feature { padding: 16px; } }
+@media (forced-colors: active) { .site-feature > .i-badge { border: 1px solid CanvasText; } }
+/* ---------- features of a public site: end ---------- */

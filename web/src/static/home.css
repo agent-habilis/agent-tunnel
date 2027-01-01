@@ -284,14 +284,8 @@ textarea,
 .i-reload {
   --i: url("/icons/refresh-cw.svg");
 }
-.i-film {
-  --i: url("/icons/film.svg");
-}
 .i-activity {
   --i: url("/icons/activity.svg");
-}
-.i-earth {
-  --i: url("/icons/earth.svg");
 }
 .i-terminal {
   --i: url("/icons/terminal.svg");
@@ -422,70 +416,6 @@ textarea,
 .install-head {
   display: grid;
   gap: var(--space-2);
-}
-
-/* The title of a box whose content goes almost to its edge. */
-.box-head {
-  padding: calc(var(--pad) - var(--inset)) calc(var(--pad) - var(--inset)) 0;
-}
-.features {
-  display: grid;
-  gap: var(--space-5);
-}
-/* The boxes are as far from each other as from the edge of the section. */
-.features .bento {
-  gap: var(--inset);
-}
-/* Gray, so that the titles lead. Everything starts at the top of a card, and the
-   cards of a row are as high as the highest one. Flex, and no size container: in
-   Safari on iOS the text could go out at the bottom. */
-.feature {
-  /* Not --pad: the landing page makes that one larger. */
-  --feature-pad: 20px;
-  --feature-badge: 40px;
-  --feature-badge-bg: var(--gray3);
-  --feature-gap: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  min-height: 0;
-  container-type: normal;
-  padding: var(--feature-pad);
-  border-radius: var(--radius-inner);
-  /* As the commands of Install and Pipe: visage's fill of a field. */
-  background: var(--fill3);
-}
-.feature .i-badge {
-  box-sizing: border-box;
-  width: var(--feature-badge);
-  height: var(--feature-badge);
-  margin-bottom: var(--feature-gap);
-  background: var(--feature-badge-bg);
-  color: var(--label);
-  /* A symbol of 22px: visage draws .i at 1.25em. */
-  font-size: calc(22px / 1.25);
-}
-.feature .h3 {
-  margin-bottom: var(--space-1);
-  font-size: var(--type-title-3);
-  font-weight: 600;
-  line-height: var(--type-title-3-line);
-}
-.feature-text {
-  color: var(--text-quiet);
-  font-size: var(--type-second);
-  line-height: var(--type-second-line);
-  text-wrap: pretty;
-}
-@media (max-width: 430px) {
-  .feature {
-    --feature-pad: 16px;
-  }
-}
-@media (forced-colors: active) {
-  .feature .i-badge {
-    border: 1px solid CanvasText;
-  }
 }
 
 /* Join a share: the field with its button beside it, or over it on a phone. An

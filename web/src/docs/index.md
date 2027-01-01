@@ -14,7 +14,8 @@ does 2 things:
   machine. Both have the `agent-tunnel` program.
 
 The bytes are encrypted and go peer to peer. When no direct path is possible, a
-relay carries them, still encrypted.
+relay carries them, still encrypted. This works on one machine, on a local network
+and over the internet.
 
 ## Which command
 

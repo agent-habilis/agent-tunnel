@@ -5,6 +5,7 @@
  */
 import { component } from 'visage-dom'
 import { Routing } from 'visage-router'
+import { SiteFeatures } from 'visage/site-features'
 
 import { SiteBar } from '../../components/site-bar/index.tsx'
 import { CopyButton } from '../../components/copy-button/index.tsx'
@@ -24,7 +25,7 @@ const PIPE_STEPS = [
   { label: 'Or connect a command in both directions', command: 'agent-tunnel pipe open -- some-stdio-server' },
 ]
 
-/** 8 cards in rows of 4, then 2 `wide` ones that fill a row of their own. */
+/** 8 cards at most. */
 const FEATURES = [
   { icon: 'network', title: 'Peer to peer', text: 'Data goes from the provider to the viewer. Our web server never sees it.' },
   { icon: 'lock', title: 'Encrypted', text: 'Every tunnel uses QUIC with TLS 1.3, encrypted from one end to the other.' },
@@ -36,25 +37,17 @@ const FEATURES = [
   { icon: 'folders', title: 'Folder or port', text: 'Share a folder of static files, or put a local HTTP server behind a link.' },
   { icon: 'devices', title: 'Terminal or tab', text: 'Share from the terminal with the binary, or straight from a browser tab.' },
   { icon: 'reload', title: 'Live reload', text: 'Save a file and the open pages reload. A CSS edit swaps styles in place.' },
-  { icon: 'film', title: 'Media', text: 'Audio and video can seek. A folder with no index page gets a file list.' },
-  {
-    icon: 'earth',
-    title: 'Multi-machine',
-    text: 'Works on one host, a local network or the internet, with a relay as fallback.',
-  },
   {
     icon: 'terminal',
     title: 'Pipe between agents',
     text: 'Pipe a command into one on another machine, or connect two in both directions.',
-    wide: true,
   },
   {
     icon: 'bot',
     title: 'Agent apps',
     text: 'Claude, Codex, Cursor and opencode can share their work and give you a link.',
-    wide: true,
   },
-] as const
+]
 
 /** Numbered commands, each with its copy button. */
 const steps = (items: readonly { label: string; command: string }[]) => (
@@ -105,26 +98,6 @@ const hero = (toApp: Link, toDocs: Link) => (
   </section>
 )
 
-/** One box, with a box in it for each feature. */
-const features = () => (
-  <section class="card card--flush span-12 features" id="features" attrs={{ 'aria-labelledby': 'h-features' }}>
-    <h2 class="h2 box-head" id="h-features">
-      Features
-    </h2>
-    <ul class="bento">
-      {FEATURES.map((feature) => (
-        <li class={`card feature ${'wide' in feature ? 'span-6' : 'span-3'} md-3`}>
-          <span class="i-badge" attrs={hidden}>
-            <span class={`i i-${feature.icon}`}></span>
-          </span>
-          <h3 class="h3">{feature.title}</h3>
-          <div class="feature-text">{feature.text}</div>
-        </li>
-      ))}
-    </ul>
-  </section>
-)
-
 /**
  * The landing page: the hero, then the site bar, which sticks to the top once
  * the hero is gone, then a box for each section. Its text is in divs, not
@@ -167,7 +140,7 @@ export const HomePage = component(function* HomePage() {
             <code>set -o pipefail</code>, and check the exit status first.
           </div>
         </section>
-        {features()}
+        <SiteFeatures features={FEATURES} class="span-12" />
       </main>
     </>
   )
