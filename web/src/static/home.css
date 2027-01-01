@@ -1013,6 +1013,101 @@ textarea,
   }
 }
 
+/* ---------------------------------------------------------------- large text
+   A reader can set a text 3 times as large (Dynamic Type of iOS: up to 53px).
+   Nothing then leaves its box: what does not fit beside a title goes under it,
+   and a word that can not break is capped by the width of the box. The caps
+   and the widths are above those of the usual sizes, which stay as they are. */
+.dashboard .card,
+.stop-dialog {
+  container: box / inline-size;
+}
+.stop-dialog {
+  /* The browser's own margins, which grow with the text. */
+  max-width: calc(100% - 6px - min(2em, 30px));
+  max-height: calc(100% - 6px - min(2em, 30px));
+  grid-template-columns: minmax(0, 1fr);
+}
+.dashboard .row--between {
+  flex-wrap: wrap;
+}
+.dashboard .row--between.label {
+  row-gap: 0;
+}
+.dashboard .row--between.label > :last-child {
+  margin-left: auto;
+}
+.list-frame {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dashboard .card h2.h3,
+.stop-dialog h2 {
+  font-size: min(var(--size-h3), 17cqi);
+}
+/* The question, its text and both buttons are in view together on a small phone. */
+.stop-dialog p {
+  font-size: min(var(--type-second), 10cqi);
+}
+.stop-dialog .btn {
+  font-size: min(var(--size-lead), 10cqi);
+}
+.dashboard .badge {
+  height: calc(28em / 15);
+  font-size: min(var(--type-subhead), 15cqi);
+}
+.join > .input {
+  font-size: min(var(--size-lead), 14cqi);
+}
+@container box (max-width: 11rem) {
+  .dashboard .kv {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .dashboard .kv dd {
+    margin-bottom: var(--space-2);
+    overflow: visible;
+    text-align: left;
+    white-space: normal;
+  }
+  .dashboard .card .btn,
+  .stop-dialog .btn {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: var(--h);
+    padding-block: 6px;
+    white-space: normal;
+  }
+  .dashboard .field,
+  .join > .input {
+    height: auto;
+    min-height: var(--control);
+  }
+  .dashboard .empty {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0;
+  }
+  .connection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .connection-speed {
+    text-align: left;
+  }
+  .activity-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: var(--space-1);
+  }
+  .activity-path {
+    grid-area: 2 / 1 / auto / -1;
+  }
+}
+/* A toast is 1 line, so its words grow no more than the window has room for. */
+.toast-host .toast,
+.toast-host .toast > .btn {
+  font-size: min(var(--size-lead), 6vw);
+}
+
 /* ---------------------------------------------------------------- foldables
    iPhone Duo (Safari 27.1, Viewport Segments API) and other foldables. The
    media features match only when the browser reports the fold: on a flat

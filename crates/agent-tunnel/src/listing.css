@@ -493,6 +493,63 @@ h1 {
   font-size: calc(13rem / 17);
   line-height: calc(18 / 13);
 }
+/* Large text (Dynamic Type of iOS: up to 53px). Nothing leaves its box: what does
+   not fit beside a title goes under it, and a word that can not break is capped
+   by the width of the box. The usual sizes are below the caps, and stay. */
+main {
+  container: page / inline-size;
+}
+.cards > .card {
+  container: box / inline-size;
+}
+.card-head,
+.card-foot {
+  flex-wrap: wrap;
+}
+.card-foot > :last-child {
+  margin-left: auto;
+}
+.card h2 {
+  font-size: min(calc(22rem / 17), 17cqi);
+}
+.badge {
+  height: calc(28em / 15);
+  font-size: min(calc(15rem / 17), 15cqi);
+}
+@container page (max-width: 13rem) {
+  .head {
+    flex-wrap: wrap;
+  }
+  .head > .btn {
+    height: auto;
+    min-height: 44px;
+    padding-block: 6px;
+  }
+  .files a {
+    grid-template-columns: 32px minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .name {
+    font-size: min(1rem, 15cqi);
+  }
+  .modified {
+    display: none;
+  }
+  .size {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+@container box (max-width: 11rem) {
+  .kv {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .kv dd {
+    margin-bottom: 8px;
+    text-align: left;
+  }
+}
 /* Forced colours (High Contrast of Windows) take every ground away, and these
    are drawn with their ground: they get the colour of the text beside them. */
 @media (forced-colors: active) {
