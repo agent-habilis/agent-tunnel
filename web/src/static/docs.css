@@ -136,13 +136,18 @@
   font-weight: 600;
 }
 .article a:not(.btn) {
-  color: var(--text-strong);
+  color: var(--link);
   text-decoration: underline;
   text-decoration-color: var(--link-line);
   text-underline-offset: 0.18em;
 }
 .article a:not(.btn):hover {
   text-decoration-color: currentColor;
+}
+/* The blue on the ground of a card: on --bg3 it has a contrast of 4.3 only. */
+.article a:not(.btn) code {
+  background: var(--bg2);
+  color: inherit;
 }
 
 /* ---- code ---- */

@@ -12,7 +12,9 @@
   --accent-hover: rgb(218 218 222);
   --accent-press: rgb(190 190 196);
   --focus: var(--label);
-  --link-line: var(--gray);
+  /* A link in a text, the same blue on every site, and its line. */
+  --link: var(--blue);
+  --link-line: color-mix(in srgb, var(--link) 50%, transparent);
   --selection: var(--gray2);
 }
 /* The ground shows between the outline and the control, so it is seen on a white button too. */

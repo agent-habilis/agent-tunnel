@@ -155,11 +155,12 @@ h6 {
   color: var(--label2);
 }
 
-/* A link: the words of the text, with a line. */
+/* A link, as in the docs of the site. */
 a {
-  color: var(--label);
+  --link: var(--blue);
+  color: var(--link);
   text-decoration: underline;
-  text-decoration-color: var(--gray);
+  text-decoration-color: color-mix(in srgb, var(--link) 50%, transparent);
   text-underline-offset: 0.18em;
 }
 

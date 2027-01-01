@@ -631,7 +631,7 @@ async function fillText(view: Window, src: string, into: HTMLElement): Promise<v
       whole.textContent = 'Open the whole file'
       whole.setAttribute(
         'style',
-        'display:block;padding:0 20px 96px;margin-top:-72px;font:16px/1.5 system-ui,sans-serif;color:#fff;text-decoration-color:#8e8e93;text-underline-offset:0.18em',
+        'display:block;padding:0 20px 96px;margin-top:-72px;font:16px/1.5 system-ui,sans-serif;color:#0091ff;text-decoration-color:rgb(0 145 255 / 0.5);text-underline-offset:0.18em',
       )
       into.after(whole)
     }
