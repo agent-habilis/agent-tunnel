@@ -1045,9 +1045,10 @@ textarea,
 .list-frame {
   grid-template-columns: minmax(0, 1fr);
 }
-.dashboard .card h2.h3,
+/* 5.9em is "Connections". */
+.dashboard .card :is(h2, h3).h3,
 .stop-dialog h2 {
-  font-size: min(var(--size-h3), 17cqi);
+  font-size: min(var(--size-h3), 16cqi);
 }
 /* The question, its text and both buttons are in view together on a small phone. */
 .stop-dialog p {
