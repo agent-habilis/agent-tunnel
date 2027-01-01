@@ -14,6 +14,7 @@ import { SiteBar } from '../../components/site-bar/index.tsx'
 import { StatusBadge } from '../../components/status-badge/index.tsx'
 import { Join } from '../../components/join/index.tsx'
 import { Picker } from '../../components/picker/index.tsx'
+import { openPreview, SharePreview } from '../../components/share-preview/index.tsx'
 import { changeScreen } from '../../screen.ts'
 import { confirmStop, StopDialog } from '../../components/stop-dialog/index.tsx'
 import { BARS, phase, prepare, rate, samples, sent, served, session, stop, uptimeMs, viewers, type Session } from '../../state.ts'
@@ -83,7 +84,14 @@ const LinkCard = component<{ current: Session }>(function* LinkCard(props) {
           {/* On a phone or tablet only (home.css), where the system stops a tab that is not in front. */}
           <p class="quiet keep-open">Keep this tab open and in front. The share pauses when you leave it.</p>
           <div class="row row--wrap fill-row">
-            <a id="open" class="btn btn--primary" href={current.link} target="_blank" rel="noopener">
+            <a
+              id="open"
+              class="btn btn--primary"
+              href={current.link}
+              target="_blank"
+              rel="noopener"
+              onclick={(event) => openPreview(event, current.link)}
+            >
               Open<span class="i i-arrow"></span>
             </a>
             <button id="stop" type="button" class="btn btn--danger" disabled={stopping} onclick={() => void onStop()}>
@@ -266,6 +274,7 @@ const Sharing = component<{ current: Session }>(function* Sharing(props) {
       <TransferCard />
       <ConnectionsCard />
       <ActivityCard />
+      <SharePreview />
     </div>
   )
 })

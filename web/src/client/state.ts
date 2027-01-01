@@ -181,11 +181,10 @@ let bucket = 0
 function sample(provider: Provider, started: number): void {
   const bytes = provider.takeBytesSent()
   bucket += bytes
-  viewers.value = provider.viewers
+  viewers.value = sampleViewers(provider)
   rate.value = (bytes * 1000) / SAMPLE_MS
   sent.value += bytes
   uptimeMs.value = Date.now() - started
-  sampleViewers(provider)
   if (++tick % SECONDS_PER_BAR === 0) {
     samples.value = [...samples.value.slice(1), bucket / SECONDS_PER_BAR]
     bucket = 0

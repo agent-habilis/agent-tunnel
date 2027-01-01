@@ -314,6 +314,8 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
     waiting = []
     // The sharer's dashboard names this viewer after its key: the same name here.
     setStatus({ state: 'connected', trying: false, name: viewerName(open.localId) })
+    // For the sharer's preview, which this page may be in.
+    Object.assign(window, { agentTunnelViewer: open.localId })
     sample()
     if (first) {
       frame.addEventListener('load', () => followFrame(frame))

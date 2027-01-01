@@ -41,6 +41,20 @@ const STATS_EVERY_S = 3
 
 export const viewers = signal<readonly Viewer[]>([])
 
+/** The sharer's own look at the share (components/share-preview): its viewers are no viewers. */
+export const ownViewers = {
+  /** Who the viewer in the preview is, once it is connected. */
+  source: null as (() => string | undefined) | null,
+  /** All of them in this share: the connection of a closed one lasts a little. */
+  seen: new Set<string>(),
+}
+
+/** Once more as the preview closes: it may not have lasted to the next sample. */
+export function noteOwnViewer(): void {
+  const own = ownViewers.source?.()
+  if (own) ownViewers.seen.add(own)
+}
+
 /** The address of a viewer on this network: its browser shows an mDNS name, not its IP. */
 export const HIDDEN_IP = 'IP hidden by the browser'
 
@@ -56,6 +70,7 @@ let ticks = 0
 export function resetViewers(): void {
   for (const map of [lastBytes, agents, pages, wheres]) map.clear()
   ticks = 0
+  ownViewers.seen.clear()
   viewers.value = []
 }
 
@@ -115,9 +130,11 @@ function pathText(transport: string, where: Where | undefined): string {
   return transport
 }
 
-/** 1 sample a second, from the share's sampler. */
-export function sampleViewers(provider: Provider): void {
-  const raw = JSON.parse(provider.connectionsJson()) as Raw[]
+/** 1 sample a second, from the share's sampler. Returns how many viewers there are, without the sharer's own. */
+export function sampleViewers(provider: Pick<Provider, 'viewers' | 'connectionsJson' | 'peerConnection'>): number {
+  const all = JSON.parse(provider.connectionsJson()) as Raw[]
+  noteOwnViewer()
+  const raw = all.filter((one) => !ownViewers.seen.has(one.remote))
   const open = new Set(raw.map((one) => one.id))
   for (const map of [lastBytes, wheres]) for (const id of map.keys()) if (!open.has(id)) map.delete(id)
   if (ticks++ % STATS_EVERY_S === 0) {
@@ -146,4 +163,5 @@ export function sampleViewers(provider: Provider): void {
       openedMs: one.openedMs,
     }
   })
+  return Math.max(0, provider.viewers - (all.length - raw.length))
 }
