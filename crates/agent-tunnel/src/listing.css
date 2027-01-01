@@ -530,6 +530,7 @@ h1 {
   --space-4: 16px;
   --space-6: 32px;
   --size-lead: 1rem;
+  --line-lead: calc(22 / 17);
   --radius-sm: 10px;
   --font-rounded: ui-rounded, "SF Pro Rounded", var(--font);
   width: calc(100% - 2 * var(--margin));
@@ -557,6 +558,7 @@ h1 {
   font-weight: 500;
 }
 .btn--sm {
+  --h: 32px;
   height: 32px;
   padding: 0 12px;
   font-size: 1rem;
@@ -571,6 +573,7 @@ h1 {
 .site-footer {
   --pad: 28px;
   --size-body: var(--size-lead);
+  --line-body: var(--line-lead);
   margin-top: var(--space-6);
   gap: var(--space-4);
   padding-inline: var(--space-2);
@@ -586,14 +589,24 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  min-width: 0;
 }
+.foot-links > .btn {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--h);
+  white-space: normal;
+}
+/* with very large text the name goes under the logo, and a button grows with its text */
 .habilis-link {
+  flex-wrap: wrap;
   color: inherit;
   text-decoration: none;
   border-radius: var(--radius-sm);
 }
 .habilis-link :is(.strong, .label) {
   font-size: var(--size-body);
+  line-height: var(--line-body);
 }
 .habilis-link .strong {
   font-family: var(--font-rounded);
@@ -607,6 +620,7 @@ h1 {
   display: block;
   flex: none;
   font-size: var(--size-body);
+  line-height: var(--line-body);
   width: calc(2lh + 2px);
   height: calc(2lh + 2px);
 }

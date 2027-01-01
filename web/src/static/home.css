@@ -485,6 +485,20 @@ textarea,
 .field > .icon-btn:active {
   background: color-mix(in srgb, var(--gray3), var(--label) 14%);
 }
+/* A tap just beside the circle counts too: the touch area of 44px, which our
+   copy of visage's system.css is too old to have. */
+.field > .btn {
+  position: relative;
+}
+.field > :is(.icon-btn, .btn)::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--hit));
+  height: max(100%, var(--hit));
+  transform: translate(-50%, -50%);
+}
 
 /* Where the system stops a tab that is not in front: HAND_HELD of utils/wake-lock. */
 .keep-open {
