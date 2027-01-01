@@ -61,5 +61,5 @@ test('a share in a share shows its link, and for a wrong address says so', () =>
   expect([link.textContent, link.getAttribute('href')]).toEqual(['Open this share', `${LINK}a.md#b`])
   showShareLink(document, new URL(`http://x${frame}/share/photos/`))
   expect(document.querySelector('a')).toBeNull()
-  expect(document.body.textContent).toBe('This address is of no share.')
+  expect(document.body.textContent).toBe('This address is of no share')
 })

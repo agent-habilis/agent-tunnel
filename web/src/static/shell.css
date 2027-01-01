@@ -53,42 +53,6 @@ html {
   border: 0;
 }
 
-/* In place of the viewer, where a share is opened in the page of another one
-   (utils/share-in-share): a text, and the link as the site's main button. */
-#share-link {
-  display: grid;
-  gap: 16px;
-  place-content: center;
-  justify-items: center;
-  min-height: 100%;
-  padding: 20px;
-  color: rgb(255 255 255);
-  font:
-    17px / calc(22 / 17) -apple-system,
-    BlinkMacSystemFont,
-    system-ui,
-    sans-serif;
-  text-align: center;
-}
-#share-link p {
-  margin: 0;
-}
-#share-link a {
-  display: inline-flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 20px;
-  border-radius: 999px;
-  background: rgb(255 255 255);
-  color: rgb(23 23 26);
-  font-weight: 700;
-  text-decoration: none;
-}
-#share-link a:focus-visible {
-  outline: 2px solid rgb(255 255 255);
-  outline-offset: 2px;
-}
-
 /*
  * The 1 loading ring, in the middle of what is on screen: its place and its look
  * are in shell.html, for the first paint. Here, how it comes inside a share: `.on`
@@ -124,11 +88,13 @@ html {
 }
 
 /*
- * The message when nobody answers (components/wait-sign), in the place of the
- * ring and over the empty frame. rem, as the status: the text follows the size
- * that the reader has set.
+ * A message in place of the shared page: nobody answers, or no network
+ * (components/wait-sign), and a share opened in the page of another one
+ * (utils/share-in-share). It is the empty state of the app, with the values of
+ * visage's .empty, .i-badge and .btn, and no card around it. rem, as the status:
+ * the text follows the size that the reader has set.
  */
-#wait-sign {
+.message {
   position: fixed;
   top: 0;
   left: 0;
@@ -141,10 +107,10 @@ html {
   align-content: safe center;
   justify-items: center;
   overflow: auto;
-  padding: 20px;
+  padding: 24px;
   color: rgb(255 255 255);
   font:
-    1rem / calc(22 / 17) -apple-system,
+    calc(15rem / 17) / calc(20 / 15) -apple-system,
     BlinkMacSystemFont,
     system-ui,
     sans-serif;
@@ -153,70 +119,120 @@ html {
 #wait-sign[data-sign='none'] {
   display: none;
 }
-#wait-sign :is(h1, p) {
-  margin: 0;
+.message-text {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
 }
-#wait-sign p {
+.message-icon {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: rgb(118 118 128 / 0.24);
   color: rgb(235 235 245 / 0.6);
 }
-.wait-message {
-  display: grid;
-  gap: 8px;
-  max-width: 25rem;
+.message-icon::before {
+  content: '';
+  width: 30px;
+  height: 30px;
+  background: currentColor;
+  -webkit-mask: var(--i) center / contain no-repeat;
+  mask: var(--i) center / contain no-repeat;
 }
-.wait-message h1 {
+.message-icon[data-icon='unplug'] {
+  --i: url("/icons/unplug.svg");
+}
+.message-icon[data-icon='wifi-off'] {
+  --i: url("/icons/wifi-off.svg");
+}
+.message-icon[data-icon='external-link'] {
+  --i: url("/icons/external-link.svg");
+}
+.message-icon[data-icon='unlink'] {
+  --i: url("/icons/unlink.svg");
+}
+.message :is(h1, p) {
+  margin: 0;
+}
+.message h1 {
+  font-family:
+    ui-rounded,
+    'SF Pro Rounded',
+    -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
   font-size: calc(22rem / 17);
   font-weight: 700;
   line-height: calc(28 / 22);
   text-wrap: balance;
 }
-.wait-message p {
-  text-wrap: pretty;
+.message p {
+  max-width: 40ch;
+  color: rgb(235 235 245 / 0.6);
 }
-#wait-sign button {
+.message :is(button, a) {
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
   padding: 0 20px;
   border: 0;
   border-radius: 999px;
   background: rgb(118 118 128 / 0.24);
   color: rgb(255 255 255);
-  font: inherit;
+  font-family: inherit;
+  font-size: 1rem;
   font-weight: 500;
+  line-height: calc(22 / 17);
+  text-decoration: none;
   cursor: pointer;
 }
 @media (hover: hover) {
-  #wait-sign button:hover {
+  .message button:hover {
     background: rgb(120 120 128 / 0.32);
   }
 }
-#wait-sign button:active {
+.message button:active {
   background: rgb(120 120 128 / 0.36);
+}
+/* The link is the one thing to do there: the main button. */
+.message a {
+  background: rgb(255 255 255);
+  color: rgb(23 23 26);
+  font-weight: 700;
+}
+.message :is(button, a):active {
   transform: scale(0.97);
 }
-#wait-sign button:focus-visible {
+.message :is(button, a):focus-visible {
   outline: 2px solid rgb(255 255 255);
   outline-offset: 2px;
 }
-.wait-message,
-#wait-sign button {
-  animation: wait-in 150ms linear;
+.message > * {
+  animation: message-in 150ms linear;
 }
-@keyframes wait-in {
+@keyframes message-in {
   from {
     opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wait-message,
-  #wait-sign button {
+  .message > * {
     animation: none;
   }
-  #wait-sign button:active {
+  .message :is(button, a):active {
     transform: none;
   }
 }
 @media (forced-colors: active) {
-  #wait-sign button {
-    border: 1px solid ButtonText;
+  .message :is(button, a, .message-icon) {
+    border: 1px solid CanvasText;
+  }
+  .message-icon::before {
+    background: CanvasText;
   }
 }

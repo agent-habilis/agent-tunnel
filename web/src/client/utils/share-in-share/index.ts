@@ -42,8 +42,16 @@ export function showShareLink(doc: Document, address: URL): void {
   const path = otherShare(address, address.origin)
   const page = doc.createElement('main')
   page.id = 'share-link'
-  const text = doc.createElement('p')
-  text.textContent = path === null ? 'This address is of no share.' : 'This share opens on a page of its own.'
+  page.className = 'message'
+  const text = doc.createElement('div')
+  text.className = 'message-text'
+  const icon = doc.createElement('span')
+  icon.className = 'message-icon'
+  icon.dataset['icon'] = path === null ? 'unlink' : 'external-link'
+  icon.ariaHidden = 'true'
+  const title = doc.createElement('h1')
+  title.textContent = path === null ? 'This address is of no share' : 'This share opens on a page of its own'
+  text.append(icon, title)
   page.append(text)
   if (path !== null) {
     const link = doc.createElement('a')
@@ -51,5 +59,7 @@ export function showShareLink(doc: Document, address: URL): void {
     link.textContent = 'Open this share'
     page.append(link)
   }
-  doc.body.replaceChildren(page)
+  // The page's style sheets are in its body too, and stay.
+  for (const child of [...doc.body.children]) if (child.localName !== 'link') child.remove()
+  doc.body.append(page)
 }

@@ -349,7 +349,7 @@ export async function buildAssets(): Promise<Assets> {
     // The brand badge of the site bar, as the tab's icon, on every page.
     '/favicon.svg': compressed(await text('favicon.svg'), SVG),
     '/shell.js': compressed(scripts.shell, JS),
-    '/shell.css': compressed(await text('shell.css'), CSS),
+    '/shell.css': compressed(await withIcons('shell.css'), CSS),
     // The viewer's toast: the Download of a folder.
     '/toast.css': compressed(await text('toast.css'), CSS),
     // The worker lives at `/sw.js` and controls `/share/`.

@@ -74,6 +74,16 @@ export default {
     await loaded(tab);
     await moveByScript(tab, link);
     assertEqual((await standIn(tab)).includes("Open this share"), true, "the link shows in place of a blank page");
+    assertEqual(
+      await until("its style sheet is there", () =>
+        inFrame<boolean>(
+          tab,
+          "win.getComputedStyle(doc.querySelector('#share-link')).position === 'fixed' && doc.querySelector('#wait') === null",
+        ),
+      ),
+      true,
+      "styled, and with no ring",
+    );
     assertEqual((await shellPath(tab)).startsWith(pathOf(app.link)), true, "the tab stays at the outer share");
     await inFrame(tab, "doc.querySelector('#share-link a').click()");
     await Bun.sleep(1500);
@@ -87,6 +97,6 @@ export default {
     await tab.goto(app.link);
     await loaded(tab);
     await moveByScript(tab, "/share/photos/");
-    assertEqual(await standIn(tab), "This address is of no share.", "a wrong address says so, with no link");
+    assertEqual(await standIn(tab), "This address is of no share", "a wrong address says so, with no link");
   },
 } satisfies Scenario;
