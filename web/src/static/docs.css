@@ -1,9 +1,9 @@
-/* The docs, on visage and home.css: the look of agent-gossip.com's docs, in blue.
+/* The docs, on visage and home.css: the look of agent-gossip.com's docs, in green.
    The same names and rules as in agent-inject: keep the 2 in step. A short line,
    and the accent only for what can be pressed or says where you are. */
 
 :root {
-  --accent-soft: var(--blue);
+  --accent-soft: var(--accent);
   /* Where the page starts under the bar once it sticks. */
   --under-bar: calc(var(--sitebar-top) + var(--bar-h) + var(--gap));
 }

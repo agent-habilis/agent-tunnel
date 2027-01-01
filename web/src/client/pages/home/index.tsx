@@ -79,7 +79,7 @@ const tunnels = () => <div class="hero-tunnel">{tunnelLarge()}</div>
 type Link = { href: string; onclick: (event: MouseEvent) => void }
 
 const hero = (toApp: Link, toDocs: Link) => (
-  <section class="card card--solid span-12 hero" id="overview" dataset={{ hue: 'blue' }} attrs={{ 'aria-labelledby': 'h-hero' }}>
+  <section class="card card--solid span-12 hero" id="overview" dataset={{ hue: 'green' }} attrs={{ 'aria-labelledby': 'h-hero' }}>
     <div class="hero-text">
       <h1 class="poster" id="h-hero">
         agent-

@@ -9,7 +9,9 @@
   --raised: rgb(44 44 46);
   --label: rgb(255 255 255);
   --label2: rgb(235 235 245 / 0.6);
-  --blue: rgb(0 145 255);
+  --accent: rgb(48 209 88);
+  /* Words and symbols on the accent: white is too near to it. */
+  --on-accent: var(--bg);
   --gap: 12px;
   --pad: 28px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -134,7 +136,8 @@ body {
 .btn--primary,
 .btn--primary:hover,
 .btn--primary:active {
-  background: var(--blue);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 700;
 }
 @media (hover: hover) {
@@ -146,7 +149,7 @@ body {
   background-image: linear-gradient(rgb(120 120 128 / 0.36), rgb(120 120 128 / 0.36));
 }
 .btn:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .brand-badge {
@@ -155,7 +158,8 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--blue);
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 16px;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
@@ -260,7 +264,7 @@ h1 {
   background: var(--raised);
 }
 .files a:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 /* At the start of its column: the icons and the lines between rows share 1 edge. */
@@ -270,7 +274,7 @@ h1 {
   color: var(--label2);
 }
 .files .i-folder {
-  color: var(--blue);
+  color: var(--accent);
 }
 .name {
   overflow-wrap: anywhere;
@@ -432,7 +436,7 @@ h1 {
   height: var(--v, 0%);
   min-height: min(100%, 10px);
   border-radius: 999px;
-  background: var(--blue);
+  background: var(--accent);
 }
 .card-foot {
   display: flex;
@@ -480,11 +484,11 @@ h1 {
 }
 @media (hover: hover) {
   .habilis:hover strong {
-    color: var(--blue);
+    color: var(--accent);
   }
 }
 .habilis:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .foot-links {

@@ -2,6 +2,17 @@
    out as its public site page (ideas/spikes/opus/11-agent-gossip-site.html):
    these are that page's own styles, with the content of agent-tunnel. */
 
+/* The accent of agent-tunnel, in place of visage's blue. Words on it are black:
+   white is too near to this green. */
+:root {
+  --accent: var(--green);
+  --on-accent: var(--bg);
+  --focus: var(--accent);
+}
+::selection {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
 html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--sitebar-top) + var(--bar-h) + var(--gap));
@@ -175,7 +186,7 @@ textarea,
   --i: url("/icons/circle-alert.svg");
 }
 
-/* ---- the landing page: the boxes of agent-gossip.com, in blue ---- */
+/* ---- the landing page: the boxes of agent-gossip.com, in green ---- */
 .landing {
   --pad: 32px;
 }
@@ -191,7 +202,7 @@ textarea,
   min-height: min(680px, calc(100svh - 104px));
   padding: clamp(28px, 5cqi, 64px);
   overflow: hidden;
-  background: linear-gradient(rgb(26 163 255), rgb(0 136 245));
+  background: linear-gradient(rgb(63 209 105), rgb(28 165 72));
 }
 .hero-text {
   display: grid;
@@ -221,7 +232,7 @@ textarea,
   overflow: visible;
   width: 100%;
   height: auto;
-  filter: drop-shadow(0 14px 22px rgb(0 50 110 / 0.35));
+  filter: drop-shadow(0 14px 22px rgb(0 70 25 / 0.35));
 }
 /* A blink of 0.3 s in each 16 s. The whole image of the eyes closes on the line
    through their middle, 354 of its 680: no part of the page is drawn again. */
@@ -303,8 +314,8 @@ textarea,
 }
 .feature .i-badge {
   margin-bottom: var(--space-2);
-  background: color-mix(in srgb, var(--blue) 16%, transparent);
-  color: var(--blue);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
 }
 
 /* Join a share: the field with its button beside it, or over it on a phone. An
@@ -348,8 +359,8 @@ textarea,
   min-width: 0;
   font: inherit;
 }
-/* visage's .btn:hover and .btn:active fills outrank .btn--primary, so a blue
-   button turned grey under a pointer and while pressed. This gives the blue
+/* visage's .btn:hover and .btn:active fills outrank .btn--primary, so a green
+   button turned grey under a pointer and while pressed. This gives the green
    back, under visage's layers. It can go once visage has the fix. Danger,
    below, has a rule of its own. */
 @media (hover: hover) {
@@ -581,7 +592,7 @@ textarea,
   margin-top: var(--space-2);
 }
 .transfer .bar {
-  --hue: var(--blue);
+  --hue: var(--accent);
 }
 #up-rate {
   white-space: nowrap;
@@ -889,12 +900,17 @@ textarea,
 }
 
 /* Stop sharing, on the dashboard and in its confirm: solid red under white,
-   as Open is solid blue (visage's danger is a tint, which reads as a badge).
+   as Open is solid green (visage's danger is a tint, which reads as a badge).
    .btn.btn--danger outranks visage's .btn:hover fill, so hover keeps the red
-   and gets visage's lift on top. Its label is --on-accent, as Open's: white,
+   and gets visage's lift on top. Its label is white,
    and dark under more contrast, where visage's red is lighter. A disabled
    button, by attribute or by aria, keeps visage's grey. */
 .btn.btn--danger:not([disabled], [aria-disabled='true']) {
   background-color: var(--red);
-  color: var(--on-accent);
+  color: var(--label);
+}
+@media (prefers-contrast: more) {
+  .btn.btn--danger:not([disabled], [aria-disabled='true']) {
+    color: var(--bg);
+  }
 }

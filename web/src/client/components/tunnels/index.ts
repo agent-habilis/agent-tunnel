@@ -34,11 +34,11 @@ const tunnel = (tones: Tones, size = ICON_EYES) =>
 export const tunnelMark = () =>
   svg.svg(
     { class: 'brand-mark', viewBox: BOX, attrs: HIDDEN },
-    tunnel({ arch: '#1a9cff', hole: '#071726', eyes: '#8fd0ff' }, BAR_EYES),
+    tunnel({ arch: '#34d166', hole: '#0a2113', eyes: '#a5f0bb' }, BAR_EYES),
   )
 
 /** The badge of the floating status: in white, as its fill has the colour of the state. */
-export const tunnelBadge = () => svg.svg({ viewBox: BOX, attrs: HIDDEN }, tunnel({ arch: '#fff', hole: '#071726', eyes: '#fff' }))
+export const tunnelBadge = () => svg.svg({ viewBox: BOX, attrs: HIDDEN }, tunnel({ arch: '#fff', hole: '#0a2113', eyes: '#fff' }))
 
 /**
  * The large tunnel of the hero: the icon's light look. It blinks (home.css).
@@ -46,6 +46,6 @@ export const tunnelBadge = () => svg.svg({ viewBox: BOX, attrs: HIDDEN }, tunnel
  * the browser does not draw the shadow again.
  */
 export const tunnelLarge = () => [
-  svg.svg({ class: 'tunnel', viewBox: BOX, attrs: HIDDEN }, tunnel({ arch: '#fff', hole: '#06315f', eyes: '#06315f' })),
+  svg.svg({ class: 'tunnel', viewBox: BOX, attrs: HIDDEN }, tunnel({ arch: '#fff', hole: '#0a4120', eyes: '#0a4120' })),
   svg.svg({ class: 'tunnel-eyes', viewBox: BOX, attrs: HIDDEN }, ...eyes('#fff')),
 ]

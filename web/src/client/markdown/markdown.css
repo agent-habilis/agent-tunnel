@@ -156,7 +156,7 @@ h6 {
 }
 
 a {
-  color: var(--blue);
+  color: var(--green);
   text-decoration: none;
 }
 
@@ -674,7 +674,7 @@ details[open] > summary {
 }
 
 .md-stepper > button:focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 3px solid var(--green);
   outline-offset: 2px;
 }
 

@@ -159,7 +159,7 @@
 }
 
 .status-name:focus-visible {
-  outline: 2px solid rgb(0 145 255);
+  outline: 2px solid var(--accent, rgb(48 209 88));
   outline-offset: 2px;
 }
 

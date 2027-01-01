@@ -41,7 +41,7 @@
   border: 0;
   border-radius: 50%;
   background: none;
-  color: var(--blue, rgb(0 145 255));
+  color: var(--accent, rgb(48 209 88));
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -60,10 +60,10 @@
 }
 .info-btn:hover,
 .info-btn:focus-visible {
-  color: color-mix(in srgb, var(--blue, rgb(0 145 255)) 70%, var(--label, rgb(255 255 255)));
+  color: color-mix(in srgb, var(--accent, rgb(48 209 88)) 70%, var(--label, rgb(255 255 255)));
 }
 .info-btn:focus-visible {
-  outline: 2px solid var(--focus, rgb(0 145 255));
+  outline: 2px solid var(--focus, rgb(48 209 88));
   outline-offset: 2px;
 }
 /* The tooltip, as visage's: a grey plate, its edge a hairline, no shadow. */
