@@ -347,11 +347,11 @@
   white-space: nowrap;
 }
 /* The pages of the docs, below Docs. */
-.site-menu-docs {
+.site-menu-group {
   display: grid;
   gap: 2px;
 }
-.site-menu-docs .pill {
+.site-menu-group .pill {
   padding-left: calc(var(--space-3) + 1.1rem);
 }
 .site-menu-panel .pill[aria-current] {

@@ -15,8 +15,8 @@ export type DocLink = { href: string; title: string; open: boolean }
 export const SiteMenu = component<{ pages: DocLink[] }>(function* SiteMenu(props) {
   const routing = this.inject(Routing)
   const base = routing.href(home).replace(/\/$/, '')
-  const link = (href: string, title: string, attrs: Record<string, string> = {}) => (
-    <a class="pill" href={href} attrs={attrs}>
+  const link = (href: string, title: string, open = false) => (
+    <a class="pill" href={href} attrs={open ? { 'aria-current': 'page' } : {}}>
       {title}
     </a>
   )
@@ -51,9 +51,9 @@ export const SiteMenu = component<{ pages: DocLink[] }>(function* SiteMenu(props
         }}
       >
         {link(routing.href(home), 'Home')}
-        {link(routing.href(docs), 'Docs', { id: 'menu-docs' })}
-        <div class="site-menu-docs" attrs={{ role: 'group', 'aria-labelledby': 'menu-docs' }}>
-          {props.pages.map(({ href, title, open }) => link(href, title, open ? { 'aria-current': 'page' } : {}))}
+        {link(routing.href(docs), 'Docs')}
+        <div class="site-menu-group" attrs={{ role: 'group', 'aria-label': 'Docs' }}>
+          {props.pages.map(({ href, title, open }) => link(href, title, open))}
         </div>
         {link(routing.href(app), 'App')}
       </div>
