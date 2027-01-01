@@ -64,7 +64,7 @@ Open the link in another browser, or on another device.
 
 <!-- /steps -->
 
-> [!NOTE]
+> [!WARNING]
 > Keep the tab open: it is the server of what it shares. You can move between
 > Home, Docs and App in that tab, and the share stays on.
 

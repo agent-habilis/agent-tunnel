@@ -44,7 +44,7 @@ The target is written as in `docker run -p`. The host defaults to `localhost`.
 | `box.lan:8080`   | A server on another machine      |
 | `[::1]:3000`     | This machine, by an IPv6 address |
 
-> [!NOTE]
+> [!WARNING]
 > `port` forwards every path, also `/.env`. Your server decides what it returns.
 
 ## What a shared server can do

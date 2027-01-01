@@ -32,7 +32,7 @@ relay carries them, still encrypted.
 A share or a pipe lives as long as the process or the browser tab that made it.
 Stop it, and the link stops working. There is no copy on a server.
 
-> [!NOTE]
+> [!WARNING]
 > Anyone who has the link can open the share while it runs. Give it only to the
 > people it is for, and never share a folder that holds secrets.
 

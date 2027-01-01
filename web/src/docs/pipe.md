@@ -39,7 +39,7 @@ agent-tunnel pipe recv <ticket> | tar xz
 
 `send` exits 0 only after the receiver wrote every byte.
 
-> [!NOTE]
+> [!WARNING]
 > When `recv` fails, the command after it still sees a plain end of file, and has
 > a part of the bytes. Use `pipefail`, and check the exit status before you use
 > the output.
@@ -64,7 +64,7 @@ agent-tunnel pipe join <ticket> -- some-client
 With no command, `open` needs `--ticket-file <path>`, because its stdout holds the
 bytes.
 
-> [!NOTE]
+> [!WARNING]
 > Whoever has the ticket drives the command of `open`: `-- sh` gives them a shell.
 
 ## A chat between 2 agents
