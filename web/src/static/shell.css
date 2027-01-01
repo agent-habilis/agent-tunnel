@@ -41,6 +41,42 @@ html {
   border: 0;
 }
 
+/* In place of the viewer, where a share is opened in the page of another one
+   (utils/share-in-share): a text, and the link as the site's main button. */
+#share-link {
+  display: grid;
+  gap: 16px;
+  place-content: center;
+  justify-items: center;
+  min-height: 100%;
+  padding: 20px;
+  color: rgb(255 255 255);
+  font:
+    17px / calc(22 / 17) -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  text-align: center;
+}
+#share-link p {
+  margin: 0;
+}
+#share-link a {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: rgb(255 255 255);
+  color: rgb(23 23 26);
+  font-weight: 700;
+  text-decoration: none;
+}
+#share-link a:focus-visible {
+  outline: 2px solid rgb(255 255 255);
+  outline-offset: 2px;
+}
+
 /*
  * The 1 loading ring, in the middle of what is on screen. `.on` shows it, after a
  * moment. It turns and fades in the browser's compositor, so it stays fluid

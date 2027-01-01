@@ -41,6 +41,12 @@ const FRAME_URL = new RegExp(`^${FRAME_PREFIX}([^/]+)/([0-9a-f]+)(/.*)?$`)
 /** A hash is base64url. The version byte of the ticket makes its first character a letter, never `-` or `_`. */
 const HASH = /^[A-Za-z][\w-]*$/
 
+/** The shortest ticket, with no relay: 39 bytes in base64url (crates/agent-tunnel-proto/src/ticket.rs). */
+const HASH_MIN = 52
+
+/** How a ticket of `agent-tunnel pipe` starts (pipe_ticket.rs). */
+const PIPE_PREFIX = 'pipe_'
+
 export type ShellRoute = {
   hash: string
   /** The path below the site root, starting with `/`. */
@@ -93,6 +99,35 @@ export function sitePath(hash: string, frame: string, path = '/'): string {
 export function shellLinkFor(frameUrl: URL): string | null {
   const site = siteRequest(frameUrl)
   return site && shellPath(site.hash, site.path + frameUrl.hash)
+}
+
+/**
+ * The shell path of the share that `url`, an address in a page of a share, is a
+ * link of, or `null` if it is none. The page can have it as it is, `/share/<hash>/`,
+ * or below its own frame. Only an address of `origin` with the hash of a real
+ * ticket: a shared site can have a `/share/photos/` of its own.
+ */
+export function otherShare(url: URL, origin: string): string | null {
+  if (url.origin !== origin) return null
+  const own = siteRequest(url)
+  return shareAt(own ? below(own, url) : url)
+}
+
+/** The link of the innermost share that `url` names: by its shell path, or by its frame. */
+function shareAt(url: URL): string | null {
+  const site = siteRequest(url)
+  if (site) return shareAt(below(site, url)) ?? linkOf(site.hash, site.path + url.hash)
+  const shell = shellRoute(url.pathname)
+  return shell && linkOf(shell.hash, shell.path + url.search + url.hash)
+}
+
+/** The address that the site of a frame has for `url`. */
+function below(site: SiteRequest, url: URL): URL {
+  return new URL(url.origin + site.path + url.hash)
+}
+
+function linkOf(hash: string, path: string): string | null {
+  return hash.length < HASH_MIN || hash.startsWith(PIPE_PREFIX) ? null : shellPath(hash, path)
 }
 
 /**

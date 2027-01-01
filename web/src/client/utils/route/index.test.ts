@@ -5,6 +5,7 @@ import {
   frameUrlFor,
   isShellOf,
   newFrameId,
+  otherShare,
   shellLinkFor,
   shellPath,
   shellRoute,
@@ -135,4 +136,43 @@ test('the name of a file from its path', () => {
   expect(fileName('/a/caf%C3%A9.md?x=/y')).toBe('café.md')
   expect(fileName('/100%.md')).toBe('100%.md')
   expect(fileName('/a/')).toBe('')
+})
+
+/** As long as a real one. */
+const INNER = `A${'b'.repeat(51)}`
+
+test('a link of another share, in a page of a share, is its shell path', () => {
+  for (const url of [
+    `http://x/share/${INNER}/`,
+    // As the frame has it, and below one more share.
+    `http://x/share/_site/${HASH}/${FRAME}/share/${INNER}/`,
+    `http://x/share/_site/${HASH}/${FRAME}/share/_site/${HASH}/${FRAME}/share/${INNER}/`,
+    // The address of its frame.
+    `http://x/share/_site/${HASH}/${FRAME}/share/_site/${INNER}/${FRAME}/`,
+  ])
+    expect(otherShare(new URL(url), 'http://x'), url).toBe(`/share/${INNER}/`)
+  expect(otherShare(new URL(`http://x/share/${INNER}`), 'http://x')).toBe(`/share/${INNER}/`)
+  expect(otherShare(new URL(`http://x/share/_site/${HASH}/${FRAME}/share/${INNER}/a/b.md?c=d#e`), 'http://x')).toBe(
+    `/share/${INNER}/a/b.md?c=d#e`,
+  )
+})
+
+test('no other address is the link of another share', () => {
+  for (const url of [
+    `http://y/share/${INNER}/`,
+    `https://x/share/${INNER}/`,
+    `javascript:location='/share/${INNER}/'`,
+    `data:text/html,/share/${INNER}/`,
+    'http://x/share/',
+    // A page of the shared site itself.
+    'http://x/share/photos/',
+    `http://x/share/_site/${HASH}/${FRAME}/share/photos/`,
+    `http://x/share/_site/${INNER}/${FRAME}/docs/`,
+    `http://x/docs/share/${INNER}/`,
+    `http://x//y/share/${INNER}/`,
+    `http://x/share/${INNER}%2F..%2F/`,
+    `http://x/share/pipe_${INNER}/`,
+    `http://x/?/share/${INNER}/`,
+  ])
+    expect(otherShare(new URL(url), 'http://x'), url).toBeNull()
 })
