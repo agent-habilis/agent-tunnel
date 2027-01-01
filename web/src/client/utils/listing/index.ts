@@ -75,7 +75,7 @@ export function renderListing(path: string, entries: readonly ListEntry[], optio
   const empty = rows.length === 0 ? ['<li class="empty">This folder is empty</li>'] : []
   return [
     '<!DOCTYPE html>',
-    '<html lang="en">',
+    '<html lang="en" style="color-scheme:dark;background:#000">',
     '<head>',
     '<meta charset="utf-8">',
     // Dark from the first byte, before the stylesheet: no white between pages.
