@@ -340,20 +340,25 @@
   /* Over running text: the thin glass of the bar lets too much of it through. */
   background: var(--glass-fill-thick);
 }
+.site-menu-panel .pill {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+}
+/* The pages of the docs, below Docs. */
+.site-menu-docs {
+  display: grid;
+  gap: 2px;
+}
+.site-menu-docs .pill {
+  padding-left: calc(var(--space-3) + 1.1rem);
+}
 .site-menu-panel .pill[aria-current] {
   color: var(--accent-soft);
 }
 .site-menu-panel .pill:focus-visible {
   outline-offset: -3px;
-}
-.site-menu-panel .eyebrow {
-  padding: var(--space-2) var(--space-3) var(--space-1);
-}
-.site-menu-panel .rule {
-  height: 1px;
-  margin: var(--space-2) var(--space-3);
-  border: 0;
-  background: var(--label3);
 }
 @media (max-width: 720px) {
   .docs {
