@@ -19,9 +19,10 @@ const NAME: &AsciiSet = &NON_ALPHANUMERIC
 /// The page's stylesheet, inline: the page loads nothing else.
 const CSS: &str = include_str!("listing.css");
 
-/// The bar over the page: agent-tunnel's badge and name, and its GitHub, as
-/// the web app's bar. A new tab: GitHub is not shown in a frame.
-const BAR: &str = "<header class=\"bar\"><nav class=\"bar-box\"><span class=\"brand\"><span class=\"brand-badge\"><span class=\"i i-tram\"></span></span>agent-tunnel</span><a class=\"btn\" href=\"https://github.com/agent-habilis/agent-tunnel\" target=\"_blank\" rel=\"noopener\">GitHub</a></nav></header>";
+/// The site's bar: the brand, Home, Docs and App, which is the open one, as
+/// this page is a share. From the root of the host that serves the page, and
+/// each in a new tab: out of the frame, and a download that runs here goes on.
+const BAR: &str = "<header class=\"bar\"><nav class=\"bar-box\" aria-label=\"Main\"><a class=\"brand\" href=\"/\" target=\"_blank\" rel=\"noopener noreferrer\"><svg viewBox=\"206 172 612 680\" aria-hidden=\"true\"><path d=\"M206 478a306 306 0 0 1 612 0V780a72 72 0 0 1-72 72H278a72 72 0 0 1-72-72Z\" fill=\"#34d166\"/><path d=\"M322 478a190 190 0 0 1 380 0V852H322Z\" fill=\"#0a2113\"/><circle cx=\"427\" cy=\"522.625\" r=\"53.125\" fill=\"#a5f0bb\"/><circle cx=\"597\" cy=\"522.625\" r=\"53.125\" fill=\"#a5f0bb\"/></svg>agent-tunnel</a><a class=\"pill\" href=\"/\" target=\"_blank\" rel=\"noopener noreferrer\">Home</a><a class=\"pill\" href=\"/docs\" target=\"_blank\" rel=\"noopener noreferrer\">Docs</a><a class=\"pill\" href=\"/app\" target=\"_blank\" rel=\"noopener noreferrer\" aria-current=\"true\">App</a></nav></header>";
 
 /// The connection, as the dashboard's Status and Transfer cards show a share.
 /// On the page from its first paint, so they do not come in after the rows:

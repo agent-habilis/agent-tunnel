@@ -35,6 +35,15 @@ const FOOT =
   '<footer class="foot"><a class="habilis" href="https://agent-habilis.com" target="_blank" rel="noopener noreferrer"><svg class="habilis-logo" viewBox="0 0 16 16" role="img" aria-label="agent-habilis"><rect width="16" height="16" rx="3.5" fill="#414141"/><rect x="2" y="2" width="4" height="12" rx="0.75" fill="#fefefe"/><path d="M10 7h2v1h-2zM9 8h4v1h-4zM7 9h7v1h-7zM10 10h2v1h-2zM13 10h1v1h-1zM10 11h2v1h-2zM9 12h1v1h-1zM12 12h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1z" fill="#b8b8b8" shape-rendering="crispEdges"/></svg><span class="habilis-text"><strong>agent-habilis</strong><span>primitives for agents</span></span></a><nav class="foot-links" aria-label="agent-habilis"><a class="btn btn--sm" href="https://agent-gossip.com" target="_blank" rel="noopener noreferrer">agent-gossip</a><a class="btn btn--sm" href="https://github.com/agent-habilis/agent-graph" target="_blank" rel="noopener noreferrer">agent-graph</a><a class="btn btn--sm" href="https://github.com/agent-habilis/agent-inject" target="_blank" rel="noopener noreferrer">agent-inject</a></nav></footer>'
 
 /**
+ * The site's bar (components/site-bar): the brand, Home, Docs and App, which is
+ * the open one, as this page is a share. From the root of the host that serves
+ * the page, and each in a new tab: out of the frame, and a download that runs
+ * here goes on.
+ */
+const BAR =
+  '<header class="bar"><nav class="bar-box" aria-label="Main"><a class="brand" href="/" target="_blank" rel="noopener noreferrer"><svg viewBox="206 172 612 680" aria-hidden="true"><path d="M206 478a306 306 0 0 1 612 0V780a72 72 0 0 1-72 72H278a72 72 0 0 1-72-72Z" fill="#34d166"/><path d="M322 478a190 190 0 0 1 380 0V852H322Z" fill="#0a2113"/><circle cx="427" cy="522.625" r="53.125" fill="#a5f0bb"/><circle cx="597" cy="522.625" r="53.125" fill="#a5f0bb"/></svg>agent-tunnel</a><a class="pill" href="/" target="_blank" rel="noopener noreferrer">Home</a><a class="pill" href="/docs" target="_blank" rel="noopener noreferrer">Docs</a><a class="pill" href="/app" target="_blank" rel="noopener noreferrer" aria-current="true">App</a></nav></header>'
+
+/**
  * 1 row of the card: an icon, the name, and when it changed and its size, if
  * known. A file opens in a tab of its own, where the browser shows it as it
  * shows any file; a folder opens in place.
@@ -76,7 +85,7 @@ export function renderListing(path: string, entries: readonly ListEntry[], optio
     `<style>${css}</style>`,
     '</head>',
     '<body>',
-    '<header class="bar"><nav class="bar-box"><span class="brand"><span class="brand-badge"><span class="i i-tram"></span></span>agent-tunnel</span><a class="btn" href="https://github.com/agent-habilis/agent-tunnel" target="_blank" rel="noopener">GitHub</a></nav></header>',
+    BAR,
     '<main>',
     // The viewer zips the folder in the browser at a click (utils/folder-zip).
     `<div class="head"><h1>${title}</h1><button class="btn btn--primary" type="button" data-agent-tunnel-download>Download</button></div>`,

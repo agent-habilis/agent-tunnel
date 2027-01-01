@@ -9,20 +9,27 @@
   --raised: rgb(44 44 46);
   --label: rgb(255 255 255);
   --label2: rgb(235 235 245 / 0.6);
-  --accent: rgb(48 209 88);
-  /* Words and symbols on the accent: white is too near to it. */
-  --on-accent: var(--bg);
+  /* White and grays, as the site: its green is only in the mark, and where it says a state. */
+  --accent: var(--label);
+  --on-accent: rgb(23 23 26);
+  /* The margin of the page, and the gap between its parts: the site's. */
+  --margin: 20px;
   --gap: 12px;
   --pad: 28px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 @media (max-width: 639px) {
   :root {
+    --margin: 16px;
+    --gap: 10px;
     --pad: 20px;
   }
 }
 * {
   box-sizing: border-box;
+}
+::selection {
+  background: rgb(99 99 102);
 }
 /* The page is at least the screen: the footer is at its end, or lower. */
 body {
@@ -44,9 +51,6 @@ body {
   -webkit-mask: var(--icon) center / contain no-repeat;
   mask: var(--icon) center / contain no-repeat;
 }
-.i-tram {
-  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='16' height='16' x='4' y='3' rx='2'/%3E%3Cpath d='M4 11h16'/%3E%3Cpath d='M12 3v8'/%3E%3Cpath d='m8 19-2 3'/%3E%3Cpath d='m18 22-2-3'/%3E%3Cpath d='M8 15h.01'/%3E%3Cpath d='M16 15h.01'/%3E%3C/svg%3E");
-}
 .i-folder {
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/%3E%3C/svg%3E");
 }
@@ -56,60 +60,84 @@ body {
 .i-up {
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m14 9-5-5-5 5'/%3E%3Cpath d='M20 20h-7a4 4 0 0 1-4-4V4'/%3E%3C/svg%3E");
 }
-/* The bar: a capsule of dark glass with a rim of light, over the page as it scrolls. */
+/* The site's bar (web/src/client/components/site-bar), part for part, so that
+   nothing moves between the site and this page: a capsule of dark glass over
+   the page as it scrolls, with the brand, Home, Docs and App. */
 .bar {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: var(--gap) var(--gap) 0;
+  padding: var(--gap) var(--margin) 0;
 }
 .bar-box {
-  position: relative;
   display: flex;
   align-items: center;
+  gap: 8px;
   max-width: 1200px;
-  min-height: 56px;
+  height: 56px;
   margin: 0 auto;
   padding: 6px 6px 6px 16px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 64%, transparent);
-  -webkit-backdrop-filter: blur(12px) saturate(200%);
-  backdrop-filter: blur(12px) saturate(200%);
+  background: rgb(28 28 30 / 0.64);
   box-shadow:
-    inset 0 1px 2px rgb(255 255 255 / 0.06),
-    inset 0 -1px 2px rgb(255 255 255 / 0.04);
-}
-.bar-box::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
-  background: linear-gradient(
-    to bottom,
-    rgb(255 255 255 / 0.18),
-    rgb(255 255 255 / 0.07) 30%,
-    rgb(255 255 255 / 0.06) 70%,
-    rgb(255 255 255 / 0.1)
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
-  pointer-events: none;
+    inset 0 0 0 0.5px rgb(235 235 245 / 0.16),
+    inset 0 1px 0 rgb(235 235 245 / 0.16);
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-right: auto;
+  border-radius: 10px;
+  color: var(--label);
   font-weight: 600;
+  text-decoration: none;
   white-space: nowrap;
 }
-/* The bar's button, as visage's: a pill of the tertiary fill, a step
+.brand svg {
+  flex: none;
+  width: 29px;
+  height: 32px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--label2);
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .pill:hover {
+    background: rgb(118 118 128 / 0.18);
+    color: var(--label);
+  }
+}
+.pill:active,
+.pill[aria-current] {
+  background: rgb(118 118 128 / 0.24);
+}
+.pill[aria-current] {
+  color: var(--label);
+  font-weight: 600;
+}
+/* The name and the 3 links on 1 line of a phone. */
+@media (max-width: 430px) {
+  .bar-box {
+    gap: 4px;
+  }
+  .pill {
+    padding: 0 8px;
+  }
+}
+/* No room for the name: the mark alone. Its words stay for a screen reader. */
+@media (max-width: 369px) {
+  .brand {
+    font-size: 0;
+  }
+}
+/* A button, as visage's: a pill of the tertiary fill, a step
    lighter under a pointer, darker while pressed. */
 .btn {
   display: inline-flex;
@@ -131,40 +159,37 @@ body {
 .btn:active {
   background: rgb(120 120 128 / 0.36);
 }
-/* The page's 1 action: visage's primary, the accent with a bold label, and
-   the same light over it under a pointer and while pressed. */
-.btn--primary,
-.btn--primary:hover,
-.btn--primary:active {
+/* The page's 1 action: white with a bold label, and darker under a pointer
+   and while pressed. */
+.btn--primary {
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
 }
 @media (hover: hover) {
   .btn--primary:hover {
-    background-image: linear-gradient(rgb(235 235 245 / 0.16), rgb(235 235 245 / 0.16));
+    background: rgb(218 218 222);
   }
 }
 .btn--primary:active {
-  background-image: linear-gradient(rgb(120 120 128 / 0.36), rgb(120 120 128 / 0.36));
+  background: rgb(190 190 196);
 }
-.btn:focus-visible {
+.btn:focus-visible,
+.brand:focus-visible,
+.pill:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.brand-badge {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 16px;
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .bar-box {
+    background: none;
+    -webkit-backdrop-filter: blur(4px) contrast(0.716) brightness(0.552) saturate(1.22);
+    backdrop-filter: blur(4px) contrast(0.716) brightness(0.552) saturate(1.22);
+  }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .bar-box {
-    background: var(--bg);
+    background: var(--card);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -173,9 +198,9 @@ body {
 main {
   flex: 1;
   width: 100%;
-  max-width: 1200px;
+  max-width: calc(1200px + 2 * var(--margin));
   margin: 0 auto;
-  padding: var(--gap) var(--gap) 0;
+  padding: var(--gap) var(--margin) 0;
 }
 /* The title, and the Download of the folder at its end. The viewer zips the
    folder in the browser: the page has no script of its own. */
@@ -195,8 +220,9 @@ main {
   cursor: pointer;
 }
 .btn:disabled {
+  background: rgb(118 118 128 / 0.24);
+  color: var(--label2);
   cursor: default;
-  opacity: 0.7;
 }
 h1 {
   margin: 0;
@@ -272,9 +298,6 @@ h1 {
   justify-self: start;
   font-size: 20px;
   color: var(--label2);
-}
-.files .i-folder {
-  color: var(--accent);
 }
 .name {
   overflow-wrap: anywhere;
@@ -384,7 +407,10 @@ h1 {
   flex-direction: column;
 }
 /* The rate, in a badge, with an arrow for its way: down, what this viewer
-   receives. Dim at 0, green while bytes come (the viewer sets the tone). */
+   receives. Dim at 0, white while bytes come (the viewer sets the tone). */
+.rate[data-tone='ok'] {
+  --hue: var(--label);
+}
 .rate {
   font-variant-numeric: tabular-nums;
 }
@@ -454,9 +480,9 @@ h1 {
   justify-content: space-between;
   gap: 16px;
   width: 100%;
-  max-width: 1200px;
+  max-width: calc(1200px + 2 * var(--margin));
   margin: 32px auto 0;
-  padding: var(--pad) calc(var(--gap) + 8px) calc(20px + env(safe-area-inset-bottom));
+  padding: var(--pad) calc(var(--margin) + 8px) calc(20px + env(safe-area-inset-bottom));
 }
 .habilis {
   display: flex;
@@ -484,7 +510,8 @@ h1 {
 }
 @media (hover: hover) {
   .habilis:hover strong {
-    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
   }
 }
 .habilis:focus-visible {
