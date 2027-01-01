@@ -44,7 +44,7 @@ test('text has no NUL, and not the packets of a video', () => {
 })
 
 test('a code file of a folder is plain text, whole, and never sniffed', async () => {
-  for (const name of ['main.rs', 'app.ts', 'Makefile', 'lib.js', 's.css']) {
+  for (const name of ['main.go', 'app.ts', 'Makefile', 'lib.js', 's.css']) {
     const long = bytes('x'.repeat(5000))
     const shown = await codeAsText(name, answer(name, [bytes('<b>é</b>'), long, long]))
     expect(shown.headers.get('content-type'), name).toBe('text/plain; charset=utf-8')
@@ -52,7 +52,7 @@ test('a code file of a folder is plain text, whole, and never sniffed', async ()
     expect(isPlainText(shown)).toBe(true)
     expect(await shown.text()).toBe(`<b>é</b>${'x'.repeat(10_000)}`)
   }
-  expect(await (await codeAsText('empty.rs', answer('empty.rs', []))).text()).toBe('')
+  expect(await (await codeAsText('empty.go', answer('empty.go', []))).text()).toBe('')
 })
 
 test('a file that is not text stays as it came, every byte of it', async () => {
@@ -66,11 +66,11 @@ test('a file that is not text stays as it came, every byte of it', async () => {
 
 test('a server behind port, a part, a download and other files are left alone', async () => {
   const port = new Response('a', { headers: { 'content-type': 'application/octet-stream' } })
-  expect(await codeAsText('main.rs', port)).toBe(port)
-  const part = answer('main.rs', [bytes('a')], {}, 206)
-  expect(await codeAsText('main.rs', part)).toBe(part)
-  const download = answer('main.rs', [bytes('a')], { 'content-disposition': 'attachment' })
-  expect(await codeAsText('main.rs', download)).toBe(download)
+  expect(await codeAsText('main.go', port)).toBe(port)
+  const part = answer('main.go', [bytes('a')], {}, 206)
+  expect(await codeAsText('main.go', part)).toBe(part)
+  const download = answer('main.go', [bytes('a')], { 'content-disposition': 'attachment' })
+  expect(await codeAsText('main.go', download)).toBe(download)
   const zip = answer('a.zip', [bytes('a')])
   expect(await codeAsText('a.zip', zip)).toBe(zip)
 })
@@ -83,7 +83,7 @@ test('a cancel reaches the tunnel', async () => {
       cancelled = true
     },
   })
-  const shown = await codeAsText('a.rs', new Response(body, { headers: { [MODE_HEADER]: 'live' } }))
+  const shown = await codeAsText('a.go', new Response(body, { headers: { [MODE_HEADER]: 'live' } }))
   await shown.body!.cancel()
   expect(cancelled).toBe(true)
 })

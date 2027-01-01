@@ -5,19 +5,19 @@ import type { Scenario } from "../lib/scenario";
 import { h1Is, inFrame, tap } from "../lib/viewer";
 import { assertEqual, until } from "../lib/wait";
 
-const CODE = 'fn main() {\n    println!("<b>é</b>");\n}\n';
+const CODE = 'func main() {\n    println("<b>é</b>")\n}\n';
 const VIDEO = new Uint8Array(50 * 188).fill(0xff);
 for (let at = 0; at < VIDEO.length; at += 188) VIDEO[at] = 0x47;
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"></head><body><h1>Code</h1>
-<p><a id="code" href="main.rs">code</a></p><p><a id="video" href="clip.ts">video</a></p></body></html>`;
+<p><a id="code" href="main.go">code</a></p><p><a id="video" href="clip.ts">video</a></p></body></html>`;
 
 /** A code file is text wherever it is opened; a video with the same ending is saved. */
 export default {
   name: "folder-code",
   checks: "a code file of a folder opens as text, in place, by its link and in a tab; a video .ts is saved",
   async run(ctx) {
-    const site = ctx.folder("site", { "index.html": PAGE, "main.rs": CODE, Makefile: "all:\n\techo hi\n" });
+    const site = ctx.folder("site", { "index.html": PAGE, "main.go": CODE, Makefile: "all:\n\techo hi\n" });
     writeFileSync(join(site, "clip.ts"), VIDEO);
     const saves = join(ctx.dir, "saves");
     mkdirSync(saves);
@@ -28,7 +28,7 @@ export default {
 
     ctx.log("by its link");
     for (const [name, text] of [
-      ["main.rs", CODE],
+      ["main.go", CODE],
       ["Makefile", "all:\n\techo hi\n"],
     ] as const) {
       await page.goto(new URL(name, provider.link).href);
@@ -51,12 +51,12 @@ export default {
 
     ctx.log("the file itself, in a tab");
     await inFrame(page, `win.open(${JSON.stringify(frame)}, '_blank', 'noopener') && null`);
-    const tab = await chrome.openedPage("/main.rs");
-    await until("the tab shows the code", () => tab.evaluate<boolean>("document.body?.innerText.includes('fn main()')"));
+    const tab = await chrome.openedPage("/main.go");
+    await until("the tab shows the code", () => tab.evaluate<boolean>("document.body?.innerText.includes('func main()')"));
     assertEqual(await tab.evaluate<string>("document.contentType"), "text/plain", "the type in the tab");
 
     ctx.log("a page that loads it gets the type of the provider");
-    const type = await inFrame<string>(page, "win.fetch('main.rs').then((answer) => answer.headers.get('content-type'))");
+    const type = await inFrame<string>(page, "win.fetch('main.go').then((answer) => answer.headers.get('content-type'))");
     assertEqual(type, "application/octet-stream", "the type for a fetch");
     assertEqual(readdirSync(saves), [], "nothing is saved so far");
 
