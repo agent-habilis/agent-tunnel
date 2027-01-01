@@ -12,9 +12,9 @@ const HIDDEN = { 'aria-hidden': 'true', focusable: 'false' }
 /** Around the tunnel, edge to edge. */
 const BOX = '206 172 612 680'
 
-const eye = (x: number, fill: string) => svg.rect({ x, y: 462.8, width: 68, height: 126.4, rx: 34, fill })
+const eye = (cx: number, fill: string) => svg.circle({ cx, cy: 526, r: 49.2, fill })
 
-const eyes = (fill: string) => [eye(403, fill), eye(553, fill)]
+const eyes = (fill: string) => [eye(433.2, fill), eye(590.8, fill)]
 
 const tunnel = (tones: Tones) =>
   svg.g(
