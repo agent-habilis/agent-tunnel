@@ -68,9 +68,11 @@ WebRTC session is possible, the relay carries the tunnel.
 ## Installation
 
 ```sh
-# From source
-cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel
+brew install agent-habilis/tap/agent-tunnel
 ```
+
+All ways to install, with a prebuilt binary or from source:
+https://agent-tunnel.net/docs/getting-started#install.
 
 To share from a browser tab, there is nothing to install: open
 https://agent-tunnel.net/app.

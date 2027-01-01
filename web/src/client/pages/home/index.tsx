@@ -14,7 +14,7 @@ import { app, docs } from '../../routes.tsx'
 import { screenLink } from '../../screen.ts'
 
 const STEPS = [
-  { label: 'Install the binary', command: 'cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel' },
+  { label: 'Install the binary', command: 'brew install agent-habilis/tap/agent-tunnel' },
   { label: 'Share a folder of static files', command: 'agent-tunnel folder ./site' },
   { label: 'Or share a local HTTP server', command: 'agent-tunnel port 3000' },
 ]

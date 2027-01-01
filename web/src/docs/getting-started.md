@@ -5,19 +5,80 @@ description: Install agent-tunnel, share a folder, and open the link on another 
 
 # Getting started
 
-From nothing to a page that is open on another device.
+From nothing to a page that is open on another device. To share
+[from a browser tab](#from-a-browser-tab), there is nothing to install.
 
-## From a terminal
+## Install
 
-<!-- steps -->
+### With Homebrew
 
-### Install the binary
+On macOS and Linux:
 
-Cargo builds it from the source and puts it in `~/.cargo/bin`. You need Rust.
+```sh
+brew install agent-habilis/tap/agent-tunnel
+```
+
+On Linux, this and the prebuilt binary need glibc 2.39 or newer, as in Ubuntu
+24.04 and Debian 13.
+
+### With a prebuilt binary
+
+Each [release](https://github.com/agent-habilis/agent-tunnel/releases/latest) has an
+archive for 4 kinds of machine:
+
+| Machine              | Target                      |
+| -------------------- | --------------------------- |
+| macOS, Apple silicon | `aarch64-apple-darwin`      |
+| macOS, Intel         | `x86_64-apple-darwin`       |
+| Linux, arm64         | `aarch64-unknown-linux-gnu` |
+| Linux, x86_64        | `x86_64-unknown-linux-gnu`  |
+
+Set the `target` of your machine:
+
+```sh
+target=aarch64-apple-darwin
+```
+
+Then download the newest release, check it, and put the program in
+`~/.local/bin`:
+
+```sh
+url=https://github.com/agent-habilis/agent-tunnel/releases
+tag=$(basename "$(curl -fsSLo /dev/null -w '%{url_effective}' "$url/latest")")
+file=agent-tunnel-$tag-$target
+curl -fLO "$url/download/$tag/$file.tar.gz"
+curl -fLO "$url/download/$tag/$file.sha256"
+mkdir -p ~/.local/bin
+shasum -a 256 -c "$file.sha256" && tar xzf "$file.tar.gz" -C ~/.local/bin
+```
+
+If your Linux has no `shasum`, write `sha256sum` in place of `shasum -a 256`.
+`~/.local/bin` must be in your `PATH`.
+
+### With Cargo
+
+Cargo builds it from the source and puts it in `~/.cargo/bin`. You need
+[Rust](https://rustup.rs).
 
 ```sh
 cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel
 ```
+
+### From a clone
+
+To change the code, or to run what is not released yet. You need Rust, with
+[rustup](https://rustup.rs): the first build installs the version that the
+repository asks for.
+
+```sh
+git clone https://github.com/agent-habilis/agent-tunnel
+cd agent-tunnel
+cargo task install
+```
+
+## From a terminal
+
+<!-- steps -->
 
 ### Share a folder
 
