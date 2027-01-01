@@ -473,6 +473,19 @@ h1 {
   color: var(--label2);
   font-size: 13px;
 }
+/* Forced colours (High Contrast of Windows) take every ground away, and these
+   are drawn with their ground: they get the colour of the text beside them. */
+@media (forced-colors: active) {
+  .i,
+  .dot,
+  .bars i::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+  a .i {
+    background: LinkText;
+  }
+}
 /* The footer of every site: the HTML of visage's SiteFooter, and its rules, all of
    them, at the end. Before them what they need of visage: its sizes, and the
    classes of the row, the 2 lines and the small button. */
@@ -483,12 +496,10 @@ h1 {
   --size-lead: 17px;
   --radius-sm: 10px;
   --font-rounded: ui-rounded, "SF Pro Rounded", var(--font);
-  width: 100%;
-  max-width: calc(1200px + 2 * var(--margin));
+  width: calc(100% - 2 * var(--margin));
+  max-width: 1200px;
   margin-inline: auto;
-  /* The margin of the page, as a border: the rules at the end set the padding. */
-  border-inline: var(--margin) solid transparent;
-  border-bottom: env(safe-area-inset-bottom) solid transparent;
+  margin-bottom: env(safe-area-inset-bottom);
   line-height: 1.33;
 }
 .row {
