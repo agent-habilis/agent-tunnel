@@ -44,6 +44,7 @@ import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
 import { MODE_HEADER } from './utils/site/index.ts'
 import { fileName, newFrameId, SHARE_PREFIX, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
+import { openShares, showShareLink } from './utils/share-in-share/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -113,9 +114,11 @@ let started = false
  * the page.
  */
 export function startViewer(frame: HTMLIFrameElement): void {
-  const route = shellRoute(location.pathname)
-  if (started || !route) return
+  if (started) return
   started = true
+  const route = shellRoute(location.pathname)
+  // Below the frame of another share.
+  if (!route) return showShareLink(document, new URL(location.href))
   siteFrame = frame
   const element = document.querySelector('#wait')
   if (element) ring = loadingSign(element)
@@ -473,6 +476,8 @@ function followFrame(frame: HTMLIFrameElement): void {
   // A listing shows the status in its own cards; any other page, floating.
   pageShown = true
   setStatus()
+  // First: a file of another share is for its own viewer.
+  openShares(view)
   openFilesInTab(view)
   const sync = () => {
     const link = addressFor(window, view, new URL(view.location.href))

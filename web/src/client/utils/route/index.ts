@@ -120,6 +120,35 @@ export function shellLinkFor(frameUrl: URL): string | null {
 }
 
 /**
+ * The shell path of the share that `url`, an address in a page of a share, is a
+ * link of, or `null` if it is none. The page can have it as it is, `/share/<hash>/`,
+ * or below its own frame. Only an address of `origin` with the hash of a real
+ * ticket: a shared site can have a `/share/photos/` of its own.
+ */
+export function otherShare(url: URL, origin: string): string | null {
+  if (url.origin !== origin) return null
+  const own = siteRequest(url)
+  return shareAt(own ? below(own, url) : url)
+}
+
+/** The link of the innermost share that `url` names: by its shell path, or by its frame. */
+function shareAt(url: URL): string | null {
+  const site = siteRequest(url)
+  if (site) return shareAt(below(site, url)) ?? linkOf(site.hash, site.path + url.hash)
+  const shell = shellRoute(url.pathname)
+  return shell && linkOf(shell.hash, shell.path + url.search + url.hash)
+}
+
+/** The address that the site of a frame has for `url`. */
+function below(site: SiteRequest, url: URL): URL {
+  return new URL(url.origin + site.path + url.hash)
+}
+
+function linkOf(hash: string, path: string): string | null {
+  return hash.length < HASH_MIN || hash.startsWith(PIPE_PREFIX) ? null : shellPath(hash, path)
+}
+
+/**
  * A root-absolute URL in the shared site, `/api/x`, would leave the frame
  * prefix and reach the web app. These map it back below the frame.
  */
