@@ -23,8 +23,23 @@ test('a marker on its own line makes an alert', () => {
     '<div class="md-alert md-alert-note"><p class="md-alert-title">Note</p><p>Text</p></div>',
   )
   expect(drawn('<blockquote><p>[!tip]</p><p>More</p></blockquote>')).toBe(
-    '<div class="md-alert md-alert-tip"><p class="md-alert-title">Tip</p><p>More</p></div>',
+    '<div class="md-alert md-alert-note"><p class="md-alert-title">Tip</p><p>More</p></div>',
   )
+})
+
+test('an alert has the look of 1 of the 3 kinds, and the title that was written', () => {
+  for (const [mark, look, title] of [
+    ['NOTE', 'note', 'Note'],
+    ['TIP', 'note', 'Tip'],
+    ['IMPORTANT', 'note', 'Important'],
+    ['WARNING', 'warning', 'Warning'],
+    ['CAUTION', 'danger', 'Caution'],
+    ['DANGER', 'danger', 'Danger'],
+  ]) {
+    expect(drawn(`<blockquote><p>[!${mark}]\nText</p></blockquote>`)).toBe(
+      `<div class="md-alert md-alert-${look}"><p class="md-alert-title">${title}</p><p>Text</p></div>`,
+    )
+  }
 })
 
 test('anything else stays a quote', () => {

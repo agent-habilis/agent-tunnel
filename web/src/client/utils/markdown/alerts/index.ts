@@ -1,5 +1,15 @@
-/** GitHub's alerts: a quote whose first line is `[!KIND]` alone. */
-const MARKER = /^\[!(note|tip|important|warning|caution)\][ \t]*(\n|$)/i
+/** The looks of an alert: the 3 kinds of notice of agent-tunnel's docs. */
+const LOOKS = {
+  note: 'note',
+  tip: 'note',
+  important: 'note',
+  warning: 'warning',
+  caution: 'danger',
+  danger: 'danger',
+} as const
+
+/** GitHub's alerts, and `[!DANGER]` of the docs: a quote whose first line is `[!KIND]` alone. */
+const MARKER = /^\[!(note|tip|important|warning|caution|danger)\][ \t]*(\n|$)/i
 
 export function drawAlerts(root: DocumentFragment): void {
   // At the top level only, as GitHub: a quote inside another is a quote.
@@ -19,10 +29,10 @@ export function drawAlerts(root: DocumentFragment): void {
     text.nodeValue = text.nodeValue!.slice(marker[0].length)
     if (bare) paragraph!.remove()
 
-    const kind = marker[1]!.toLowerCase()
+    const kind = marker[1]!.toLowerCase() as keyof typeof LOOKS
     const doc = quote.ownerDocument
     const alert = doc.createElement('div')
-    alert.className = `md-alert md-alert-${kind}`
+    alert.className = `md-alert md-alert-${LOOKS[kind]}`
     const title = doc.createElement('p')
     title.className = 'md-alert-title'
     title.textContent = `${kind[0]!.toUpperCase()}${kind.slice(1)}`
