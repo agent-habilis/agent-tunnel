@@ -39,6 +39,7 @@ import {
   withTimeout,
 } from './utils/reconnect/index.ts'
 import { reloadPlan, swapStylesheets } from './utils/reload/index.ts'
+import { askOnceMore } from './utils/resend/index.ts'
 import { changedPaths, Fingerprint, ShownAnswers, type Used } from './utils/shown/index.ts'
 import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
@@ -102,6 +103,11 @@ let waiting: ((tunnel: Tunnel) => void)[] = []
 
 function currentTunnel(): Promise<Tunnel> {
   return tunnel ? Promise.resolve(tunnel) : new Promise((resolve) => waiting.push(resolve))
+}
+
+/** The tunnel after `lost`, which can still be the current one until the shell sees that it closed. */
+function tunnelAfter(lost: Tunnel): Promise<Tunnel> {
+  return tunnel === lost ? new Promise((resolve) => waiting.push(resolve)) : currentTunnel()
 }
 
 const wait = new Wait()
@@ -785,14 +791,23 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
   const compared = request.method === 'GET' && !request.headers.some(([name]) => name.toLowerCase() === 'range')
   let file = false
   const remember = (print: string | null) => shownAnswers.set(request.path, { headers: request.headers, print, file })
-  try {
-    const response = await ask(open, request)
-    port.onmessage = ({ data }: MessageEvent<WorkerSignal>) => {
-      if (data.type === 'cancel') {
-        cancelled = true
-        response.cancel()
-      }
+  let response: TunnelResponse | null = null
+  // From the start: the person can leave before there is an answer.
+  port.onmessage = ({ data }: MessageEvent<WorkerSignal>) => {
+    if (data.type === 'cancel') {
+      cancelled = true
+      response?.cancel()
     }
+  }
+  try {
+    response = await askOnceMore({
+      method: request.method,
+      open,
+      ask: (on) => ask(on, request),
+      nextAfter: tunnelAfter,
+      hasLeft: () => cancelled,
+    })
+    if (cancelled) response.cancel()
     const head: [string, string][] = JSON.parse(response.headersJson)
     reply({ type: 'head', status: response.status, headers: head })
     const saved = firstAnswer(request, head)
