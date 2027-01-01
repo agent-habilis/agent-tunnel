@@ -735,3 +735,24 @@ details[open] > summary {
 .md-math-error {
   color: var(--red);
 }
+
+/* With forced colours the browser takes the grounds away: edges, and an outline for the chosen view. */
+@media (forced-colors: active) {
+  .md-switch,
+  .md-stepper,
+  .md pre {
+    border: 1px solid CanvasText;
+  }
+  .md-stepper {
+    --glass-fill: Canvas;
+    --glass-blur: none;
+  }
+  /* + and − are drawn with their ground. */
+  .md-icon::before {
+    background: CanvasText;
+  }
+  .md-switch button[aria-pressed='true']:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

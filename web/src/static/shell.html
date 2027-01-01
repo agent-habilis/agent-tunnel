@@ -82,6 +82,13 @@
           visibility: visible;
         }
       }
+      /* A gap in the ring, or one does not see it turn. */
+      @media (forced-colors: active) {
+        #wait > span {
+          border-color: CanvasText;
+          border-top-color: Canvas;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
         #wait > span {
           animation: none;

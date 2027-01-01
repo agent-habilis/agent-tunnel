@@ -505,6 +505,22 @@ h1 {
   a .i {
     background: LinkText;
   }
+  .card:not(.site-footer),
+  .btn,
+  .pill,
+  .badge {
+    border: 1px solid CanvasText;
+  }
+  /* The page one is on. */
+  .pill[aria-current]:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* Filled when connected, else a ring. */
+  .badge:not([data-tone='ok']) .dot {
+    border: 2px solid CanvasText;
+    background: Canvas;
+  }
 }
 /* The footer of every site: the HTML of visage's SiteFooter, and its rules, all of
    them, at the end. Before them what they need of visage: its sizes, and the

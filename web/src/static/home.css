@@ -1064,3 +1064,24 @@ textarea,
     color: var(--bg);
   }
 }
+
+/* With forced colours the browser takes the grounds away. visage draws its own
+   parts anew (system.css, section 14); these are ours. The footer is no box. */
+@media (forced-colors: active) {
+  /* Solid: the browser keeps the glass clear, and the page would show through. */
+  :root {
+    --glass-fill: Canvas;
+    --glass-fill-thick: Canvas;
+    --glass-blur: none;
+  }
+  .sitebar-box,
+  .dialog,
+  .field,
+  .toast-host .toast,
+  .empty > .i-badge {
+    border: 1px solid CanvasText;
+  }
+  .site-footer {
+    border: 0;
+  }
+}
