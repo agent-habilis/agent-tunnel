@@ -52,16 +52,13 @@
   padding: 0;
   list-style: none;
 }
-/* One line down the list, white at the open page. Its rows have no gap, so that
-   the line is whole. */
-.sidebar ul {
-  gap: 0;
-}
+/* A plain list: only the open page has a ground. A name that is too long wraps. */
 .sidebar a {
-  display: block;
-  /* A row of 35px, with room between the lines of a name that wraps. */
-  padding: calc((35px - 1.2em) / 2) var(--space-4);
-  border-left: 2px solid var(--separator);
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px var(--space-3);
+  border-radius: 22px;
   color: var(--text-quiet);
   font-size: var(--size-lead);
   font-weight: var(--weight-body);
@@ -70,18 +67,24 @@
 }
 @media (hover: hover) {
   .sidebar a:hover {
+    background: var(--fill4);
     color: var(--text-strong);
   }
 }
 .sidebar a[aria-current='page'] {
-  border-color: var(--label);
+  background: var(--bg2);
   color: var(--text-strong);
   font-weight: 600;
 }
 @media (forced-colors: active) {
   .sidebar a[aria-current='page'] {
-    border-color: Highlight;
+    padding-inline: calc(var(--space-3) - 2px);
+    border: 2px solid Highlight;
   }
+}
+/* No gap: the line beside the rows is whole. */
+.toc ul {
+  gap: 0;
 }
 .toc {
   display: grid;
