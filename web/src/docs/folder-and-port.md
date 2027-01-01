@@ -15,6 +15,8 @@ agent-tunnel folder ./site
 ```
 
 - A folder with no `index.html` gets a list of its files.
+- Code and config files, such as `main.rs`, `config.toml` and `Makefile`, open as
+  text.
 - Audio and video can seek: a request for a range of bytes gets that range.
 - A file or a folder whose name starts with a dot, such as `.env` or `.git/`, is
   never served, not even by its direct address. `.well-known` is the only

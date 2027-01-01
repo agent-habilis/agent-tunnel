@@ -17,6 +17,7 @@ import { loadingSign, shellSign, type Ring } from './utils/loading-sign/index.ts
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { FILES_META, HELD_MS, HOST_TAG, MARKDOWN_ENTRY, SOURCE_ID } from './utils/markdown/assets/index.ts'
+import { codeAsText, isCodeName, isPlainText } from './utils/code/index.ts'
 import { downloadName, isDownload, isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
@@ -646,12 +647,16 @@ function isInPlaceState(state: unknown): state is InPlaceState {
   return typeof agentTunnelFile === 'string' && typeof layer === 'string'
 }
 
+/** The share is of files, not of a server: an answer said how it reads them. */
+let sharesFiles = false
+
 /** What a link to `url` shows in place: an image, text, or nothing (it opens as a link does). */
-function inPlaceKind(url: URL): 'image' | 'text' | 'markdown' | null {
+function inPlaceKind(url: URL): 'image' | 'text' | 'code' | 'markdown' | null {
   if (!siteRequest(url)) return null
   const name = fileName(url.pathname)
   if (name === '') return null
-  return isMarkdownName(name) ? 'markdown' : pageKind(contentType(name))
+  if (isMarkdownName(name)) return 'markdown'
+  return sharesFiles && isCodeName(name) ? 'code' : pageKind(contentType(name))
 }
 
 /** The layer of the file at `src`: black, over the whole page. */
@@ -690,7 +695,7 @@ function fileLayer(view: Window, src: string, id: string, sync: () => void, pass
     'margin:0;padding:max(20px, env(safe-area-inset-top)) 20px 96px;font:14px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text',
   )
   element.append(text)
-  return { element, ready: fillText(view, src, text) }
+  return { element, ready: fillText(view, src, text, kind === 'code') }
 }
 
 /**
@@ -746,11 +751,21 @@ function openFilesInPlace(view: Window, sync: () => void): void {
   })
 }
 
-/** The text of `src` into `into`, through the frame's fetch: JSON indented, and past 2 MB cut. */
-async function fillText(view: Window, src: string, into: HTMLElement): Promise<void> {
+/**
+ * The text of `src` into `into`, through the frame's fetch: JSON indented, and
+ * past 2 MB cut. A file with the name of `code` may be no text, such as a video
+ * `.ts`: that one opens as its link does without us.
+ */
+async function fillText(view: Window, src: string, into: HTMLElement, code: boolean): Promise<void> {
   try {
     // The file as it is now, not a kept copy: a layer stays as it is drawn.
-    const response = await view.fetch(src, { cache: 'no-cache' })
+    const answered = await view.fetch(src, { cache: 'no-cache' })
+    const response = code ? await codeAsText(fileName(new URL(src).pathname), answered) : answered
+    if (code && response.ok && !isPlainText(response)) {
+      void response.body?.cancel()
+      if (await leaveLayer(view, into)) view.location.assign(src)
+      return
+    }
     const text = await response.text()
     const cut = text.length > TEXT_PAGE_MAX_BYTES
     const shown = cut ? `${text.slice(0, TEXT_PAGE_MAX_BYTES)}\n\n… cut: the file is longer.` : text
@@ -782,6 +797,19 @@ function sayIn(into: HTMLElement, message: string): void {
 }
 
 /**
+ * Back to the page that linked the file, or `false` if the reader left it
+ * first. Settled only once the entry is left, so the empty layer never shows.
+ */
+async function leaveLayer(view: Window, layer: HTMLElement): Promise<boolean> {
+  if (!layer.isConnected) return false
+  await new Promise((resolve) => {
+    view.addEventListener('popstate', resolve, { once: true })
+    view.history.back()
+  })
+  return true
+}
+
+/**
  * Back to the page that linked the file, and the file saved. From the answer
  * at hand: a link with `download` does not go through the service worker.
  */
@@ -796,13 +824,7 @@ async function saveDownload(
     console.error(error)
     return null
   })
-  if (!layer.isConnected) return
-  // Settled only once the entry is left, so the empty layer never shows.
-  await new Promise((resolve) => {
-    view.addEventListener('popstate', resolve, { once: true })
-    view.history.back()
-  })
-  if (!file) return
+  if (!(await leaveLayer(view, layer)) || !file) return
   const link = view.document.createElement('a')
   link.href = URL.createObjectURL(file)
   link.download = downloadName(response.headers.get('content-disposition'), name)
@@ -947,6 +969,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     const mode = head.find(([name]) => name.toLowerCase() === MODE_HEADER)?.[1]
     if (mode === 'live' || mode === 'snapshot') setStatus({ live: mode === 'live' })
     file = mode !== undefined
+    if (file) sharesFiles = true
     const print = new Fingerprint(response.status)
     for await (const bytes of bodyOf(response)) {
       if (cancelled) break
