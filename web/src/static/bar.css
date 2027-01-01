@@ -38,8 +38,8 @@
 /* The values of home.css: keep the 2 in step, and markdown.css (.md-stepper). */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root {
-    --status-glass: var(--glass-fill, transparent);
-    --status-blur: var(--glass-blur, blur(4px) contrast(0.716) brightness(0.552) saturate(1.22));
+    --status-glass: var(--glass-fill, rgb(33 33 33 / 0.605));
+    --status-blur: var(--glass-blur, blur(4px) saturate(1.22));
   }
 }
 /* Solid again. A list, and no `not` around the rule above: Safari does not know

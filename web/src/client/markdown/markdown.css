@@ -605,8 +605,8 @@ details[open] > summary {
 /* The values of home.css and bar.css: solid above, glass where the browser has it. */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .md-stepper {
-    --glass-fill: transparent;
-    --glass-blur: blur(4px) contrast(0.716) brightness(0.552) saturate(1.22);
+    --glass-fill: rgb(33 33 33 / 0.605);
+    --glass-blur: blur(4px) saturate(1.22);
   }
 }
 
