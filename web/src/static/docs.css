@@ -236,10 +236,16 @@
   background: var(--bg);
 }
 
-/* ---- connected steps: a number each, on 1 line ---- */
+/* ---- connected steps: a number each, on 1 line. Gray, so that the titles lead ---- */
 .connected-steps {
   --step: 2rem;
   --step-gap: var(--space-5);
+  --step-bg: var(--gray4);
+  --step-line: var(--gray3);
+  /* From a circle to the line above it and below it. */
+  --step-line-gap: 6px;
+  /* The middle of a circle: that of the first line, also of a title that takes 2. */
+  --step-mid: calc(var(--size-h3) * 0.61);
   counter-reset: step;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -257,11 +263,12 @@
 .connected-steps > li:not(:last-child)::before {
   content: '';
   position: absolute;
-  top: 0;
-  bottom: calc(var(--step-gap) * -1);
-  left: calc(var(--step) / 2);
-  width: 1px;
-  background: var(--accent-soft);
+  top: calc(var(--step-mid) + var(--step) / 2 + var(--step-line-gap));
+  bottom: calc(var(--step) / 2 + var(--step-line-gap) - var(--step-gap) - var(--step-mid));
+  left: calc(var(--step) / 2 - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--step-line);
 }
 .connected-steps h3 {
   position: relative;
@@ -270,19 +277,36 @@
 .connected-steps h3::before {
   content: counter(step);
   position: absolute;
-  /* The middle of the first line, also of a title that takes 2. */
-  top: calc(var(--size-h3) * 0.61);
+  top: var(--step-mid);
   left: calc((var(--step) + var(--space-4)) * -1);
   translate: 0 -50%;
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   width: var(--step);
   height: var(--step);
   border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--bg);
-  font-size: var(--size-label);
+  background: var(--step-bg);
+  color: var(--label);
+  font-family: var(--font-rounded);
+  font-size: 15px;
   font-weight: 700;
+}
+@media (prefers-contrast: more) {
+  .connected-steps {
+    --step-line: var(--gray);
+  }
+  .connected-steps h3::before {
+    box-shadow: inset 0 0 0 1px var(--gray);
+  }
+}
+@media (forced-colors: active) {
+  .connected-steps {
+    --step-line: CanvasText;
+  }
+  .connected-steps h3::before {
+    border: 1px solid CanvasText;
+  }
 }
 /* An article in each. */
 .article .connected-steps > li {
