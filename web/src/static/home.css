@@ -348,6 +348,14 @@ textarea,
   min-width: 0;
   font: inherit;
 }
+/* visage's .btn:hover fill outranks .btn--primary, so a blue button turned grey
+   under a pointer. This gives the blue back, under visage's light layer. It can
+   go once visage has the fix. Danger, below, has a rule of its own. */
+@media (hover: hover) {
+  .btn--primary:hover {
+    background-color: var(--accent);
+  }
+}
 /* The copy buttons, inverted: white, the symbol or word in the colour of the card. */
 .field > .icon-btn,
 .field > .btn {
