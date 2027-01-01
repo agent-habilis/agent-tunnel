@@ -8,15 +8,25 @@ import { loadRoute, type Route, type RoutingApi } from 'visage-router'
 
 import { ROUTES } from './routes.tsx'
 
-/** Run `change` in a view transition, or at once with no such API or with reduced motion. */
-export function changeScreen(change: () => void): Promise<void> {
+/**
+ * Run `change` in a view transition, or at once with no such API, with reduced
+ * motion, or with no `fade`. The new screen is at its place from the start: the
+ * smooth scroll of the page is for a jump in it.
+ */
+export function changeScreen(change: () => void, fade = true): Promise<void> {
   const run = () => {
-    change()
-    flushSync()
+    const root = document.documentElement
+    root.style.scrollBehavior = 'auto'
+    try {
+      change()
+      flushSync()
+    } finally {
+      root.style.scrollBehavior = ''
+    }
   }
   type Transition = { finished: Promise<void> }
   const start = (document as Document & { startViewTransition?: (update: () => void) => Transition }).startViewTransition
-  if (start && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (fade && start && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     // Resolves when the cross-fade is over, done or skipped: what waits for it must not wait forever.
     return start.call(document, run).finished.catch(() => {})
   }
