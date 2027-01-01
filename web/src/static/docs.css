@@ -177,7 +177,11 @@
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+/* The first line and the copy button are level, and 1 line stands in the middle of
+   its box: the room over the text is what the button needs, and 16px at least. */
 .code-block {
+  --code-line: calc(var(--type-subhead) * var(--type-subhead-line));
+  --code-pad: max(var(--space-4), (var(--control) + 2 * var(--space-2) - var(--code-line)) / 2);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
@@ -185,8 +189,8 @@
   background: var(--bg2);
 }
 .code-block pre {
-  margin: 0;
-  padding: var(--space-4) var(--space-3) var(--space-4) var(--space-5);
+  margin: 0 var(--space-3) 0 0;
+  padding: var(--code-pad) 0 var(--code-pad) var(--space-5);
   border-radius: inherit;
   font-size: var(--type-subhead);
   line-height: var(--type-subhead-line);
@@ -195,7 +199,7 @@
   overflow-wrap: anywhere;
 }
 .code-block .icon-btn {
-  margin: var(--space-2) var(--space-2) var(--space-2) 0;
+  margin: calc(var(--code-pad) + (var(--code-line) - var(--control)) / 2) var(--space-2) var(--space-2) 0;
   background: var(--bg3);
 }
 
