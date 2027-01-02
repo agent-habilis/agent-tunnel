@@ -13,6 +13,7 @@ cd e2e
 bun run.ts all                    # build, then every scenario
 bun run.ts folder-reload port     # some scenarios: by name, or a prefix (`port` = every port-*)
 bun run.ts list                   # every scenario, with what it checks
+bun run.ts all --shard 2/3        # 1 of 3 shards, as CI runs them
 ```
 
 | Flag         | What it does                                                  |
@@ -38,6 +39,8 @@ Needs Google Chrome and the internet: a browser meets a provider on one of our p
 - A run builds from this checkout first, unless you pass `--no-build`: `cargo build -p
 agent-tunnel`, and the wasm client (`scripts/build-wasm.ts`) when its sources are newer than
   its build. It never uses an `agent-tunnel` on `PATH`.
+- CI runs 3 shards on 3 runners, and the check `e2e` needs all 3. `lib/shard.ts` splits the
+  scenarios by the seconds of the long ones. A new scenario runs with no entry there.
 - 1 web server per run. Each scenario gets its own providers and fresh Chrome profiles, so no
   service worker, cache or storage carries over.
 - All test files live under `/tmp/agent-tunnel-e2e/<runId>/`, Chrome profiles too.
@@ -99,7 +102,8 @@ The run folder also holds `web.log`, the web server's output.
 
 When a scenario fails, the runner prints the error and the tail of each log, and copies the logs
 and `error.txt` to `e2e/logs/<runId>/<scenario>/`. That folder outlives the `/tmp` cleanup and is
-gitignored. The next run clears it. CI uploads it as the `e2e-logs` artifact.
+gitignored. The next run clears it. CI uploads it per shard, as the `e2e-logs-1` to
+`e2e-logs-3` artifacts.
 
 ## Scenarios
 

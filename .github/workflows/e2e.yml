@@ -1,6 +1,6 @@
 name: e2e
 
-# Real providers, the real web app, and headless Chrome on 1 runner (see e2e/README.md).
+# Real providers, the real web app, and headless Chrome, in 3 shards of 1 runner each (see e2e/README.md).
 # A wasm build, Chrome and public relays make it heavier than unit tests, so it runs as its
 # own workflow. It needs outbound network: a browser meets a provider on one of our public relays.
 
@@ -17,8 +17,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The id stays `e2e`: rust-cache keys on it, so the 3 shards share 1 cache.
   e2e:
+    name: shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
+    strategy:
+      # A red shard must hide no other red.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # Each scenario has its own timeout (2 min by default); this caps a wedged run.
     timeout-minutes: 45
     steps:
@@ -48,7 +55,8 @@ jobs:
             .
             crates/agent-tunnel-wasm
           # A cache of a pull request is a second copy that only that pull request reads.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # And 1 shard saves it, so there are not 3 copies.
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
       # The version is `packageManager` in the root package.json.
       - uses: oven-sh/setup-bun@v2
@@ -87,16 +95,30 @@ jobs:
             bun install --frozen-lockfile
 
       # Installs and typechecks e2e/, builds the provider and the wasm client
-      # from this checkout, then runs every scenario.
+      # from this checkout, then runs the scenarios of this shard, 1 at a time.
       - name: Run
         env:
           CHROME: /usr/bin/google-chrome
-        run: cargo task e2e all
+        run: cargo task e2e all --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Upload failure logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-logs
+          name: e2e-logs-${{ matrix.shard }}
           path: e2e/logs/
           if-no-files-found: ignore
+
+  # The required check of main. A skipped job counts as passed there, so this one always runs.
+  result:
+    name: e2e
+    needs: e2e
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every shard passed
+        env:
+          SHARDS: ${{ needs.e2e.result }}
+        run: |
+          echo "shards: $SHARDS"
+          test "$SHARDS" = success
