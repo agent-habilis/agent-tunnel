@@ -54,19 +54,33 @@ impl Watcher {
     /// # Errors
     /// The OS watcher does not start.
     pub fn start(root: &Path) -> Result<Self, WatchError> {
+        Self::watch(root, RecursiveMode::Recursive, None)
+    }
+
+    /// Watch the file `name` in `root` alone, for a file's site: a change
+    /// to another file of the folder is never told, so its name stays
+    /// private.
+    ///
+    /// # Errors
+    /// The OS watcher does not start.
+    pub fn start_file(root: &Path, name: &str) -> Result<Self, WatchError> {
+        Self::watch(root, RecursiveMode::NonRecursive, Some(format!("/{name}")))
+    }
+
+    fn watch(root: &Path, mode: RecursiveMode, only: Option<String>) -> Result<Self, WatchError> {
         let (changes, _) = broadcast::channel(BACKLOG);
         let sender = changes.clone();
         let base = root.to_path_buf();
         let mut debouncer = new_debouncer(DEBOUNCE, move |result: DebounceEventResult| {
             // No receiver: no viewer is connected.
-            if let Some(change) = change_of(result, &base) {
+            if let Some(change) = change_of(result, &base, only.as_deref()) {
                 sender.send(change).ok();
             }
         })
         .map_err(WatchError::Start)?;
         debouncer
             .watcher()
-            .watch(root, RecursiveMode::Recursive)
+            .watch(root, mode)
             .map_err(|source| WatchError::Watch {
                 path: root.to_path_buf(),
                 source,
@@ -85,8 +99,9 @@ impl Watcher {
 }
 
 /// The change to tell the viewers of, from a batch of the watcher under
-/// `base`. `None` when no file a viewer can load changed.
-fn change_of(result: DebounceEventResult, base: &Path) -> Option<Change> {
+/// `base`, of the site path `only` alone if given. `None` when no file a
+/// viewer can load changed.
+fn change_of(result: DebounceEventResult, base: &Path, only: Option<&str>) -> Option<Change> {
     match result {
         Ok(DebouncedEventBatch::Events(events)) => {
             // A folder event comes with the events of its files, and some
@@ -94,6 +109,7 @@ fn change_of(result: DebounceEventResult, base: &Path) -> Option<Change> {
             let files = events.iter().filter(|event| !event.path.is_dir());
             let mut paths: Vec<String> = files
                 .filter_map(|event| site_path(base, &event.path))
+                .filter(|path| only.is_none_or(|only| path == only))
                 .collect();
             paths.sort();
             paths.dedup();
@@ -173,6 +189,33 @@ mod tests {
             super::site_path(root, Path::new("/srv/other/a.css")),
             None,
             "a path outside the root belongs to no viewer"
+        );
+    }
+
+    #[test]
+    fn a_file_watch_tells_of_that_file_alone() {
+        use notify_debouncer_mini::{DebouncedEvent, DebouncedEventBatch, DebouncedEventKind};
+        let root = Path::new("/srv/site");
+        let batch = |names: &[&str]| {
+            let events = names
+                .iter()
+                .map(|name| DebouncedEvent::new(root.join(name), DebouncedEventKind::Any))
+                .collect();
+            Ok(DebouncedEventBatch::Events(events))
+        };
+        let change = super::change_of(
+            batch(&["report.html", "secret.txt"]),
+            root,
+            Some("/report.html"),
+        );
+        assert_eq!(
+            change.map(|change| change.paths),
+            Some(vec!["/report.html".to_owned()]),
+            "only the shared file's change is told"
+        );
+        assert!(
+            super::change_of(batch(&["secret.txt"]), root, Some("/report.html")).is_none(),
+            "another file's change tells nothing, not even its name"
         );
     }
 }

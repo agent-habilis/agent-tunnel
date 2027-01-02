@@ -171,13 +171,9 @@ export function startViewer(frame: HTMLIFrameElement): void {
   })
   const frameId = tabFrameId(route.hash)
   asked = route.path
-  askedFolder = sitePath(route.hash, frameId, `${asked.slice(0, asked.lastIndexOf('/') + 1)}?${LISTING_QUERY}`)
+  askedFolder = sitePath(route.hash, frameId, asked.slice(0, asked.lastIndexOf('/') + 1))
   const markdown = isMarkdownName(fileName(route.path))
   signUntilSeen(frame, markdown)
-  if (markdown) {
-    const folder = new URL('.', new URL(route.path, location.origin)).pathname
-    first = { path: route.path, folder: sitePath(route.hash, frameId, folder) }
-  }
   // Answered at once, even before the tunnel is up: the worker asks every
   // shell of a hash, and a slow answer holds up the requests of the other tabs.
   navigator.serviceWorker.addEventListener('message', (event) => {
@@ -238,61 +234,64 @@ const BACKSTOP_MS = HELD_MS + 2000
 
 /** The shell's loading ring, which the pages in the frame use too. */
 let ring: Ring | null = null
-/** The Markdown file a link asked for, and its folder's frame URL, until the file's first answer. */
-let first: { path: string; folder: string } | null = null
-
-/** The path that the link asks for. */
+/** The path that the link asks for, or the one that its answer leads to. */
 let asked = ''
-/** The frame's URL of the list of the folder that it is in. */
+/** The frame's URL of the folder that it is in. */
 let askedFolder = ''
 
 /**
- * The answer for the link has begun, with `status` and `head`. If the frame is
- * still empty after a moment, no page comes: the browser saves the file, and a
- * message says so while the rest of it is on its way.
+ * The answer for the link has begun, with `status` and `head`; `sent` resolves
+ * when it is all sent. If the frame is still empty after a moment, no page
+ * comes: the browser saves the file. No header says which files that is, and
+ * each browser has its own types. A message says so while the rest of the file
+ * is on its way, then the folder shows behind it.
  */
-function askedCame(request: FetchRequest, status: number, head: [string, string][]): void {
+async function askedCame(request: FetchRequest, status: number, head: [string, string][], sent: Promise<void>): Promise<void> {
   if (!awaiting || request.path.split('?', 1)[0] !== asked) return
-  setTimeout(async () => {
-    if (!awaiting || siteFrame?.contentDocument?.URL !== 'about:blank') return
-    endAwaiting()
+  const header = (name: string) => head.find(([each]) => each.toLowerCase() === name)?.[1]
+  // A redirect is no answer yet: the one it leads to is.
+  const moved = status >= 300 && status < 400 ? header('location') : undefined
+  if (moved !== undefined) {
+    asked = new URL(moved, new URL(asked, location.origin)).pathname
+    return
+  }
+  let whole = false
+  void sent.then(() => (whole = true))
+  await new Promise((resolve) => setTimeout(resolve, SAVE_MS))
+  if (!awaiting || !frameEmpty()) return
+  endAwaiting()
+  // An answer with no file.
+  if (NO_FILE.has(status)) return void ring?.done()
+  // Only a share of files says how it reads them, and it has a list.
+  const listed = header(MODE_HEADER) !== undefined
+  if (listed) askedFolder += `?${LISTING_QUERY}`
+  if (!whole) {
     await ring?.done()
-    // An answer with no file, or a page that came late after all.
-    if (NO_FILE.has(status) || siteFrame.contentDocument?.URL !== 'about:blank') return
-    const header = (name: string) => head.find(([each]) => each.toLowerCase() === name)?.[1]
-    const file = downloadName(header('content-disposition') ?? null, fileName(asked))
-    // Only a share of files says how it reads them, and it has a list.
-    message.value = savedMessage(file, header(MODE_HEADER) !== undefined)
-  }, SAVE_MS)
+    // Or a page that came late after all.
+    if (!frameEmpty()) return
+    message.value = savedMessage(downloadName(header('content-disposition') ?? null, fileName(asked)), listed)
+  }
+  await sent
+  // Not at once: a navigation in the task of the file's last bytes may end the save.
+  await new Promise((resolve) => setTimeout(resolve, SAVE_MS))
+  // Not for the link of a folder, whose own answer is the file: it would be saved again.
+  if (frameEmpty() && !asked.endsWith('/')) seeFiles()
+  void ring?.done()
 }
+
+/** The frame is still on the empty page that it starts with. `false` for a page that keeps the shell out. */
+const frameEmpty = () => siteFrame?.contentDocument?.URL === 'about:blank'
 
 /** No Content, and Reset Content: the browser stays where it is. */
 const NO_FILE = new Set([204, 205])
 
-/** The list of the folder that the saved file is in, in the frame: the shell stays, and so does the save. */
+/** The folder that the saved file is in, in the frame: the shell stays, and so does the save. */
 function seeFiles(): void {
   if (siteFrame) siteFrame.src = askedFolder
 }
 
-/** What a browser has to start a save, before the frame goes on. */
+/** What a browser has to show a file, or to start a save, before the frame goes on. */
 const SAVE_MS = 1000
-
-/**
- * The first answer for the frame. For a file that is saved, not
- * shown, returns what leaves its folder behind it, once the file is all sent.
- */
-function firstAnswer(request: FetchRequest, head: [string, string][]): (() => void) | null {
-  if (!first || request.path.split('?', 1)[0] !== first.path) return null
-  const { folder } = first
-  first = null
-  const disposition = head.find(([name]) => name.toLowerCase() === 'content-disposition')?.[1]
-  if (!isDownload(disposition ?? null)) return null
-  // No page loads for it, to end the ring.
-  endAwaiting()
-  void ring?.done()
-  // Not at once: a navigation in the task of the file's last bytes may end the save.
-  return () => setTimeout(() => siteFrame && (siteFrame.src = folder), SAVE_MS)
-}
 
 async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId: string): Promise<void> {
   await Promise.all([registerWorker(), loadWasm()])
@@ -958,11 +957,12 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     }
     const head: [string, string][] = JSON.parse(response.headersJson)
     reply({ type: 'head', status: response.status, headers: head })
-    const saved = firstAnswer(request, head)
     const { status } = response
+    let allSent = () => {}
+    const sent = new Promise<void>((resolve) => (allSent = resolve))
     let begun = false
     const came = () => {
-      if (!begun) askedCame(request, status, head)
+      if (!begun) void askedCame(request, status, head, sent)
       begun = true
     }
     // How the share reads its files, for the status: a file or listing reply says it.
@@ -984,7 +984,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     }
     if (!cancelled) reply({ type: 'end' })
     came()
-    saved?.()
+    allSent()
   } catch (error) {
     if (compared && !cancelled) remember(null)
     reply({ type: 'error', message: String(error) })

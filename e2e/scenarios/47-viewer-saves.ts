@@ -7,6 +7,8 @@ import type { Scenario } from "../lib/scenario";
 import { inFrame } from "../lib/viewer";
 import { assert, assertEqual, until } from "../lib/wait";
 
+/** Long enough on its way for the message to show. */
+const BIG = new Uint8Array(48 * 1024 * 1024).map((_, index) => (index * 31) % 251);
 const ZIP = new Uint8Array(300_000).map((_, index) => (index * 31) % 251);
 const PART = new Uint8Array(200_000).fill(7);
 const PARTS = 6;
@@ -26,42 +28,56 @@ const message = (page: Page) =>
 
 const says = (page: Page) => until("the viewer says that the download started", () => message(page));
 
-/** A link to a file that the browser saves: a message, in place of an empty page. */
+/** A link to a file that the browser saves: a message while it is on its way, then the files of its folder. */
 export default {
   name: "viewer-saves",
-  checks: "the link of a file that the browser saves says so, saves it once, and leads to the files of the folder",
+  checks:
+    "the link of a file that the browser saves says so while it is on its way, saves it once, and shows the files of its folder",
   async run(ctx) {
     const site = join(ctx.dir, "site");
     const saves = join(ctx.dir, "saves");
     mkdirSync(join(site, "docs"), { recursive: true });
     mkdirSync(saves);
     writeFileSync(join(site, "docs", "a b.zip"), ZIP);
+    writeFileSync(join(site, "docs", "big.zip"), BIG);
     // The list is asked for, as the folder has a page of its own.
     writeFileSync(join(site, "docs", "index.html"), "<!doctype html><h1>Own page</h1>");
-    const saved = () => readdirSync(saves).sort();
+    // Not the parts of itself that Chrome loads, which land here too. A 2nd save is `a b (1).zip`.
+    const saved = () =>
+      readdirSync(saves)
+        .filter((name) => name.includes(".zip"))
+        .sort();
 
     const provider = await ctx.provider("provider", ["folder", site]);
     const page = await (await ctx.chrome("viewer")).page();
     const allow = { behavior: "allow", downloadPath: saves };
     await page.send("Browser.setDownloadBehavior", allow);
 
-    ctx.log("a file of a folder");
+    const listed = () =>
+      until("the list of the files shows", () => inFrame<boolean>(page, "doc.body?.innerText.includes('a b.zip')"));
+
+    ctx.log("a small file of a folder: its list follows by itself");
     await page.goto(new URL("docs/a%20b.zip", provider.link).href);
-    assertEqual(await says(page), { title: "Download started", file: "a b.zip", button: "See the files" }, "the message");
     await until("the file is saved", () => existsSync(join(saves, "a b.zip")));
     assertEqual(hash(readFileSync(join(saves, "a b.zip"))), hash(ZIP), "the file is whole");
+    await listed();
+    assertEqual(await message(page), null, "no message is left");
 
     ctx.log("its folder changes: no 2nd save");
     writeFileSync(join(site, "docs", "a b.zip"), ZIP);
     await Bun.sleep(2500);
     assertEqual(saved(), ["a b.zip"], "1 save");
-    assert(await message(page), "the message stays");
 
-    ctx.log("See the files");
+    ctx.log("a big file of a folder, and See the files while it is on its way");
+    await page.goto(new URL("docs/big.zip", provider.link).href);
+    assertEqual(await says(page), { title: "Download started", file: "big.zip", button: "See the files" }, "the message");
+    assert(!existsSync(join(saves, "big.zip")), "it came before the end of the file");
     await page.evaluate("document.querySelector('#message button').click()");
-    await until("the list has the file", () => inFrame<boolean>(page, "doc.body.innerText.includes('a b.zip')"));
+    await listed();
     assertEqual(await message(page), null, "the message is gone");
-    assertEqual(saved(), ["a b.zip"], "still 1 save");
+    await until("the big file is saved", () => existsSync(join(saves, "big.zip")), 60_000);
+    assertEqual(hash(readFileSync(join(saves, "big.zip"))), hash(BIG), "the big file is whole");
+    assertEqual(saved(), ["a b.zip", "big.zip"], "1 save of each");
 
     ctx.log("a slow file of a port: the message comes while the rest is on its way");
     let asked = 0;
@@ -71,6 +87,7 @@ export default {
       port: 0,
       fetch(request) {
         const { pathname } = new URL(request.url);
+        if (pathname === "/") return new Response("<!doctype html><h1>Start</h1>", { headers: { "content-type": "text/html" } });
         if (pathname === "/none") return new Response(null, { status: 204 });
         if (pathname !== "/slow") return new Response("not found", { status: 404 });
         asked++;
@@ -95,6 +112,8 @@ export default {
     await until("the file is saved", () => existsSync(join(saves, "big.bin")), 20_000);
     assertEqual(readFileSync(join(saves, "big.bin")).length, PART.length * PARTS, "the file is whole");
     assertEqual(asked, 1, "the app was asked once");
+    await until("the start of the app follows", () => inFrame<boolean>(page, "doc.querySelector('h1')?.textContent === 'Start'"));
+    assertEqual(await message(page), null, "no message is left");
 
     ctx.log("an answer with no file");
     await page.goto(new URL("none", port.link).href);
