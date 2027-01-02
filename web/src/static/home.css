@@ -275,14 +275,8 @@ textarea,
 .i-devices {
   --i: url("/icons/monitor-smartphone.svg");
 }
-.i-reload {
-  --i: url("/icons/refresh-cw.svg");
-}
 .i-activity {
   --i: url("/icons/activity.svg");
-}
-.i-terminal {
-  --i: url("/icons/terminal.svg");
 }
 .i-bot {
   --i: url("/icons/bot.svg");

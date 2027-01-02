@@ -5,7 +5,7 @@
  */
 import { component } from 'visage-dom'
 import { Routing } from 'visage-router'
-import { SiteFeatures } from 'visage/site-features'
+import { SiteFeatures, type SiteFeatureList } from 'visage/site-features'
 
 import { SiteBar } from '../../components/site-bar/index.tsx'
 import { CopyButton } from '../../components/copy-button/index.tsx'
@@ -25,8 +25,8 @@ const PIPE_STEPS = [
   { label: 'Or connect a command in both directions', command: 'agent-tunnel pipe open -- some-stdio-server' },
 ]
 
-/** 8 cards at most. */
-const FEATURES = [
+/** 3, 6 or 9 cards: rows of 3. */
+const FEATURES: SiteFeatureList = [
   { icon: 'network', title: 'Peer to peer', text: 'Data goes from the provider to the viewer. Our web server never sees it.' },
   { icon: 'lock', title: 'Encrypted', text: 'Every tunnel uses QUIC with TLS 1.3, encrypted from one end to the other.' },
   {
@@ -36,12 +36,6 @@ const FEATURES = [
   },
   { icon: 'folders', title: 'Folder or port', text: 'Share a folder of static files, or put a local HTTP server behind a link.' },
   { icon: 'devices', title: 'Terminal or tab', text: 'Share from the terminal with the binary, or straight from a browser tab.' },
-  { icon: 'reload', title: 'Live reload', text: 'Save a file and the open pages reload. A CSS edit swaps styles in place.' },
-  {
-    icon: 'terminal',
-    title: 'Pipe between agents',
-    text: 'Pipe a command into one on another machine, or connect two in both directions.',
-  },
   {
     icon: 'bot',
     title: 'Agent apps',
