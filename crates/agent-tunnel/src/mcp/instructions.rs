@@ -15,7 +15,13 @@ Use it whenever you need to share an artifact you made or found: a page, a site,
 file, a folder of files. Share it with share_folder and give the user the link. A file is shared
 alone, and nothing else of its folder is served: share a file alone only when it stands alone (a
 PDF, an image, an archive, a self-contained page). A page that loads other files of its folder
-(CSS, images, scripts) needs that folder shared. A file's link opens a list of that 1 file.
+(CSS, images, scripts) needs that folder shared.
+
+A file's link opens a list of that 1 file. If the file is Markdown, text, JSON, CSV, HTML or an
+image (PNG, JPEG, GIF, WebP, AVIF, SVG), give the user a link straight to it instead: add its
+name, percent-encoded, to the link (.../share/<ticket>/ becomes .../share/<ticket>/my%20plan.md).
+For any other file (PDF, video, archive) give the link as it is: an iPhone shows only the first
+page of a PDF opened straight, and the list opens it whole.
 
 Use it too when the user wants a local server seen elsewhere: a dev server, a preview, an app on
 a port of this machine, opened from a phone, another computer, or by someone else. Share it with

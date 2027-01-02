@@ -107,11 +107,11 @@ export default {
     const folder = await ctx.provider("folder", ["folder", files]);
     await savedThenListed(ctx, "folder-zip", folder.link, "big.zip");
 
-    ctx.log("a file share: the link is to the file itself");
+    ctx.log("a file share");
     const alone = await fileShare(ctx, join(files, "big.zip"));
     try {
-      assert(alone.link.endsWith("/big.zip"), `the link names the file: ${alone.link}`);
-      await savedThenListed(ctx, "file-zip", alone.link.slice(0, -"big.zip".length), "big.zip");
+      assert(alone.link.endsWith("/"), `the link opens the list: ${alone.link}`);
+      await savedThenListed(ctx, "file-zip", alone.link, "big.zip");
     } finally {
       await alone.stop();
     }
