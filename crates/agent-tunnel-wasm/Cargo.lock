@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "agent-tunnel-proto"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "crc32fast",
  "data-encoding",
