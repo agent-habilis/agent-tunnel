@@ -1519,10 +1519,66 @@ a.group-row:active { background: var(--fill3); }
   .btn--primary .i-badge { background: var(--fill); }
 }
 
-/* forced colours (Windows high contrast): keep shapes visible */
+/* forced colours (Windows high contrast): the browser takes away every ground and shadow. So what is
+   drawn only with them is drawn here with the reader's own colours, and a state is a shape: filled or
+   a ring, striped, on the left or the right, with an outline. `!important`, as a part on a coloured
+   card has a stronger rule for its ground */
 @media (forced-colors: active) {
-  .card, .tray, .btn, .icon-btn, .pill, .chip, .tab, .input, .select, .badge { border: 1px solid CanvasText; }
-  .i { background: CanvasText; }
+  /* a gradient is taken away too, so the parts with one opt out, and still use the reader's colours */
+  .dot[data-hue="purple"], .meter > i + i, .segments i[data-hue="purple"], .pie { forced-color-adjust: none; }
+  :root { --stripes: repeating-linear-gradient(90deg, CanvasText 0 2px, Canvas 2px 4px); }
+
+  /* edges */
+  .card, .tray, .btn, .icon-btn, .pill, .chip, .tab, .input, .select, .badge, .callout, .session, .segmented, .connected-steps :is(h2, h3, h4)::before { border: 1px solid CanvasText; }
+  .session--ghost { border-style: dashed; }
+  .skeleton { border: 1px solid GrayText; }
+  .rule { background: CanvasText; }
+
+  /* chosen: an outline, which gives way to the one of the focus */
+  :is(.pill, .sidebar a)[aria-current]:not(:focus-visible),
+  :is(.tab, .tr, .segmented button)[aria-selected="true"]:not(:focus-visible),
+  :is(.chip, .segmented button)[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+
+  /* status: a filled dot is on, a ring is off, and the second way of being on (purple) is half a dot */
+  .dot, .icon-btn[data-unread]::after, .timeline-now::before, .dots i { background: CanvasText !important; }
+  .dot[data-hue="purple"] { border: 1px solid CanvasText; background: linear-gradient(90deg, CanvasText 50%, Canvas 50%) !important; }
+  .dot--ring { border: 2px solid CanvasText; background: Canvas !important; }
+  .dot--live { outline: 1px solid CanvasText; outline-offset: 1px; }
+
+  /* switch: the knob is on the left or the right, and the ground is filled when it is on */
+  .toggle { border: 1px solid CanvasText; padding: 1px; }
+  .toggle::before { background: CanvasText; }
+  .toggle[aria-checked="true"] { background: Highlight; }
+  .toggle[aria-checked="true"]::before { background: HighlightText; }
+  .check, .radio { border: 1px solid CanvasText; }
+  .check:checked, .radio:checked { background: Highlight; }
+  .check:checked::before, .radio:checked::before { background: HighlightText; }
+  :is(.toggle, .check, .radio):disabled { border-color: GrayText; opacity: 1; }
+  :is(.toggle, .check, .radio):disabled::before { background: GrayText; }
+  :is(.toggle[aria-checked="true"], .check:checked, .radio:checked):disabled { background: Canvas; }
+
+  /* amounts: an edge for the whole, a fill for the part, stripes for a second part */
+  .bar, .meter, .segments i { border: 1px solid CanvasText; background: Canvas !important; }
+  .bar { overflow: hidden; }
+  .bar::before, .meter > i, .segments i[data-hue], .ticks i { background: CanvasText !important; }
+  .meter > i + i, .segments i[data-hue="purple"] { background: var(--stripes) !important; }
+  .bar[data-today] { outline: 2px solid Highlight; outline-offset: 2px; }
+  .gauge circle { stroke: CanvasText; stroke-width: 3; }
+  .gauge circle[data-hue] { stroke-width: 16; }
+  .pie { border: 1px solid CanvasText; background: conic-gradient(CanvasText calc(var(--v) * 1%), Canvas 0); }
+  .timeline-grid, .timeline-grid i { border-color: GrayText; }
+  .slots { --there: CanvasText; --part: linear-gradient(135deg, CanvasText 50%, Canvas 50%); --missing: Canvas; forced-color-adjust: none; }
+  .slots i { box-shadow: inset 0 0 0 0.5px GrayText; }
+  .seed[data-state] { --row: Canvas; --on: CanvasText; --off: Canvas; forced-color-adjust: none; }
+
+  /* busy: a ring with a gap, so that one sees it turn */
+  .spinner, .btn[aria-busy="true"]::before { border-color: CanvasText; border-top-color: Canvas; }
+
+  /* symbols and lines */
+  .i, .callout::before { background: CanvasText; }
+  .mark { border: 1px solid CanvasText; }
+  .mark i { background: CanvasText !important; opacity: 1; }
+  .connected-steps { --step-line: CanvasText; }
 }
 
 /* ================================================================== 15 widths */

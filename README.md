@@ -1,9 +1,12 @@
-# `agent-tunnel` 🚇
+<p align="center">
+  <img src="assets/app-icon/readme.png" width="240" height="240" alt="The agent-tunnel icon: one tunnel with eyes">
+</p>
 
-Share a folder of static files, or a local HTTP server, as a website,
-[peer-to-peer](https://en.wikipedia.org/wiki/Peer-to-peer) over
-[WebRTC](https://webrtc.org). A viewer opens a link in a browser, with no
-install.
+# [`agent-tunnel`](https://agent-tunnel.net)
+
+The elegant, secure, and fast way to share data between agents and humans.
+Encrypted, [peer to peer](https://en.wikipedia.org/wiki/Peer-to-peer), and
+opened with just a link.
 
 <br>
 
@@ -18,7 +21,7 @@ the app: it never sees a byte of a shared site.
 
 Every tunnel runs over [QUIC](https://datatracker.ietf.org/doc/html/rfc9000)
 with [TLS 1.3](https://datatracker.ietf.org/doc/html/rfc8446). To a browser,
-it goes inside a WebRTC data channel.
+it goes inside a [WebRTC](https://webrtc.org) data channel.
 
 #### 🌐 No install to view
 
@@ -65,12 +68,14 @@ WebRTC session is possible, the relay carries the tunnel.
 ## Installation
 
 ```sh
-# From source
-cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel
+brew install agent-habilis/tap/agent-tunnel
 ```
 
+All ways to install, with a prebuilt binary or from source:
+https://agent-tunnel.net/docs/getting-started#install.
+
 To share from a browser tab, there is nothing to install: open
-https://agent-tunnel.net/.
+https://agent-tunnel.net/app.
 
 <br>
 
@@ -236,7 +241,7 @@ app runs the server, and stops with it.
 
 ### From a browser tab
 
-1. Open https://agent-tunnel.net/.
+1. Open https://agent-tunnel.net/app.
 2. Click **Share folder** or **Share files**.
 3. Open the link in another browser, or on another device.
 
@@ -315,8 +320,7 @@ flowchart TD
 - **Provider**: answers the requests from the folder, or from the local
   server.
   - Native: `crates/agent-tunnel`, a Rust binary.
-  - Browser: the sharer dashboard (`web/src/client/pages/share`), started from the
-    home page (`web/src/client/pages/home`), with the wasm `Provider` and the TS
+  - Browser: the app (`web/src/client/pages/share`), at `/app`, with the wasm `Provider` and the TS
     rules in `web/src/client/utils/site/index.ts`.
 - **Relay and pkarr**: the habilis-network relay carries the WebRTC
   signalling (the JSEP offer and answer). pkarr finds a provider from its

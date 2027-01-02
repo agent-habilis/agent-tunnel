@@ -2,9 +2,149 @@
    out as its public site page (ideas/spikes/opus/11-agent-gossip-site.html):
    these are that page's own styles, with the content of agent-tunnel. */
 
+/* The colour of the site, --brand, is only for the hero and the tunnel. All the
+   rest is white and grays: what can be pressed, what is marked, and the focus.
+   Green, yellow and red stay where they say a state. */
+:root {
+  --brand: var(--green);
+  --accent: var(--label);
+  --on-accent: rgb(23 23 26);
+  --accent-hover: rgb(218 218 222);
+  --accent-press: rgb(190 190 196);
+  --focus: var(--label);
+  /* A link in a text, the same blue on every site, and its line. */
+  --link: var(--blue);
+  --link-line: color-mix(in srgb, var(--link) 50%, transparent);
+  --selection: var(--gray2);
+}
+/* No transition until the page has loaded (the script in the head of the page): with
+   a slow style sheet, a link or a button faded from the browser's colours to ours. */
+:root:not([data-loaded]) *,
+:root:not([data-loaded]) *::before,
+:root:not([data-loaded]) *::after {
+  transition: none !important;
+}
+/* The text styles of Apple's Human Interface Guidelines for iOS: a size, and a line
+   height as line / size. The names, the values and the rules are those of the next
+   visage (its system.css at 0273023), and this block can go with it. */
+:root[data-scale='ios'] {
+  --type-large-title: calc(34rem / 17);
+  --type-large-title-line: calc(41 / 34);
+  --type-title-1: calc(28rem / 17);
+  --type-title-1-line: calc(34 / 28);
+  --type-title-2: calc(22rem / 17);
+  --type-title-2-line: calc(28 / 22);
+  --type-title-3: calc(20rem / 17);
+  --type-title-3-line: calc(25 / 20);
+  --type-headline: calc(17rem / 17);
+  --type-headline-line: calc(22 / 17);
+  --type-body: calc(17rem / 17);
+  --type-body-line: calc(22 / 17);
+  --type-callout: calc(16rem / 17);
+  --type-callout-line: calc(21 / 16);
+  --type-subhead: calc(15rem / 17);
+  --type-subhead-line: calc(20 / 15);
+  --type-footnote: calc(13rem / 17);
+  --type-footnote-line: calc(18 / 13);
+  --type-caption-1: calc(12rem / 17);
+  --type-caption-1-line: calc(16 / 12);
+  --type-caption-2: calc(11rem / 17);
+  --type-caption-2-line: calc(13 / 11);
+  --type-body-loose: calc(24 / 17);
+  --type-second: var(--type-subhead);
+  --type-second-line: var(--type-subhead-line);
+  --size-label: var(--type-footnote);
+  --line-label: var(--type-footnote-line);
+  --weight-headline: 600;
+  /* the older names */
+  --size-h1: var(--type-large-title);
+  --line-h1: var(--type-large-title-line);
+  --size-h2: var(--type-title-1);
+  --line-h2: var(--type-title-1-line);
+  --size-h3: var(--type-title-2);
+  --line-h3: var(--type-title-2-line);
+  --size-title3: var(--type-title-3);
+  --line-title3: var(--type-title-3-line);
+  --size-lead: var(--type-body);
+  --line-lead: var(--type-body-line);
+  --size-body: var(--type-second);
+  --line-body: var(--type-second-line);
+  --size-caption: var(--type-caption-1);
+  --line-caption: var(--type-caption-1-line);
+  --size-caption2: var(--type-caption-2);
+  --line-caption2: var(--type-caption-2-line);
+  --tracking-title: 0;
+}
+/* The text size of the reader (Dynamic Type): the fixed size of data-scale is
+   stronger than visage's own rule for it. */
+@media (pointer: coarse) {
+  @supports (font: -apple-system-body) {
+    :root[data-scale='ios'] {
+      font: -apple-system-body;
+    }
+  }
+}
+body {
+  line-height: var(--line-body);
+}
+.site {
+  --line-body: var(--line-lead);
+}
+.h1 {
+  line-height: var(--line-h1);
+}
+.h2 {
+  font-weight: var(--weight-large);
+  line-height: var(--line-h2);
+}
+.h3 {
+  font-weight: var(--weight-large);
+  line-height: var(--line-h3);
+}
+:is(.label, .eyebrow, .error-inline, .tooltip) {
+  line-height: var(--line-label);
+}
+.numbered > *::before {
+  line-height: var(--line-label);
+}
+.kv dt {
+  font-size: var(--size-label);
+  line-height: var(--line-label);
+}
+.mono {
+  font-size: 1em;
+}
+:is(.field, .btn--sm, .habilis-link .strong, .habilis-link .label, .habilis-logo) {
+  line-height: var(--line-body);
+}
+/* The label of a button stays on 1 line. */
+.btn {
+  white-space: nowrap;
+}
+:is(.btn, .pill, .sitebar-name, .input) {
+  line-height: var(--line-lead);
+}
+.site-footer {
+  --line-body: var(--line-lead);
+}
+/* The sentence under the title of a section. */
+:is(.section-title, .install-head, .not-found) > .quiet {
+  font-size: var(--type-body);
+  line-height: var(--type-body-loose);
+}
+/* The ground shows between the outline and the control, so it is seen on a white button too. */
+:focus-visible,
+.input:focus,
+.input:focus-visible {
+  outline-width: 2px;
+}
+::selection {
+  background: var(--selection);
+}
+
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 96px;
+  scroll-padding-top: calc(var(--sitebar-top) + var(--bar-h) + var(--gap));
 }
 /* No zoom on a double tap, as an app: a tap acts at once, and pinch still zooms.
    On every element: a browser takes it from the tapped element up to its
@@ -23,57 +163,24 @@ html {
   --glass-shadow: 0 0 transparent;
 }
 
-/* Glass as Apple's Liquid Glass in the dark (iOS 26's keyboard bar): a
-   dark fill, darker than the cards so the content carries the page, clear
-   enough to take the colour behind it (blur 12px, saturate 200%), and a rim
-   of light all round that is brighter along the top and the bottom than at
-   the sides, as a bevel catches it. No sheen across the fill.
-   Its refraction (backdrop-filter: url(#svg)) renders in Chromium only
-   (WebKit bug 245510), so not on any iPhone: left out. */
-:root {
-  --glass-fill: color-mix(in srgb, var(--bg) 64%, transparent);
-  --glass-fill-thick: color-mix(in srgb, var(--bg) 82%, transparent);
-  --glass-blur: blur(12px) saturate(200%);
-  /* The rim is drawn by ::before (below); the edge keeps a soft glow inside it. */
-  --glass-edge: inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04);
-  --glass-rim: linear-gradient(
-    to bottom,
-    rgb(255 255 255 / 0.18),
-    rgb(255 255 255 / 0.07) 30%,
-    rgb(255 255 255 / 0.06) 70%,
-    rgb(255 255 255 / 0.1)
-  );
+/* All glass is that of the bars of Safari on iOS 27, as on agent-gossip.com: 40%
+   of the page comes through, over a dark gray, with a small blur. The gray is in
+   the fill and not in the filter: a browser paints the filter after the page, and
+   a bar with no fill is black until then, at each page of the docs. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root {
+    --glass-fill: rgb(33 33 33 / 0.605);
+    --glass-fill-thick: rgb(28.5 28.5 30.3 / 0.945);
+    --glass-blur: blur(4px) saturate(1.22);
+  }
 }
-/* The rim: a 1px ring of the gradient, masked to the border box less the
-   padding box (mask-composite: exclude, -webkit-mask-composite: xor in
-   older Safari). */
-.sitebar-box,
-.toast {
-  position: relative;
-}
-.sitebar-box::before,
-.toast::before,
-.stop-dialog::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
-  background: var(--glass-rim);
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
-  pointer-events: none;
-}
-/* Solid again where visage makes it solid, which the tokens above override. */
+/* Solid again, as in visage, whose own rules for this come before the one above.
+   A list, and no `not` around that one: Safari does not know the first query,
+   and then takes neither it nor its opposite as true. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root {
-    --glass-fill: var(--bg);
-    --glass-fill-thick: var(--bg);
+    --glass-fill: var(--gray6);
+    --glass-fill-thick: var(--gray6);
     --glass-blur: none;
   }
 }
@@ -102,12 +209,8 @@ textarea,
   }
 }
 
-/* The site bar: the links fold away when the capsule gets narrow. */
-.sitebar {
-  container-type: inline-size;
-}
-
-/* The gap from the top, as on every other screen. visage adds the top safe area,
+/* The gap from the top: over the first box of the page, and over the bar once it
+   sticks, so a bar that comes first does not move. visage adds the top safe area,
    but in a Safari tab that is not 0 only when iPadOS folds its toolbar into
    the small address pill, and the bar then drops by about 40pt: the page never
    goes under the clock in a tab. On the home screen it does, so keep it there. */
@@ -120,28 +223,43 @@ textarea,
   }
 }
 .sitebar {
-  padding-top: var(--sitebar-top);
+  z-index: 40;
+  top: var(--sitebar-top);
+  padding: 0;
 }
-/* From the top of the page to the first card: the bar, and a gap over and under it. */
-:root {
-  --sitebar-block: calc(var(--sitebar-top) + var(--bar-h) + var(--gap));
+.brand-mark {
+  flex: none;
+  width: 29px;
+  height: 32px;
 }
-/* The same space under the bar as over it, on every page: the grid's gap, and
-   no padding of its own under it. */
+/* By the width in letters, not in pixels: it holds for a large text too. */
 .sitebar {
-  padding-bottom: 0;
+  container-type: inline-size;
 }
-@container (max-width: 520px) {
-  .sitebar-links {
-    display: none;
+/* The name and the 3 links on 1 line of a phone. */
+@container (max-width: 23.5rem) {
+  .sitebar-box {
+    gap: var(--space-1);
+  }
+  .sitebar-box > .pill {
+    padding-inline: 8px;
   }
 }
-
+.sitebar-box > .pill {
+  color: var(--text-quiet);
+}
+.sitebar-box > .pill[aria-current] {
+  background: var(--fill3);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .sitebar-box > .pill:hover {
+    color: var(--text-strong);
+  }
+}
 /* Icons: Lucide (web/src/static/icons/) in place of the SF Symbols of visage, which
    agent-tunnel cannot ship. The same mask classes: they take the text colour. */
-.i-tram {
-  --i: url("/icons/tram-front.svg");
-}
 .i-network {
   --i: url("/icons/network.svg");
 }
@@ -157,26 +275,26 @@ textarea,
 .i-devices {
   --i: url("/icons/monitor-smartphone.svg");
 }
-.i-reload {
-  --i: url("/icons/refresh-cw.svg");
-}
-.i-film {
-  --i: url("/icons/film.svg");
-}
 .i-activity {
   --i: url("/icons/activity.svg");
-}
-.i-earth {
-  --i: url("/icons/earth.svg");
-}
-.i-terminal {
-  --i: url("/icons/terminal.svg");
 }
 .i-bot {
   --i: url("/icons/bot.svg");
 }
 .i-copy {
   --i: url("/icons/copy.svg");
+}
+.i-layout-grid {
+  --i: url("/icons/layout-grid.svg");
+}
+.i-book-open {
+  --i: url("/icons/book-open.svg");
+}
+.i-circle-question {
+  --i: url("/icons/circle-question-mark.svg");
+}
+.i-arrow-right {
+  --i: url("/icons/arrow-right.svg");
 }
 .i-arrow {
   --i: url("/icons/arrow-up-right.svg");
@@ -188,66 +306,132 @@ textarea,
   --i: url("/icons/circle-alert.svg");
 }
 
-/* A feature's symbol: dim, a soft blue on a tint of itself, as agent-inject
-   does in purple. The one bright circle is the brand's. */
-.feature .i-badge[data-hue] {
-  --accent-soft: color-mix(in srgb, var(--blue) 50%, rgb(190 190 200));
-  background: color-mix(in srgb, var(--accent-soft) 18%, transparent);
-  color: var(--accent-soft);
+/* ---- the landing page: the boxes of agent-gossip.com, in green ---- */
+.landing {
+  --pad: 32px;
 }
-
-/* Hero. */
-/* The bar and the hero fit the screen: the hero's top is the bar and a gap
-   on each side of it down (--sitebar-block), and 1 gap stays under it. The
-   room between the title and the lead is responsive: a spacer row, the only
-   gap, grows to space-8, the widest of the system's spaces, on a tall screen and shrinks to nothing on a
-   short one. svh, the height with the toolbars shown, so the hero does not
-   jump when Safari folds them. Its min-content wins over the cap: a screen
-   too short for the hero lets it grow rather than spill. */
-.card.hero {
+.card--solid.hero {
+  --hue: var(--brand);
+  position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-rows: auto minmax(0, var(--space-8)) auto;
-  max-height: calc(100svh - var(--sitebar-block) - var(--gap));
-  min-height: min-content;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr);
+  align-items: center;
+  gap: var(--space-5);
+  /* The bar under it, and the gaps, fit the screen too. svh, the height with the
+     toolbars shown, so the hero does not jump when Safari folds them. */
+  min-height: min(680px, calc(100svh - 104px));
+  padding: clamp(28px, 5cqi, 64px);
+  overflow: hidden;
+  background: linear-gradient(rgb(63 209 105), rgb(28 165 72));
 }
-.hero > .hero-body {
-  grid-row: 3;
-}
-.hero .poster {
-  font-size: clamp(3.5rem, 13cqi, 7.5rem);
-  line-height: 0.95;
-}
-/* The title's box is its letters: from the top of the first line's to the
-   baseline of the last, so the tram mark beside it (row--top) lines up with
-   the text, not with the space around it. */
-.hero .poster {
-  text-box: trim-both cap alphabetic;
-}
-.hero .lead {
-  font-size: var(--size-title3);
-  line-height: 1.35;
-  color: var(--text-quiet);
-  max-width: 34ch;
-}
-/* The lead and the buttons are 2 thoughts: more room than the stack's gap. */
-.hero-body {
+.hero-text {
+  display: grid;
   gap: var(--space-6);
 }
-/* The tram mark: as tall as the title's 2 lines, from the top of the first
-   to the baseline of the second (a line, 0.95em, and a cap height), the
-   symbol half of it. In the title's font and size, so the 2 grow together. */
-.hero-mark {
-  font: inherit;
-  font-size: clamp(3.5rem, 13cqi, 7.5rem);
+.hero .poster {
+  font-size: clamp(4.2rem, 10.5vw, 8.4rem);
+  line-height: 0.86;
   font-weight: 700;
-  width: calc(0.95em + 1cap);
-  height: calc(0.95em + 1cap);
-  background: var(--blue);
-  color: var(--label);
 }
-.hero-mark .i {
-  width: 50%;
-  height: 50%;
+.hero .lead {
+  line-height: var(--line-title3);
+  /* Clear of the tunnel beside it. */
+  max-width: 23em;
+  font-size: var(--size-title3);
+  font-weight: 500;
+  /* No word alone on the last line. */
+  text-wrap: pretty;
+}
+.hero-tunnel {
+  position: relative;
+  width: min(85%, 400px);
+  justify-self: center;
+}
+.tunnel {
+  display: block;
+  /* Its sides are on the edges of the image, which can be between 2 pixels. */
+  overflow: visible;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 14px 22px rgb(0 70 25 / 0.35));
+}
+/* A blink of 0.3 s in each 16 s. The whole image of the eyes closes on the line
+   through their middle, 354 of its 680: no part of the page is drawn again. */
+.tunnel-eyes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: auto;
+  transform-origin: 50% 52.06%;
+  animation: blink 16s 2s infinite;
+}
+@keyframes blink {
+  0%,
+  98.1%,
+  100% {
+    transform: scaleY(1);
+  }
+  99% {
+    transform: scaleY(0.1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tunnel-eyes {
+    animation: none;
+  }
+}
+@media (max-width: 860px) {
+  .card--solid.hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    padding: 30px 22px 0;
+  }
+  .hero-text {
+    gap: var(--space-5);
+  }
+  .hero .poster {
+    font-size: clamp(4rem, 21vw, 8rem);
+  }
+  /* It stands on the bottom edge of the box, which cuts its rounded feet off. */
+  .hero-tunnel {
+    width: min(62%, 400px);
+    margin: 10% 0 -8%;
+  }
+}
+
+/* The title of a section, and what it is for under it. */
+.install-head {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Join a share: the field with its button beside it, or over it on a phone. An
+   error is at the field, and takes no room without a text. */
+.join {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+.join > .input {
+  height: var(--control-lg, 50px);
+}
+.join > .error-inline {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.join > .error-inline:empty {
+  display: none;
+}
+@media (max-width: 639px) {
+  .join {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  .join > .error-inline {
+    grid-row: auto;
+  }
 }
 
 /* The share controls. */
@@ -263,29 +447,133 @@ textarea,
   min-width: 0;
   font: inherit;
 }
-/* The copy buttons, inverted: white, the symbol or word in the colour of the card. */
-.field > .icon-btn,
-.field > .btn {
-  background: var(--label);
-  color: var(--surface-card);
-}
+/* The main button is white, and darker under the pointer and while it is pressed.
+   visage lays a light on it, which does not show on white, and its own .btn:hover
+   and .btn:active turn it gray. Danger, below, has a rule of its own. */
 @media (hover: hover) {
-  .field > .icon-btn:hover,
-  .field > .btn:hover {
-    background: color-mix(in srgb, var(--label) 85%, var(--surface-card));
-    color: var(--surface-card);
+  .btn--primary:hover {
+    background: var(--accent-hover);
   }
 }
-/* visage clips the text of a field (overflow: hidden, for the ellipsis) at
-   line-height 1, which cuts the descenders of g, j, p, y. Room below the line. */
-.field .mono {
-  line-height: 1.4;
+.btn--primary:active {
+  background: var(--accent-press);
+}
+/* The copy button of a command or a link is gray, as it is no main button: a gray
+   that shows on the row, and a step lighter under the pointer and when pressed. */
+.field > .icon-btn {
+  background: var(--gray3);
+  color: var(--text-strong);
+}
+@media (hover: hover) {
+  .field > .icon-btn:hover {
+    background: color-mix(in srgb, var(--gray3), var(--label) 8%);
+    color: var(--text-strong);
+  }
+}
+.field > .icon-btn:active {
+  background: color-mix(in srgb, var(--gray3), var(--label) 14%);
+}
+/* A tap just beside the circle counts too: the touch area of 44px, which our
+   copy of visage's system.css is too old to have. */
+.field > .btn {
+  position: relative;
+}
+.field > :is(.icon-btn, .btn)::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--hit));
+  height: max(100%, var(--hit));
+  transform: translate(-50%, -50%);
+}
+
+/* Where the system stops a tab that is not in front: HAND_HELD of utils/wake-lock. */
+.keep-open {
+  margin: 0;
+}
+@media not ((hover: none) and (pointer: coarse)) {
+  .keep-open {
+    display: none;
+  }
+}
+
+/* A message alone on its page, with no box: in the middle of the free height. */
+.site > .alone {
+  display: grid;
+  gap: 32px;
+  align-content: center;
+  justify-items: center;
+  padding-block: var(--space-7);
+}
+.alone > .empty {
+  padding: 0;
+}
+
+/* The sharer's own look at the share, over the whole app on a phone or tablet
+   (components/share-preview): the page, and a bar below it. */
+.share-preview {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  border: 0;
+  background: var(--bg);
+  color: var(--label);
+}
+.share-preview[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  animation: preview-in 150ms linear;
+}
+.share-preview > iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--pad, 20px) max(var(--space-2), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--separator);
+  background: var(--bg2);
+}
+.preview-bar h2 {
+  margin: 0;
+  color: var(--text-quiet);
+  font-family: inherit;
+  /* As the bars of iOS: the text stops at 23px, so the page keeps the screen. */
+  font-size: min(var(--size-body), 23px);
+  font-weight: 400;
+  line-height: var(--line-body);
+}
+.preview-bar .btn {
+  flex: none;
+  min-height: 44px;
+  font-size: min(var(--size-lead), 23px);
+}
+@keyframes preview-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .share-preview[open] {
+    animation: none;
+  }
 }
 
 /* Install steps. */
-/* The install card spaces its parts as a feature card does (visage: space-6). */
 .install {
-  gap: var(--space-6);
+  display: grid;
+  gap: var(--space-5);
 }
 .steps {
   display: grid;
@@ -300,6 +588,27 @@ textarea,
 .steps > li > .field {
   grid-column: 1 / -1;
 }
+/* The name of a step, and its command: a long one wraps, as its end matters too. */
+.steps > li > span:first-of-type {
+  color: var(--text-strong);
+  font-size: var(--type-headline);
+  font-weight: var(--weight-headline);
+  line-height: var(--type-headline-line);
+}
+.steps .field {
+  height: auto;
+  min-height: var(--control);
+  border-radius: calc(var(--control) / 2);
+}
+.steps .field > .mono {
+  padding-block: var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* 1, not 01. This can go with the next visage, which has no zero there. */
+.numbered > *::before {
+  content: counter(num);
+}
 /* The number is a circle that fits its 28px column: .num pads it to 33px,
    which pushed it past the column, off centre, toward the text. */
 .steps > li::before {
@@ -309,63 +618,32 @@ textarea,
   justify-self: center;
 }
 
-/* Features. */
-.section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-7) var(--space-2) var(--space-2);
-}
 @media (max-width: 639px) {
-  .feature {
-    min-height: 0;
-  }
-  .feature,
-  .install {
-    gap: var(--space-5);
-  }
-  /* The buttons of a row share its width, an easy tap each: the 2 share
-     buttons and Open with Stop sharing in halves, Open the dashboard whole. */
+  /* The buttons of a row share its width, an easy tap each. */
   .fill-row > .btn {
     flex: 1 1 0;
+    min-width: max-content;
   }
 }
 
-.site-footer {
-  margin-top: var(--space-6);
-  gap: var(--space-4);
-}
-/* The footer is at least at the bottom of the screen: the page fills it, the
-   screen's content takes the room left, and its cards keep their height. */
+/* The footer, where a screen has one, is at least at the bottom of the window:
+   the page fills it, the screen's content takes the room left, and its cards
+   keep their height. */
 .site {
   min-height: 100vh;
   min-height: 100dvh;
-  grid-template-rows: auto 1fr auto;
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--sitebar-top);
 }
 /* Its own padding is the room under it: none of the page's. */
 .site {
   padding-bottom: env(safe-area-inset-bottom);
 }
 .site > main {
+  flex: 1 0 auto;
   align-content: start;
 }
-/* The footer is no box: it sits on the page, under the content. */
-.site-footer {
-  background: transparent;
-  border-radius: 0;
-  padding-inline: var(--space-2);
-}
-.site-footer .label {
-  color: var(--text-faint);
-}
-.foot-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 /* The toast of a copy: visage's toast, at the bottom centre, over the page.
    It rises from below the screen and sinks back, its opacity on the same
    curve as its place, so it fades in as it rises and out as it sinks. The
@@ -431,7 +709,7 @@ textarea,
   pointer-events: auto;
 }
 .toast[data-ok='false'] > .i {
-  color: var(--orange);
+  color: var(--red);
 }
 /* A button at the end (Cancel on a start, Dismiss on an error), as visage's toast with a button. */
 .toast-host .toast--button {
@@ -444,10 +722,6 @@ textarea,
   }
 }
 
-/* The sharer dashboard (/dashboard). visage's grid shows a hidden box: hide it. */
-#serving[hidden] {
-  display: none;
-}
 /* A change of screen cross-fades, as an app's does. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -459,12 +733,13 @@ textarea,
    page's text). visage's sits lower (--badge-h)
    with a word smaller than the text. */
 .badge {
-  --badge-h: 28px;
+  --badge-h: calc(28rem / 17);
   gap: 6px;
   height: var(--badge-h);
   padding: 0 12px 0 10px;
-  font-size: var(--size-body);
-  font-weight: 700;
+  font-size: var(--type-subhead);
+  line-height: var(--type-subhead-line);
+  font-weight: 600;
 }
 /* The listing's dot sits on the padding, with no pull of its own. */
 .badge > .dot:first-child {
@@ -475,14 +750,13 @@ textarea,
 #up-rate {
   font-variant-numeric: tabular-nums;
 }
+/* No footer follows the app: the page's margin is under its last box. */
+.dashboard {
+  margin-bottom: var(--margin);
+}
 /* The Status rows at the body's line height, no extra gap between them. */
 .dashboard .kv {
   row-gap: var(--space-1);
-}
-/* The page's title, outside the cards as the landing's section titles: less
-   room above it, as it opens the page right under the bar. */
-.page-head {
-  padding-top: var(--space-5);
 }
 
 /* As tall as the Status card beside it: the bars take the room under the
@@ -499,7 +773,7 @@ textarea,
   margin-top: var(--space-2);
 }
 .transfer .bar {
-  --hue: var(--blue);
+  --hue: var(--accent);
 }
 #up-rate {
   white-space: nowrap;
@@ -550,11 +824,11 @@ textarea,
   color: var(--text-strong);
 }
 .activity-status {
-  color: var(--green);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .activity-error {
-  color: var(--orange);
+  color: var(--red);
 }
 @keyframes activity-in {
   from {
@@ -571,12 +845,19 @@ textarea,
 .activity {
   container-type: inline-size;
 }
-@container (max-width: 540px) {
+@container (max-width: 31.8rem) {
   .activity-row {
     grid-template-columns: 3.5rem minmax(0, 1fr) 2.5rem;
   }
   .activity-row > :last-child {
     display: none;
+  }
+}
+/* A very narrow row: the path takes the lines that it needs. */
+@container (max-width: 15rem) {
+  .activity-path {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -587,7 +868,7 @@ textarea,
   margin: auto;
   border: 0;
   color: var(--text);
-  background: var(--glass-fill);
+  background: var(--glass-fill-thick);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-edge);
@@ -652,33 +933,6 @@ textarea,
   }
 }
 
-/* The agent-habilis logo in the footer (components/habilis-logo). */
-.habilis-logo {
-  display: block;
-  flex: none;
-}
-/* As tall as the 2 lines beside it (2 line heights and the stack's 2px gap,
-   at their font size), and square: it follows their size, Dynamic Type too. */
-.habilis-link .habilis-logo {
-  font-size: var(--size-body);
-  width: calc(2lh + 2px);
-  height: calc(2lh + 2px);
-}
-/* The logo and its name link to agent-habilis.com: the text keeps its colours, and the name takes the accent on hover. */
-.habilis-link {
-  color: inherit;
-  text-decoration: none;
-  border-radius: var(--radius-sm);
-}
-.habilis-link:hover .strong {
-  color: var(--accent);
-}
-/* Both lines at the size of the pills beside them (visage's small button: --size-body). */
-.habilis-link .strong,
-.habilis-link .label {
-  font-size: var(--size-body);
-}
-
 /* The Connections card of the dashboard: 1 row per viewer, its cells on 1
    grid so they line up. A phone keeps the name, the ping and the upload. */
 .connections {
@@ -704,6 +958,9 @@ textarea,
 }
 .connection > span {
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connection-page {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -713,12 +970,6 @@ textarea,
 .connection-speed {
   display: grid;
 }
-.connection-who > span,
-.connection-where > span,
-.connection-speed > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .connection-since {
   text-align: right;
 }
@@ -726,7 +977,7 @@ textarea,
 .connections {
   container-type: inline-size;
 }
-@container (max-width: 860px) {
+@container (max-width: 50.6rem) {
   .connection {
     grid-template-columns: minmax(8rem, 1.2fr) minmax(8rem, 1.2fr) 6.5rem;
   }
@@ -739,7 +990,7 @@ textarea,
     text-align: right;
   }
 }
-@container (max-width: 540px) {
+@container (max-width: 31.8rem) {
   .connection {
     grid-template-columns: minmax(0, 1fr) 6rem;
   }
@@ -753,6 +1004,102 @@ textarea,
   }
 }
 
+/* ---------------------------------------------------------------- large text
+   A reader can set a text 3 times as large (Dynamic Type of iOS: up to 53px).
+   Nothing then leaves its box: what does not fit beside a title goes under it,
+   and a word that can not break is capped by the width of the box. The caps
+   and the widths are above those of the usual sizes, which stay as they are. */
+.dashboard .card,
+.stop-dialog {
+  container: box / inline-size;
+}
+.stop-dialog {
+  /* The browser's own margins, which grow with the text. */
+  max-width: calc(100% - 6px - min(2em, 30px));
+  max-height: calc(100% - 6px - min(2em, 30px));
+  grid-template-columns: minmax(0, 1fr);
+}
+.dashboard .row--between {
+  flex-wrap: wrap;
+}
+.dashboard .row--between.label {
+  row-gap: 0;
+}
+.dashboard .row--between.label > :last-child {
+  margin-left: auto;
+}
+.list-frame {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* 5.9em is "Connections". */
+.dashboard .card :is(h2, h3).h3,
+.stop-dialog h2 {
+  font-size: min(var(--size-h3), 16cqi);
+}
+/* The question, its text and both buttons are in view together on a small phone. */
+.stop-dialog p {
+  font-size: min(var(--type-second), 10cqi);
+}
+.stop-dialog .btn {
+  font-size: min(var(--size-lead), 10cqi);
+}
+.dashboard .badge {
+  height: calc(28em / 15);
+  font-size: min(var(--type-subhead), 15cqi);
+}
+.join > .input {
+  font-size: min(var(--size-lead), 14cqi);
+}
+@container box (max-width: 11rem) {
+  .dashboard .kv {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .dashboard .kv dd {
+    margin-bottom: var(--space-2);
+    overflow: visible;
+    text-align: left;
+    white-space: normal;
+  }
+  .dashboard .card .btn,
+  .stop-dialog .btn {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: var(--h);
+    padding-block: 6px;
+    white-space: normal;
+  }
+  .dashboard .field,
+  .join > .input {
+    height: auto;
+    min-height: var(--control);
+  }
+  .dashboard .empty {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0;
+  }
+  .connection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .connection-speed {
+    text-align: left;
+  }
+  .activity-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: var(--space-1);
+  }
+  .activity-path {
+    grid-area: 2 / 1 / auto / -1;
+  }
+}
+/* A toast is 1 line, so its words grow no more than the window has room for. */
+.toast-host .toast,
+.toast-host .toast > .btn {
+  font-size: min(var(--size-lead), 6vw);
+}
+
 /* ---------------------------------------------------------------- foldables
    iPhone Duo (Safari 27.1, Viewport Segments API) and other foldables. The
    media features match only when the browser reports the fold: on a flat
@@ -763,20 +1110,17 @@ textarea,
    the crease and the page's margin on each side of it, so none sits across
    the fold. */
 @media (horizontal-viewport-segments: 2) {
-  /* The grid that holds the cards: the dashboard's sits in another. */
-  .bento:not(:has(> .bento)) {
+  /* The grid that holds the cards of the dashboard, which sits in another. The
+     boxes of the landing page are as wide as the page. */
+  .dashboard .bento:not(:has(> .bento)) {
     --crease: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
     display: block;
     columns: 2;
     column-gap: calc(var(--crease) + 2 * var(--margin));
   }
-  .bento:not(:has(> .bento)) > * {
+  .dashboard .bento:not(:has(> .bento)) > * {
     break-inside: avoid;
     margin-bottom: var(--gap);
-  }
-  /* The site bar's section links would sit on the crease: the brand and GitHub stay, at its ends. */
-  .sitebar-links {
-    display: none;
   }
   /* The toast in the middle of the right segment; the dialog in the left one. */
   .toast-host {
@@ -804,18 +1148,41 @@ textarea,
   .sitebar {
     position: static;
   }
-  .card.hero {
-    max-height: none;
-  }
 }
 
 /* Stop sharing, on the dashboard and in its confirm: solid red under white,
-   as Open is solid blue (visage's danger is a tint, which reads as a badge).
+   as Open is solid white (visage's danger is a tint, which reads as a badge).
    .btn.btn--danger outranks visage's .btn:hover fill, so hover keeps the red
-   and gets visage's lift on top. Its label is --on-accent, as Open's: white,
+   and gets visage's lift on top. Its label is white,
    and dark under more contrast, where visage's red is lighter. A disabled
    button, by attribute or by aria, keeps visage's grey. */
 .btn.btn--danger:not([disabled], [aria-disabled='true']) {
   background-color: var(--red);
-  color: var(--on-accent);
+  color: var(--label);
+}
+@media (prefers-contrast: more) {
+  .btn.btn--danger:not([disabled], [aria-disabled='true']) {
+    color: var(--bg);
+  }
+}
+
+/* With forced colours the browser takes the grounds away. visage draws its own
+   parts anew (system.css, section 14); these are ours. The footer is no box. */
+@media (forced-colors: active) {
+  /* Solid: the browser keeps the glass clear, and the page would show through. */
+  :root {
+    --glass-fill: Canvas;
+    --glass-fill-thick: Canvas;
+    --glass-blur: none;
+  }
+  .sitebar-box,
+  .dialog,
+  .field,
+  .toast-host .toast,
+  .empty > .i-badge {
+    border: 1px solid CanvasText;
+  }
+  .site-footer {
+    border: 0;
+  }
 }

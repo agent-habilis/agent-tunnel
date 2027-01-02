@@ -22,9 +22,11 @@ use crate::util::{git, repo_root};
 /// `Cargo.toml`/`Cargo.lock` are cargo's own spelling, and `Dockerfile` is
 /// what `docker build .` reads with no `-f`. `README.md`, `LICENSE`,
 /// `CLAUDE.md` and `AGENTS.md` are the names tools look for, and knope writes
-/// the release notes to `CHANGELOG.md`.
+/// the release notes to `CHANGELOG.md`. Icon Composer keeps the layers of an
+/// `.icon` in `Assets`.
 const ALLOWED: &[&str] = &[
     "AGENTS.md",
+    "Assets",
     "CHANGELOG.md",
     "CLAUDE.md",
     "Cargo.lock",
@@ -297,6 +299,7 @@ mod tests {
         assert!(is_valid("Cargo.toml", Zone::Snake));
         assert!(is_valid("README.md", Zone::Snake));
         assert!(is_valid("Dockerfile", Zone::Kebab));
+        assert!(is_valid("Assets", Zone::Kebab));
         assert!(!is_valid("..odd", Zone::Kebab));
     }
 

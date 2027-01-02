@@ -1,6 +1,6 @@
 import type { Page } from "../lib/chrome";
 import type { Scenario } from "../lib/scenario";
-import { sampleFolder, shareFromHome } from "../lib/setup";
+import { sampleFolder, shareFromApp } from "../lib/setup";
 import { barSays, sampleRenders } from "../lib/viewer";
 import { assert, until } from "../lib/wait";
 
@@ -39,7 +39,7 @@ async function noErrors(page: Page, what: string) {
 
 export default {
   name: "browser-no-disposable",
-  checks: "without DisposableStack and Symbol.dispose, as in Safari before 27.3, the home page runs and shares",
+  checks: "without DisposableStack and Symbol.dispose, as in Safari before 27.3, the landing page runs, and the app shares",
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
@@ -52,7 +52,7 @@ export default {
     );
     await noErrors(provider, "the home page");
 
-    const link = await shareFromHome(ctx, provider, "#share-folder", sampleFolder());
+    const link = await shareFromApp(ctx, provider, "#share-folder", sampleFolder());
     const viewer = await viewerChrome.page();
     await withoutDisposables(viewer);
     await viewer.goto(link);

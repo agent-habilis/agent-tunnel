@@ -1,3 +1,15 @@
+/* 1rem is the body size of the text: 17px, and on a touch screen the size that the
+   reader has set (Dynamic Type), as on the site. */
+html {
+  font-size: 106.25%;
+}
+@media (pointer: coarse) {
+  @supports (font: -apple-system-body) {
+    html {
+      font: -apple-system-body;
+    }
+  }
+}
 * {
   box-sizing: border-box;
 }
@@ -42,21 +54,12 @@ html {
 }
 
 /*
- * The 1 loading ring, in the middle of what is on screen. `.on` shows it, after a
- * moment. It turns and fades in the browser's compositor, so it stays fluid
- * while a file is parsed and drawn.
+ * The 1 loading ring, in the middle of what is on screen: its place and its look
+ * are in shell.html, for the first paint. Here, how it comes inside a share: `.on`
+ * shows it, after a moment. It turns and fades in the browser's compositor, so it
+ * stays fluid while a file is parsed and drawn.
  */
-#wait {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2147483647;
+#wait:not(.opening) {
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
@@ -66,37 +69,188 @@ html {
 }
 
 /* Visible at once and only clear until the delay is over: the opacity is the compositor's to change. */
-#wait.on {
+#wait.on:not(.opening) {
   opacity: 1;
   visibility: visible;
   transition: opacity 150ms linear 300ms;
 }
 
 /* Left by the reader: with no fade. */
-#wait.gone {
+#wait.gone:not(.opening) {
   transition: none;
 }
 
-/* The .spinner of system.css. */
-#wait > span {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 3px solid rgb(120 120 128 / 0.5);
-  border-top-color: #fff;
-  animation: spin 800ms linear infinite;
-  will-change: transform;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+@media (prefers-reduced-motion: reduce) {
+  #wait:not(.opening),
+  #wait.on:not(.opening) {
+    transition-duration: 0s;
   }
 }
 
+/*
+ * A message in place of the shared page (components/message): it has the values
+ * of the app's empty states (visage's .empty and .i-badge) and of its main
+ * button (.btn--primary .btn--lg), and no card around it. rem, as the status:
+ * the text follows the size that the reader has set.
+ */
+#message {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 45;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  gap: 32px;
+  align-content: safe center;
+  justify-items: center;
+  overflow: auto;
+  padding: 24px;
+  color: rgb(255 255 255);
+  font:
+    calc(15rem / 17) / calc(20 / 15) -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  text-align: center;
+}
+#message[data-message='none'] {
+  display: none;
+}
+.message-text {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+#message :is(h1, p) {
+  margin: 0;
+}
+#message h1 {
+  font-family:
+    ui-rounded,
+    'SF Pro Rounded',
+    -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  font-size: calc(22rem / 17);
+  font-weight: 700;
+  line-height: calc(28 / 22);
+  text-wrap: balance;
+}
+#message p {
+  max-width: 40ch;
+  color: rgb(235 235 245 / 0.6);
+  overflow-wrap: anywhere;
+}
+.message-icon {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: rgb(118 118 128 / 0.24);
+  color: rgb(235 235 245 / 0.6);
+}
+.message-symbol {
+  flex: none;
+  width: calc(22.8rem / 17);
+  height: calc(22.8rem / 17);
+  background: currentColor;
+  -webkit-mask: var(--i) center / contain no-repeat;
+  mask: var(--i) center / contain no-repeat;
+}
+.message-icon > .message-symbol {
+  width: 30px;
+  height: 30px;
+}
+.message-symbol[data-icon='unplug'] {
+  --i: url("/icons/unplug.svg");
+}
+.message-symbol[data-icon='wifi-off'] {
+  --i: url("/icons/wifi-off.svg");
+}
+.message-symbol[data-icon='external-link'] {
+  --i: url("/icons/external-link.svg");
+}
+.message-symbol[data-icon='unlink'] {
+  --i: url("/icons/unlink.svg");
+}
+.message-symbol[data-icon='download'] {
+  --i: url("/icons/download.svg");
+}
+.message-symbol[data-icon='rotate-cw'] {
+  --i: url("/icons/rotate-cw.svg");
+}
+.message-symbol[data-icon='arrow-right'] {
+  --i: url("/icons/arrow-right.svg");
+}
+.message-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255);
+  color: rgb(23 23 26);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: calc(22 / 17);
+  text-decoration: none;
+  cursor: pointer;
+}
+/* Gray, as the other buttons of the app: nothing is wrong. */
+.message-button[data-quiet='true'] {
+  background: rgb(118 118 128 / 0.24);
+  color: rgb(255 255 255);
+}
+@media (hover: hover) {
+  .message-button:hover {
+    background: rgb(218 218 222);
+  }
+  .message-button[data-quiet='true']:hover {
+    background: rgb(120 120 128 / 0.32);
+  }
+}
+.message-button:active {
+  background: rgb(190 190 196);
+  transform: scale(0.97);
+}
+.message-button[data-quiet='true']:active {
+  background: rgb(120 120 128 / 0.36);
+}
+.message-button:focus-visible {
+  outline: 2px solid rgb(255 255 255);
+  outline-offset: 2px;
+}
+#message > * {
+  animation: message-in 150ms linear;
+}
+@keyframes message-in {
+  from {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  #wait,
-  #wait.on {
-    transition-duration: 0s;
+  #message > * {
+    animation: none;
+  }
+  .message-button:active {
+    transform: none;
+  }
+}
+@media (forced-colors: active) {
+  .message-button,
+  .message-icon {
+    border: 1px solid CanvasText;
+  }
+  .message-symbol {
+    background: CanvasText;
   }
 }

@@ -57,11 +57,16 @@ export async function h1Is(page: Page, text: string): Promise<void> {
 
 export const click = (page: Page, selector: string) => inFrame(page, `doc.querySelector(${JSON.stringify(selector)}).click()`);
 
+/** Wait until the ring that opens a share has left: the page is seen, and takes clicks. */
+export const pageIsSeen = (page: Page) =>
+  until("the page is seen", () => page.evaluate<boolean>("!document.querySelector('#wait.opening')"));
+
 /**
  * A real mouse click on `selector` in the frame, at its place on the screen: a user gesture, which
  * a click from a script is not, so the page may open a tab with it.
  */
 export async function tap(page: Page, selector: string): Promise<void> {
+  await pageIsSeen(page);
   const point = await page.evaluate<{ x: number; y: number }>(`(() => {
     const frame = document.querySelector('#site')
     const target = frame.contentDocument.querySelector(${JSON.stringify(selector)})

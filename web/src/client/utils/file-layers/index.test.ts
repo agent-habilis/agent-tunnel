@@ -9,6 +9,7 @@ function setup(max = 10, options: { limitMs?: number; abandon?: (id: string) => 
   const finish = new Map<string, () => void>()
   const ring: string[] = []
   const sign = {
+    open: () => {},
     start: () => void ring.push('start'),
     done: async () => void ring.push('done'),
     drop: () => void ring.push('drop'),
@@ -110,7 +111,7 @@ test('what is ready waits for the ring to go', async () => {
   const doc = new Window().document as unknown as Document
   const gone = Promise.withResolvers<void>()
   const layers = fileLayers(doc, {
-    sign: { start: () => {}, done: () => gone.promise, drop: () => {}, limit: () => {} },
+    sign: { open: () => {}, start: () => {}, done: () => gone.promise, drop: () => {}, limit: () => {} },
     build: () => ({ element: doc.createElement('div'), ready: Promise.resolve() }),
   })
   layers.open('a', 'a')

@@ -6,8 +6,10 @@
 import { NO_CACHE, SAMPLE_PREFIX, type Asset, type Assets } from '../assets/index.ts'
 import { negotiate } from '../../client/utils/encoding/index.ts'
 import {
+  APP_PATH,
   DASHBOARD_PATH,
-  HOME_PATH,
+  NOT_FOUND,
+  DOCS_PATH,
   frameUrlFor,
   legacyPath,
   SHARE_PREFIX,
@@ -67,10 +69,12 @@ export function startServer(assets: Assets, port: number): void {
       // it, so 1 cached copy answers them all).
       const asset = assets[url.pathname]
       if (asset) return send(request, asset)
-      // A load of the dashboard has no share to show, as the tab that shared is
-      // the one that loads: the landing page. Not kept, as a 301 would be.
+      if (url.pathname.startsWith(`${DOCS_PATH}/`) && assets[url.pathname.slice(0, -1)] && url.pathname.endsWith('/')) {
+        return new Response(null, { status: 302, headers: { location: url.pathname.slice(0, -1) + url.search, ...NO_CACHE } })
+      }
+      // The address of the app before. Not kept, as a 301 would be.
       if (url.pathname === DASHBOARD_PATH || url.pathname === `${DASHBOARD_PATH}/`) {
-        return new Response(null, { status: 302, headers: { location: HOME_PATH, ...NO_CACHE } })
+        return new Response(null, { status: 302, headers: { location: APP_PATH + url.search, ...NO_CACHE } })
       }
 
       // The first layout, under `/app/`: its links are in the output of
@@ -94,6 +98,12 @@ export function startServer(assets: Assets, port: number): void {
       const site = siteRequest(url)
       if (site) return Response.redirect(shellPath(site.hash, site.path), 302)
 
+      // A page for a person; for a script or a program, the word.
+      const notFound = assets[NOT_FOUND]
+      if (notFound && request.headers.get('accept')?.includes('text/html')) {
+        const page = send(request, notFound)
+        return new Response(page.body, { status: 404, headers: { ...Object.fromEntries(page.headers), ...NO_CACHE } })
+      }
       return new Response('not found', { status: 404 })
     },
   })

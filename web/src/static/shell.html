@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="color-scheme: dark; background: #000">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -12,19 +12,110 @@
     <meta name="agent-tunnel-markdown" content="{{MARKDOWN_FILES}}" />
     <title>agent-tunnel</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- The ring of a share that opens: here, as the first paint has it, before
+         any other file. It is on black, over the page that loads behind it.
+         utils/loading-sign has its times; the ring of shell.css is the same one,
+         later, inside the share. -->
+    <style>
+      #wait {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 2147483647;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+      }
+      #wait.opening {
+        background: #000;
+        transition: opacity 100ms linear;
+      }
+      #wait.opening:not(.on) {
+        opacity: 0;
+        pointer-events: none;
+        visibility: visible;
+      }
+      #wait > span {
+        box-sizing: border-box;
+        width: 32px;
+        height: 32px;
+        border: 3px solid rgb(120 120 128 / 0.5);
+        border-top-color: #fff;
+        border-radius: 50%;
+        animation: spin 800ms linear infinite;
+        will-change: transform;
+      }
+      #wait > p {
+        position: absolute;
+        top: calc(50% + 32px);
+        left: 0;
+        width: 100%;
+        margin: 0;
+        color: rgb(235 235 245 / 0.6);
+        font:
+          1rem / calc(22 / 17) -apple-system,
+          BlinkMacSystemFont,
+          system-ui,
+          sans-serif;
+        text-align: center;
+        visibility: hidden;
+      }
+      /* The word comes once the second of the ring is over. */
+      #wait.opening.on > p {
+        animation: wait-word 150ms 1s linear both;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes wait-word {
+        from {
+          opacity: 0;
+          visibility: visible;
+        }
+        to {
+          opacity: 1;
+          visibility: visible;
+        }
+      }
+      /* A gap in the ring, or one does not see it turn. */
+      @media (forced-colors: active) {
+        #wait > span {
+          border-color: CanvasText;
+          border-top-color: Canvas;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #wait > span {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- The 1 loading ring: on from the first paint, until the first page of the share is there. -->
+    <div id="wait" class="on opening">
+      <span role="progressbar" aria-label="Loading"></span>
+      <p>connecting…</p>
+    </div>
+    <script>
+      // When it is seen first, for the time it stays.
+      agentTunnelOpened = performance.now()
+    </script>
+    <!-- After the ring, which they do not hold up. -->
     <link rel="stylesheet" href="/bar.css" />
     <link rel="stylesheet" href="/info-tip.css" />
     <link rel="stylesheet" href="/shell.css" />
     <link rel="stylesheet" href="/toast.css" />
-  </head>
-  <body>
     <!-- The server renders the status into this, ahead of time (src/server/render-pages.tsx, build.ts). -->
     <div id="viewer-root">{{VIEWER}}</div>
     <!-- In the HTML, not made by a script: on Back after a refresh, the browser
          restores the frame's page only for a frame the parser made. -->
     <iframe id="site" title="Shared site"></iframe>
-    <!-- The 1 loading ring: there from the first paint, shown by a class. -->
-    <div id="wait" role="progressbar" aria-label="Loading"><span></span></div>
     <script type="module" src="/shell.js"></script>
   </body>
 </html>

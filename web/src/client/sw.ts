@@ -3,6 +3,7 @@
  * Answers every fetch under `/share/_site/<hash>/` over the tunnel that the shell
  * page holds. See `messages.ts` for the protocol.
  */
+import { codeAsText } from './utils/code/index.ts'
 import { imagePage, markdownPage, pageKind, TEXT_PAGE_MAX_BYTES, textPage } from './utils/file-page/index.ts'
 import { FALLBACK_HASH } from './utils/markdown/assets/index.ts'
 import {
@@ -100,9 +101,10 @@ async function asPage(event: FetchEvent, site: SiteRequest): Promise<Response> {
   // Straight from the tunnel, not from the kept pages: a kept copy checked
   // after would tell the shell, and this tab would keep the old file.
   if (!(await ownerOf(site.hash, site.frame))) return fetch(event.request)
-  const response = await viaShell(request, site)
+  const answered = await viaShell(request, site)
   // A form post, or a request for a part of the file, gets what the server says.
-  if (!whole) return response
+  if (!whole) return answered
+  const response = await codeAsText(fileName(site.path), answered)
   if ((await markdownText(fileName(site.path), response)) === null) return response
   void response.body?.cancel()
   return toShell()
@@ -142,8 +144,9 @@ async function answer(event: FetchEvent, site: SiteRequest): Promise<Response> {
   const name = fileName(url.pathname)
   // An image needs nothing from the tunnel to show: its <img> asks for the file.
   if (opened && file !== '' && pageKind(contentType(name)) === 'image') return htmlPage(imagePage(name, file))
-  const response = await kept(event, site, opened)
-  if (!opened) return response
+  const answered = await kept(event, site, opened)
+  if (!opened) return answered
+  const response = await codeAsText(name, answered)
   // A file to save stays as it is: in a page of ours it would only show.
   if (isDownload(response.headers.get('content-disposition'))) return response
   const page = await markdownAnswer(name, response)

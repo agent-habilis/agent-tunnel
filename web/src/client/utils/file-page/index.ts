@@ -53,7 +53,7 @@ pre { margin: 0; padding: 20px 20px 96px; font: 14px/1.5 ui-monospace, "SF Mono"
 function page(title: string, bodyClass: string, body: string): string {
   return [
     '<!DOCTYPE html>',
-    '<html lang="en">',
+    '<html lang="en" style="color-scheme:dark;background:#000">',
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="color-scheme" content="dark">',

@@ -4,7 +4,9 @@ import {
   legacyPath,
   frameUrlFor,
   isShellOf,
+  joinTarget,
   newFrameId,
+  otherShare,
   shellLinkFor,
   shellPath,
   shellRoute,
@@ -130,10 +132,10 @@ test('a page of the shared site has its frame as its base', () => {
 })
 
 test('the first layout, under /app/, maps to this one', () => {
-  expect(legacyPath('/app')).toBe('/')
-  expect(legacyPath('/app/')).toBe('/')
-  expect(legacyPath('/app/share')).toBe('/')
-  expect(legacyPath('/app/share/')).toBe('/')
+  expect(legacyPath('/app/')).toBe('/app')
+  expect(legacyPath('/app/share')).toBe('/app')
+  expect(legacyPath('/app/share/')).toBe('/app')
+  expect(legacyPath('/app')).toBeNull()
   expect(legacyPath(`/app/${HASH}/docs/a.html`)).toBe(`/share/${HASH}/docs/a.html`)
   expect(legacyPath(`/app/_site/${HASH}/${FRAME}/x`)).toBe(`/share/_site/${HASH}/${FRAME}/x`)
   expect(legacyPath('/')).toBeNull()
@@ -141,8 +143,89 @@ test('the first layout, under /app/, maps to this one', () => {
   expect(legacyPath(`/share/${HASH}/`)).toBeNull()
 })
 
+/** As long as a ticket, and none. */
+const TICKET = `A${'bC-d_3'.repeat(9)}`
+
+test('a share link of any host, or its hash alone, opens on this site', () => {
+  for (const [text, path] of [
+    [TICKET, `/share/${TICKET}/`],
+    [`  ${TICKET}\n`, `/share/${TICKET}/`],
+    [`https://agent-tunnel.net/share/${TICKET}/`, `/share/${TICKET}/`],
+    [`https://agent-tunnel.net/share/${TICKET}`, `/share/${TICKET}/`],
+    [`http://localhost:3000/share/${TICKET}/docs/a.html?q=1#top`, `/share/${TICKET}/docs/a.html?q=1#top`],
+    [`https://evil.example/share/${TICKET}/`, `/share/${TICKET}/`],
+    [`https://evil.example/share/${TICKET}?q=1`, `/share/${TICKET}/?q=1`],
+    [`agent-tunnel.net/share/${TICKET}/docs/`, `/share/${TICKET}/docs/`],
+    [`/share/${TICKET}/docs/`, `/share/${TICKET}/docs/`],
+    // The links of the first layout, and the address of a frame.
+    [`https://agent-tunnel.net/app/${TICKET}/docs/`, `/share/${TICKET}/docs/`],
+    [`https://agent-tunnel.net/share/_site/${TICKET}/${FRAME}/docs/?q=1`, `/share/${TICKET}/docs/?q=1`],
+  ] as const) {
+    expect(joinTarget(text), text).toEqual({ path })
+  }
+})
+
+test('a text that is no share link says why', () => {
+  expect(joinTarget('  ')).toEqual({ error: 'empty' })
+  expect(joinTarget(`pipe_${TICKET}`)).toEqual({ error: 'pipe' })
+  expect(joinTarget(`https://agent-tunnel.net/share/pipe_${TICKET}/`)).toEqual({ error: 'pipe' })
+  for (const text of [
+    'hello',
+    'hello world',
+    TICKET.slice(0, 40),
+    `https://agent-tunnel.net/share/${TICKET.slice(0, 40)}/`,
+    'https://agent-tunnel.net/',
+    'https://agent-tunnel.net/share/',
+    `https://example.com/other/${TICKET}`,
+    `javascript:alert(1)//share/${TICKET}/`,
+    `ftp://agent-tunnel.net/share/${TICKET}/`,
+    'https://',
+  ]) {
+    expect(joinTarget(text), text).toEqual({ error: 'unknown' })
+  }
+})
+
 test('the name of a file from its path', () => {
   expect(fileName('/a/caf%C3%A9.md?x=/y')).toBe('café.md')
   expect(fileName('/100%.md')).toBe('100%.md')
   expect(fileName('/a/')).toBe('')
+})
+
+/** As long as a real one. */
+const INNER = `A${'b'.repeat(51)}`
+
+test('a link of another share, in a page of a share, is its shell path', () => {
+  for (const url of [
+    `http://x/share/${INNER}/`,
+    // As the frame has it, and below one more share.
+    `http://x/share/_site/${HASH}/${FRAME}/share/${INNER}/`,
+    `http://x/share/_site/${HASH}/${FRAME}/share/_site/${HASH}/${FRAME}/share/${INNER}/`,
+    // The address of its frame.
+    `http://x/share/_site/${HASH}/${FRAME}/share/_site/${INNER}/${FRAME}/`,
+  ])
+    expect(otherShare(new URL(url), 'http://x'), url).toBe(`/share/${INNER}/`)
+  expect(otherShare(new URL(`http://x/share/${INNER}`), 'http://x')).toBe(`/share/${INNER}/`)
+  expect(otherShare(new URL(`http://x/share/_site/${HASH}/${FRAME}/share/${INNER}/a/b.md?c=d#e`), 'http://x')).toBe(
+    `/share/${INNER}/a/b.md?c=d#e`,
+  )
+})
+
+test('no other address is the link of another share', () => {
+  for (const url of [
+    `http://y/share/${INNER}/`,
+    `https://x/share/${INNER}/`,
+    `javascript:location='/share/${INNER}/'`,
+    `data:text/html,/share/${INNER}/`,
+    'http://x/share/',
+    // A page of the shared site itself.
+    'http://x/share/photos/',
+    `http://x/share/_site/${HASH}/${FRAME}/share/photos/`,
+    `http://x/share/_site/${INNER}/${FRAME}/docs/`,
+    `http://x/docs/share/${INNER}/`,
+    `http://x//y/share/${INNER}/`,
+    `http://x/share/${INNER}%2F..%2F/`,
+    `http://x/share/pipe_${INNER}/`,
+    `http://x/?/share/${INNER}/`,
+  ])
+    expect(otherShare(new URL(url), 'http://x'), url).toBeNull()
 })

@@ -132,6 +132,26 @@ export async function checkListing(page: Page, opened: (suffix: string) => Promi
     "the floating status is gone from the listing",
     async () => !(await page.evaluate<boolean>("!!document.querySelector('#bar')")),
   );
+  // The site's bar: its links leave the frame for the site itself, and the share stays open.
+  const origin = await page.evaluate<string>("location.origin");
+  const links = await inFrame<string[]>(
+    page,
+    `[...doc.querySelectorAll('.bar a')].map((link) => [link.textContent, link.href, link.target].join(' '))`,
+  );
+  assertEqual(
+    links,
+    [`agent-tunnel ${origin}/ _blank`, `Home ${origin}/ _blank`, `Docs ${origin}/docs _blank`, `App ${origin}/app _blank`],
+    "the bar leads to the site that serves the share",
+  );
+  for (const to of ["/docs", "/app"]) {
+    await tap(page, `.bar a[href="${to}"]`);
+    const site = await opened(`${origin}${to}`);
+    await until(`${to} of the site shows in its tab`, () => site.evaluate<boolean>("!!document.querySelector('.sitebar')"));
+    assert(await site.evaluate<boolean>("window.top === window"), `${to} is not in a frame`);
+    await site.close();
+    await page.front();
+  }
+  await h1Is(page, "Index of /files/");
   const names = await inFrame<string[]>(page, `[...doc.querySelectorAll('.files .name')].map((name) => name.textContent)`);
   log(`files/ lists: ${names.join(", ")}`);
   assertEqual(

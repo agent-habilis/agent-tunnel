@@ -9,15 +9,17 @@
  */
 import { component } from 'visage-dom'
 
+import { MessageView } from '../../components/message/index.tsx'
 import { Status } from '../../components/status/index.tsx'
 import { ToastView } from '../../components/toast/index.tsx'
-import { startViewer, status } from '../../viewer.ts'
+import { message, startViewer, status, pressMessage } from '../../viewer.ts'
 
 export const ViewerPage = component(function* ViewerPage() {
   // The toast says how far a Download of a folder is, with Cancel.
   const render = () => (
     <>
       <Status model={status} />
+      <MessageView message={message} onPress={pressMessage} />
       <ToastView />
     </>
   )

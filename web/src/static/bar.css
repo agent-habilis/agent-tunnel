@@ -6,12 +6,12 @@
   --status-green: rgb(48 209 88);
   --status-yellow: rgb(255 214 0);
   --status-red: rgb(255 66 69);
-  /* The glass of home.css (Liquid Glass in the dark): a dark fill, and a rim
-     of light brighter along the top and the bottom than at the sides
-     (#bar::before). Where home.css is loaded its tokens are the source; the
-     shell page has no visage, so each token carries its own copy too. */
-  --status-glass: var(--glass-fill, rgb(0 0 0 / 0.64));
-  --status-blur: var(--glass-blur, blur(12px) saturate(200%));
+  /* The glass of home.css, and a rim of light brighter along the top and the
+     bottom than at the sides (#bar::before). Where home.css is loaded its
+     tokens are the source; the shell page has no visage, so each token carries
+     its own copy too. Solid here, and glass below, where the browser has it. */
+  --status-glass: var(--glass-fill, rgb(28 28 30));
+  --status-blur: var(--glass-blur, none);
   --status-edge: var(--glass-edge, inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04));
   --status-rim: var(
     --glass-rim,
@@ -33,6 +33,22 @@
   --status-inset: 12px;
   /* As the site bar of visage: 12px from the edge it floats on (--space-3). */
   --status-edge-gap: 12px;
+}
+
+/* The values of home.css: keep the 2 in step, and markdown.css (.md-stepper). */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root {
+    --status-glass: var(--glass-fill, rgb(33 33 33 / 0.605));
+    --status-blur: var(--glass-blur, blur(4px) saturate(1.22));
+  }
+}
+/* Solid again. A list, and no `not` around the rule above: Safari does not know
+   the first query, and then takes neither it nor its opposite as true. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --status-glass: var(--glass-fill, rgb(28 28 30));
+    --status-blur: none;
+  }
 }
 
 #bar[hidden] {
@@ -64,7 +80,7 @@
   box-shadow: var(--status-edge);
   color: rgb(255 255 255);
   font:
-    15px/1.35 -apple-system,
+    calc(15rem / 17) / calc(20 / 15) -apple-system,
     BlinkMacSystemFont,
     system-ui,
     sans-serif;
@@ -128,7 +144,7 @@
   border-radius: 999px;
   background: rgb(118 118 128 / 0.24);
   color: rgb(255 255 255);
-  font-size: 15px;
+  font-size: inherit;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -143,7 +159,7 @@
 }
 
 .status-name:focus-visible {
-  outline: 2px solid rgb(0 145 255);
+  outline: 2px solid rgb(255 255 255);
   outline-offset: 2px;
 }
 
@@ -182,7 +198,7 @@
   cursor: pointer;
 }
 
-/* The badge of the project: the symbol in white on a fill, here the colour of
+/* The badge of the project: the tunnel in white on a fill, here the colour of
    the state, with the glass around it as around the brand badge of the site
    bar. Its own circle: a background clipped to the content box bleeds a ring
    of colour at the button's edge in WebKit. */
@@ -218,13 +234,14 @@
   opacity: 1;
 }
 
+/* The tunnel of the logo: 20px wide, so its eyes are 3.6px each. */
 .status-toggle svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 22px;
 }
 
 .status-toggle:focus-visible {
-  outline: 3px solid rgb(255 255 255);
+  outline: 2px solid rgb(255 255 255);
   outline-offset: 2px;
 }
 
@@ -325,14 +342,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: calc(28rem / 17);
   padding: 0 12px 0 10px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--tone, var(--status-yellow)) 18%, transparent);
   color: var(--tone, var(--status-yellow));
   font-size: inherit;
-  font-weight: 700;
-  line-height: 1;
+  font-weight: 600;
   white-space: nowrap;
   transition:
     color var(--status-tint),
@@ -379,14 +395,6 @@
   overflow-wrap: anywhere;
 }
 
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  #bar {
-    background: var(--bg, rgb(0 0 0));
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
 /* A rate (components/rate): the digits never move, as they are all 1 width,
    and the unit sits at the right of a box as wide as the widest unit in the
    page's font. Hidden lines of no height under it, 1 per unit, set that
@@ -407,4 +415,54 @@
   height: 0;
   overflow: hidden;
   visibility: hidden;
+}
+
+/* With forced colours the state is a shape, as its colour is gone: connected is a
+   ring, on its way is a broken one, and lost is a ring with a line through it. */
+@media (forced-colors: active) {
+  /* Solid: the browser keeps the glass clear, and the page would show through. */
+  #bar {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  #bar::before {
+    display: none;
+  }
+  .status-badge {
+    box-sizing: border-box;
+    border: 2px solid CanvasText;
+    background: Canvas;
+  }
+  .status-badge :is(path, circle) {
+    fill: CanvasText;
+  }
+  .status-badge path + path {
+    fill: Canvas;
+  }
+  #bar[data-tone='wait'] .status-badge {
+    border-style: dashed;
+  }
+  #bar[data-tone='down'] .status-badge::before {
+    content: '';
+    position: absolute;
+    top: calc(50% - 1px);
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: CanvasText;
+    transform: rotate(-45deg);
+  }
+  .status-panel .state-text {
+    border: 1px solid CanvasText;
+  }
+  .status-panel .state-text::before {
+    box-sizing: border-box;
+    border: 2px solid CanvasText;
+    background: Canvas;
+  }
+  #bar[data-tone='ok'] .state-text::before {
+    background: CanvasText;
+  }
 }

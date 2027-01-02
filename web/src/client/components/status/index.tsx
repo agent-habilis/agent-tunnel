@@ -9,9 +9,10 @@ import { component, signal, type ReadonlySignal } from 'visage-dom'
 
 import { labelOf, toneOf, type BarModel } from '../../utils/bar/index.ts'
 import { modeText, modeWord } from '../../utils/format/index.ts'
-import { arrowIcon, tunnelIcon } from '../icons/index.ts'
+import { arrowIcon } from '../icons/index.ts'
 import { InfoTip } from '../info-tip/index.tsx'
 import { Rate } from '../rate/index.tsx'
+import { tunnelBadge } from '../tunnels/index.ts'
 
 /** No model, no status: the home page shows it only while it shares. */
 export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(function* Status(props) {
@@ -70,7 +71,7 @@ export const Status = component<{ model: ReadonlySignal<BarModel | null> }>(func
             onclick={() => (open.value = !open.value)}
           >
             <span class={`status-badge${changes > 0 ? ' status-pop' : ''}`} key={`badge-${tone}`}>
-              {tunnelIcon()}
+              {tunnelBadge()}
             </span>
           </button>
           {/* The name of the project, next to the badge when open: a link to the home of the server that serves it. */}

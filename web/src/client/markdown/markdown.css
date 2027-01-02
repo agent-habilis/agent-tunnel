@@ -81,7 +81,7 @@
   padding: var(--space-1) var(--space-3);
   background: none;
   color: var(--label2);
-  font: 500 13px/1.5 var(--font-sans);
+  font: 500 13px / calc(18 / 13) var(--font-sans);
   cursor: pointer;
 }
 
@@ -155,13 +155,21 @@ h6 {
   color: var(--label2);
 }
 
+/* A link, as in the docs of the site. */
 a {
-  color: var(--blue);
-  text-decoration: none;
+  --link: var(--blue);
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--link) 50%, transparent);
+  text-underline-offset: 0.18em;
 }
 
 a:hover {
-  text-decoration: underline;
+  text-decoration-color: currentColor;
+}
+
+::selection {
+  background: var(--gray2);
 }
 
 ul,
@@ -344,10 +352,31 @@ details[open] > summary {
   text-decoration: none;
 }
 
+/* The notices of the docs (docs.css): symbol and title in the colour of the kind, on a tint of it. Icons: Lucide (ISC). */
 .md-alert {
+  --notice: rgb(92 184 255);
+  --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E");
   margin: 0 0 16px;
-  padding: 8px 16px;
-  border-left: 0.25em solid var(--alert);
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--notice) 15%, black);
+  color: var(--label);
+}
+
+.md-alert-warning {
+  --notice: rgb(255 214 0);
+  --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
+}
+
+.md-alert-danger {
+  --notice: rgb(255 105 107);
+  --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16h.01'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z'/%3E%3C/svg%3E");
+}
+
+@media (max-width: 430px) {
+  .md-alert {
+    padding: 16px;
+  }
 }
 
 .md-alert > :last-child {
@@ -357,44 +386,43 @@ details[open] > summary {
 .md-alert-title {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
   margin-bottom: 8px;
-  color: var(--alert);
-  font-weight: 500;
+  color: var(--notice);
+  font-family: var(--font-rounded);
+  font-weight: 600;
 }
 
 .md-alert-title::before {
   content: '';
-  width: 16px;
-  height: 16px;
+  flex: none;
+  width: 22px;
+  height: 22px;
   background: currentColor;
-  -webkit-mask: var(--icon) center / contain no-repeat;
-  mask: var(--icon) center / contain no-repeat;
+  -webkit-mask: var(--notice-icon) center / contain no-repeat;
+  mask: var(--notice-icon) center / contain no-repeat;
 }
 
-.md-alert-note {
-  --alert: var(--blue);
-  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6.5'/%3E%3Cpath d='M8 7v4M8 5v.1'/%3E%3C/svg%3E");
+/* Forced colours take the ground away, and the symbol with it. */
+@media (forced-colors: active) {
+  .md-alert {
+    border: 1px solid;
+  }
+
+  .md-alert-title::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
 }
 
-.md-alert-tip {
-  --alert: var(--green);
-  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 10.5C4 9.5 3.5 8 3.5 6.5a4.5 4.5 0 0 1 9 0c0 1.5-.5 3-2 4v1h-5zM6 14h4'/%3E%3C/svg%3E");
+/* The blue of a link does not stand out on the tints, and neither does the gray of a code word. */
+.md-alert a {
+  color: inherit;
+  text-decoration-color: currentColor;
 }
 
-.md-alert-important {
-  --alert: var(--purple);
-  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2.5h12v9H8l-3 2.5v-2.5H2zM8 5v3M8 9.5v.1'/%3E%3C/svg%3E");
-}
-
-.md-alert-warning {
-  --alert: var(--orange);
-  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2l6.5 11.5h-13zM8 6.5v3M8 11.5v.1'/%3E%3C/svg%3E");
-}
-
-.md-alert-caution {
-  --alert: var(--red);
-  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.2 1.5h5.6l3.7 3.7v5.6l-3.7 3.7H5.2l-3.7-3.7V5.2zM8 5v3.5M8 11v.1'/%3E%3C/svg%3E");
+.md-alert :not(pre) > code {
+  background: var(--bg);
 }
 
 .md-code {
@@ -415,7 +443,7 @@ details[open] > summary {
   border-radius: var(--radius-xs);
   background: var(--bg3);
   color: var(--label2);
-  font: 500 12px/1.5 var(--font-sans);
+  font: 500 12px / calc(16 / 12) var(--font-sans);
   cursor: pointer;
   opacity: 0;
 }
@@ -436,7 +464,8 @@ details[open] > summary {
 .md-note {
   margin-bottom: var(--space-1);
   color: var(--orange);
-  font-size: 0.85em;
+  font-size: 13px;
+  line-height: calc(18 / 13);
 }
 
 .hljs-comment,
@@ -580,11 +609,19 @@ details[open] > summary {
  * and a rim of light.
  */
 .md-stepper {
-  --glass-fill: color-mix(in srgb, var(--bg) 64%, transparent);
-  --glass-blur: blur(12px) saturate(200%);
+  --glass-fill: var(--gray6, rgb(28 28 30));
+  --glass-blur: none;
   --glass-edge: inset 0 1px 2px rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(255 255 255 / 0.04);
   /* `none` would drop the whole list it is in. */
   --glass-shadow: 0 0 #0000;
+}
+
+/* The values of home.css and bar.css: solid above, glass where the browser has it. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .md-stepper {
+    --glass-fill: rgb(33 33 33 / 0.605);
+    --glass-blur: blur(4px) saturate(1.22);
+  }
 }
 
 .md-stepper::before {
@@ -612,7 +649,7 @@ details[open] > summary {
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .md-stepper {
-    --glass-fill: var(--bg);
+    --glass-fill: var(--gray6, rgb(28 28 30));
     --glass-blur: none;
   }
 }
@@ -666,7 +703,7 @@ details[open] > summary {
 }
 
 .md-stepper > button:focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--label);
   outline-offset: 2px;
 }
 
@@ -696,5 +733,26 @@ details[open] > summary {
 }
 
 .md-math-error {
-  color: var(--orange);
+  color: var(--red);
+}
+
+/* With forced colours the browser takes the grounds away: edges, and an outline for the chosen view. */
+@media (forced-colors: active) {
+  .md-switch,
+  .md-stepper,
+  .md pre {
+    border: 1px solid CanvasText;
+  }
+  .md-stepper {
+    --glass-fill: Canvas;
+    --glass-blur: none;
+  }
+  /* + and − are drawn with their ground. */
+  .md-icon::before {
+    background: CanvasText;
+  }
+  .md-switch button[aria-pressed='true']:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }

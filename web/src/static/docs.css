@@ -1,0 +1,436 @@
+/* The docs, on visage and home.css: the look of agent-gossip.com's docs.
+   The same names and rules as in agent-inject: keep the 2 in step. A short line,
+   in white and grays. */
+
+:root {
+  /* Where the page starts under the bar once it sticks. */
+  --under-bar: calc(var(--sitebar-top) + var(--bar-h) + var(--gap));
+}
+.i-menu {
+  --i: url("/icons/menu.svg");
+}
+.i-arrow-left {
+  --i: url("/icons/arrow-left.svg");
+}
+
+.docs {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr) 11rem;
+  align-items: start;
+  gap: var(--space-6);
+  flex: 1 0 auto;
+}
+.article {
+  min-width: 0;
+  width: 100%;
+  max-width: 72ch;
+  justify-self: center;
+  outline: none;
+  font-size: var(--type-body);
+  line-height: var(--type-body-loose);
+  overflow-wrap: break-word;
+  /* Text to read and to quote: home.css turns the selection off. */
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* ---- the 2 side lists stay in view while the article scrolls ---- */
+.sidebar,
+.toc {
+  position: sticky;
+  top: var(--under-bar);
+  max-height: calc(100dvh - var(--under-bar) - var(--gap));
+  overflow-y: auto;
+}
+.sidebar ul,
+.toc ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A plain list: only the open page has a ground. A name that is too long wraps. */
+.sidebar a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px var(--space-3);
+  border-radius: 22px;
+  color: var(--text-quiet);
+  font-size: var(--size-lead);
+  font-weight: var(--weight-body);
+  line-height: var(--line-lead);
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .sidebar a:hover {
+    background: var(--fill4);
+    color: var(--text-strong);
+  }
+}
+.sidebar a[aria-current='page'] {
+  background: var(--bg2);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+@media (forced-colors: active) {
+  .sidebar a[aria-current='page'] {
+    padding-inline: calc(var(--space-3) - 2px);
+    border: 2px solid Highlight;
+  }
+}
+/* No gap: the line beside the rows is whole. */
+.toc ul {
+  gap: 0;
+}
+.toc {
+  display: grid;
+  gap: var(--space-3);
+  font-size: var(--size-label);
+  line-height: var(--line-label);
+}
+.toc a {
+  display: block;
+  padding: 5px var(--space-3);
+  border-left: 2px solid var(--separator);
+  color: var(--text-quiet);
+  text-decoration: none;
+}
+.toc a:hover {
+  border-color: var(--accent);
+  color: var(--text-strong);
+}
+/* Inside its own scroller, which would cut an outline off. */
+:is(.sidebar, .toc) a:focus-visible {
+  outline-offset: -3px;
+}
+
+/* ---- article ---- */
+.prose-part {
+  display: contents;
+}
+.article :is(h1, h2, h3) {
+  font-family: var(--font-display);
+  color: var(--text-strong);
+  text-wrap: balance;
+}
+.article h1 {
+  margin-bottom: var(--space-5);
+  font-size: var(--size-h1);
+  line-height: var(--line-h1);
+}
+.article h2 {
+  margin: var(--space-7) 0 var(--space-4);
+  font-size: var(--size-h2);
+  line-height: var(--line-h2);
+}
+.article h3 {
+  margin: var(--space-6) 0 var(--space-3);
+  font-size: var(--size-h3);
+  line-height: var(--line-h3);
+}
+.article :is(p, ul, .table-box, .code-block, .callout, .connected-steps) {
+  margin-bottom: var(--space-4);
+}
+.article ul {
+  padding-left: 1.4em;
+  list-style: disc;
+}
+.article li + li {
+  margin-top: var(--space-2);
+}
+.article li::marker {
+  color: var(--gray);
+}
+.article strong {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.article a:not(.btn) {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: var(--link-line);
+  text-underline-offset: 0.18em;
+}
+.article a:not(.btn):hover {
+  text-decoration-color: currentColor;
+}
+/* The blue on the ground of a card: on --bg3 it has a contrast of 4.3 only. */
+.article a:not(.btn) code {
+  background: var(--bg2);
+  color: inherit;
+}
+
+/* ---- code ---- */
+.article code {
+  font-family: var(--font-mono);
+  font-size: 1em;
+}
+.article :not(pre) > code {
+  padding: 0.12em 0.4em;
+  border-radius: var(--radius-xs);
+  background: var(--bg3);
+  color: var(--text-strong);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* ---- the box of a command and the tables are visage's (vendor/visage/site-article.css) ---- */
+/* An option or a command stays whole: the words beside it wrap. */
+.article td:first-child code {
+  white-space: nowrap;
+}
+
+/* ---- a notice: its symbol and title in the colour of its kind, on a tint of it ---- */
+.callout {
+  --notice: rgb(92 184 255);
+  --notice-icon: url('/icons/info.svg');
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--notice) 15%, black);
+  color: var(--text-strong);
+}
+.callout--warning {
+  --notice: rgb(255 214 0);
+  --notice-icon: url('/icons/triangle-alert.svg');
+}
+.callout--danger {
+  --notice: rgb(255 105 107);
+  --notice-icon: url('/icons/octagon-alert.svg');
+}
+.callout::before {
+  content: '';
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  /* As below the title: the 2 stand on one line. */
+  margin-bottom: var(--space-2);
+  background: var(--notice);
+  -webkit-mask: var(--notice-icon) center / contain no-repeat;
+  mask: var(--notice-icon) center / contain no-repeat;
+}
+.callout > :not(.callout-title) {
+  grid-column: 1 / -1;
+}
+.article .callout-title {
+  margin-bottom: var(--space-2);
+  color: var(--notice);
+  font-family: var(--font-display);
+  font-size: var(--type-headline);
+  font-weight: var(--weight-headline);
+  line-height: var(--type-headline-line);
+}
+@media (max-width: 430px) {
+  .callout {
+    padding: 16px;
+  }
+}
+/* Forced colours take the 2 grounds away: the box gets a line, and the symbol the colour of the text. */
+@media (forced-colors: active) {
+  .callout {
+    border: 1px solid;
+  }
+  .callout::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+.article .callout > :last-child {
+  margin-bottom: 0;
+}
+/* The blue of a link does not work on the tints. */
+.article .callout a:not(.btn) {
+  color: inherit;
+  text-decoration-color: currentColor;
+}
+.article .callout code {
+  background: var(--bg);
+}
+
+/* ---- connected steps: a number each, on 1 line. Gray, so that the titles lead ---- */
+.connected-steps {
+  --step: 2rem;
+  --step-gap: var(--space-5);
+  --step-bg: var(--gray4);
+  --step-line: var(--gray3);
+  /* From a circle to the line above it and below it. */
+  --step-line-gap: 6px;
+  /* The middle of a circle: that of the first line, also of a title that takes 2. */
+  --step-mid: calc(var(--type-headline) * var(--type-headline-line) / 2);
+  counter-reset: step;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--step-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.connected-steps > li {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);
+  padding-left: calc(var(--step) + var(--space-4));
+}
+.connected-steps > li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--step-mid) + var(--step) / 2 + var(--step-line-gap));
+  bottom: calc(var(--step) / 2 + var(--step-line-gap) - var(--step-gap) - var(--step-mid));
+  left: calc(var(--step) / 2 - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--step-line);
+}
+.connected-steps h3 {
+  position: relative;
+  counter-increment: step;
+}
+.connected-steps h3::before {
+  content: counter(step);
+  position: absolute;
+  top: var(--step-mid);
+  left: calc((var(--step) + var(--space-4)) * -1);
+  translate: 0 -50%;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: var(--step);
+  height: var(--step);
+  border-radius: 50%;
+  background: var(--step-bg);
+  color: var(--label);
+  font: 700 var(--type-subhead) / var(--type-subhead-line) var(--font-rounded);
+}
+@media (prefers-contrast: more) {
+  .connected-steps {
+    --step-line: var(--gray);
+  }
+  .connected-steps h3::before {
+    box-shadow: inset 0 0 0 1px var(--gray);
+  }
+}
+@media (forced-colors: active) {
+  .connected-steps {
+    --step-line: CanvasText;
+  }
+  .connected-steps h3::before {
+    border: 1px solid CanvasText;
+  }
+}
+/* An article in each. */
+.article .connected-steps > li {
+  display: block;
+  margin: 0;
+}
+.article .connected-steps h3 {
+  margin-top: 0;
+  font-size: var(--type-headline);
+  font-weight: var(--weight-headline);
+  line-height: var(--type-headline-line);
+}
+.article .connected-steps > li > :last-child,
+.article .connected-steps > li > .prose-part:last-child > :last-child {
+  margin-bottom: 0;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-7);
+}
+
+@media (max-width: 1100px) {
+  .docs {
+    grid-template-columns: 13rem minmax(0, 1fr);
+  }
+  .toc {
+    display: none;
+  }
+}
+
+/* ---- the menu, which takes the place of the side list and of the links in the bar ---- */
+.site-menu {
+  display: none;
+  position: relative;
+}
+.site-menu > summary {
+  list-style: none;
+}
+.site-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.site-menu-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + var(--space-3));
+  right: 0;
+  display: grid;
+  gap: 2px;
+  width: 16rem;
+  max-height: calc(100dvh - var(--under-bar) - var(--gap));
+  overflow-y: auto;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  /* Over running text: the thin glass of the bar lets too much of it through. */
+  background: var(--glass-fill-thick);
+}
+.site-menu-panel .pill {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+}
+/* The pages of the docs, below Docs. */
+.site-menu-group {
+  display: grid;
+  gap: 2px;
+}
+.site-menu-group .pill {
+  padding-left: calc(var(--space-3) + 1.1rem);
+}
+.site-menu-panel .pill[aria-current] {
+  color: var(--text-strong);
+}
+.site-menu-panel .pill:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 720px) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar,
+  .sitebar-box:has(> .site-menu) > .pill {
+    display: none;
+  }
+  .site-menu {
+    display: block;
+  }
+  /* A blur inside a blurred box does not see the page. So the glass of the bar
+     goes on a layer of its own, and the menu that opens from the bar has its own.
+     Only a bar with the menu: this sheet is on every screen of the site. */
+  .sitebar-box:has(> .site-menu) {
+    position: relative;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  .sitebar-box:has(> .site-menu)::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--glass-fill);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-edge), var(--glass-shadow);
+  }
+}

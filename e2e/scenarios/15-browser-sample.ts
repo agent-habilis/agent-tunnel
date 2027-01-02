@@ -1,5 +1,5 @@
 import type { Scenario } from "../lib/scenario";
-import { sampleFolder, shareFromHome } from "../lib/setup";
+import { sampleFolder, shareFromApp } from "../lib/setup";
 import { barSays, sampleRenders } from "../lib/viewer";
 import { assert, until } from "../lib/wait";
 
@@ -10,7 +10,7 @@ export default {
   async run(ctx) {
     const [providerChrome, viewerChrome] = await Promise.all([ctx.chrome("provider"), ctx.chrome("viewer")]);
     const provider = await providerChrome.page();
-    const link = await shareFromHome(ctx, provider, "#share-folder", sampleFolder());
+    const link = await shareFromApp(ctx, provider, "#share-folder", sampleFolder());
     // The "Starting…" toast sank out, and stays in the page: its Cancel takes no focus there.
     const toast = await until("the progress toast is out of sight", () =>
       provider.evaluate<{ inert: boolean; button: boolean } | null>(`(() => {

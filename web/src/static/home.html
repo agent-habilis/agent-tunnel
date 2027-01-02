@@ -1,34 +1,39 @@
 <!doctype html>
 <!-- A public page is read, not operated: it takes the larger of the two HIG scales on every device, as the visage site page does. -->
-<html lang="en" data-scale="ios">
+<html lang="en" data-scale="ios" style="color-scheme: dark; background: #000">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#000000" />
     <meta name="agent-tunnel-wasm" content="{{WASM_PATH}}" />
-    <title>agent-tunnel — Share a folder as a website, peer to peer.</title>
-    <meta
-      name="description"
-      content="Share a folder of static files, or a local HTTP server, as a website, peer to peer over WebRTC. A viewer opens a link in a browser, with no install. Or pipe a command into another machine."
-    />
+    <title>{{TITLE}}</title>
+    <meta name="description" content="{{DESCRIPTION}}" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="agent-tunnel 🚇" />
-    <meta
-      property="og:description"
-      content="Share a folder of static files, or a local HTTP server, as a website, peer to peer over WebRTC. Or pipe a command into another machine."
-    />
+    <meta property="og:title" content="agent-tunnel" />
+    <meta property="og:description" content="{{DESCRIPTION}}" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Transitions are on from here (home.css). The read first puts our colours in place.
+         Before the style sheets: a script after them waits for them. -->
+    <script>
+      addEventListener('load', () => {
+        document.body.getBoundingClientRect()
+        document.documentElement.dataset.loaded = ''
+      })
+    </script>
     <link rel="stylesheet" href="/visage.css" />
     <link rel="stylesheet" href="/bar.css" />
     <link rel="stylesheet" href="/home.css" />
+    <link rel="stylesheet" href="/docs.css" />
     <link rel="stylesheet" href="/info-tip.css" />
+    <!-- The last one: it goes over the rules of the others when the text is very large. -->
+    <link rel="stylesheet" href="/site-large-text.css" />
     {{PRELOAD}} {{IDLE}}
   </head>
-  <body>
+  <body data-titles="rounded">
     <!-- The server renders the components into these, ahead of time (src/server/render-pages.tsx, build.ts). -->
     <a class="skip-link btn btn--primary" href="#main">Skip to content</a>
     <div class="site" id="site-root">{{APP}}</div>
-    <div id="dialog-root">{{DIALOG}}</div>
     <div id="toast-root">{{TOAST}}</div>
     <script type="module" src="/home.js"></script>
   </body>

@@ -1,0 +1,20 @@
+/* Copied from visage's system.css, commit cfd24614c4b660f9f81fca4629622e8c3e41d1e8. Do not edit it here. It goes when the whole new system.css comes. */
+/* ---------- features of a public site (SiteFeatures in src/site-features): start ----------
+   Gray cards in a box, as far from each other as from the edge of the box. In a card the symbol and the title
+   stand at the top and the text at the bottom, so in a row the titles start on one line and the texts end on one. */
+.site-features { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); overflow-wrap: anywhere; }
+.site-features > .h2 { padding: calc(var(--pad) - var(--inset)) calc(var(--pad) - var(--inset)) 0; }
+/* one under the other, or 3 in a row, and never 2 or 4: the last row of 3, 6 or 9 cards is full */
+.site-features > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--inset); margin: 0; padding: 0; list-style: none; }
+/* in rem, so that large text needs a wider box: from here a title of 20 characters stays on 1 line, and a text on 4 at most */
+@container (min-width: 45rem) { .site-features > ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* flex, and no size container or minimum height: in Safari on iOS a row could keep the minimum height of
+   these cards, and the text went out at the bottom */
+.site-feature { display: flex; flex-direction: column; container-type: normal; margin: 0; padding: 20px; border-radius: var(--radius-inner); background: var(--fill3); }
+.site-feature > .i-badge { box-sizing: border-box; flex: none; width: 40px; height: 40px; margin-bottom: 16px; background: var(--gray3); color: var(--label); }
+.site-feature > .i-badge > .i { width: 22px; height: 22px; }
+.site-feature > .h3 { margin: 0; font-family: var(--font-rounded); font-size: var(--type-title-3); line-height: var(--type-title-3-line); font-weight: 600; }
+.site-feature > div { margin: auto 0 0; padding-top: 4px; color: var(--text-quiet); font-size: var(--type-second); line-height: var(--type-second-line); text-wrap: pretty; }
+@media (max-width: 430px) { .site-feature { padding: 16px; } }
+@media (forced-colors: active) { .site-feature > .i-badge { border: 1px solid CanvasText; } }
+/* ---------- features of a public site: end ---------- */

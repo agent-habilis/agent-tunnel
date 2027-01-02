@@ -17,6 +17,7 @@ import { loadingSign, shellSign, type Ring } from './utils/loading-sign/index.ts
 import { formatText, pageKind, TEXT_PAGE_MAX_BYTES } from './utils/file-page/index.ts'
 import { zipFolder, zipName } from './utils/folder-zip/index.ts'
 import { FILES_META, HELD_MS, HOST_TAG, MARKDOWN_ENTRY, SOURCE_ID } from './utils/markdown/assets/index.ts'
+import { codeAsText, isCodeName, isPlainText } from './utils/code/index.ts'
 import { downloadName, isDownload, isMarkdown, isMarkdownName } from './utils/markdown/kind/index.ts'
 import { contentType, opensInOwnTab } from './utils/mime.ts'
 import { viewerName } from './utils/viewer-name/index.ts'
@@ -30,11 +31,15 @@ import {
   type WorkerSignal,
 } from './utils/messages.ts'
 import {
+  beatMs,
   CLOSED_POLL_MS,
   CONNECT_LIMIT_MS,
   CONNECT_TIMEOUT_MS,
+  FIRST_WAIT_MS,
+  QUICK_TIMEOUT_MS,
   retryDelayMs,
   retryText,
+  tries,
   Wait,
   withTimeout,
 } from './utils/reconnect/index.ts'
@@ -42,8 +47,11 @@ import { reloadPlan, swapStylesheets } from './utils/reload/index.ts'
 import { changedPaths, Fingerprint, ShownAnswers, type Used } from './utils/shown/index.ts'
 import { fillStatusCards } from './utils/status-cards/index.ts'
 import { emptyTransfer, sampled } from './utils/transfer/index.ts'
-import { MODE_HEADER } from './utils/site/index.ts'
-import { fileName, newFrameId, SHARE_PREFIX, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
+import { LISTING_QUERY, MODE_HEADER } from './utils/site/index.ts'
+import { fileName, isTicket, newFrameId, SHARE_PREFIX, shellRoute, sitePath, siteRequest } from './utils/route/index.ts'
+import { inShareMessage, savedMessage, WRONG_LINK, type Message } from './utils/message/index.ts'
+import { openShares } from './utils/share-in-share/index.ts'
+import { waitSign, type WaitSign } from './utils/wait-sign/index.ts'
 import { loadWasm } from './utils/wasm.ts'
 
 /** What the floating status shows. */
@@ -62,19 +70,37 @@ let siteFrame: HTMLIFrameElement | null = null
 let transfer = emptyTransfer()
 /** A page has loaded in the frame: it is known whether it is a listing. */
 let pageShown = false
+/** From the start until a page of the share is seen in the frame: the wait sign speaks, and no floating status. */
+let awaiting = true
+/** What stands in place of the shared page. */
+export const message = signal<Message | null>(null)
+let sign: WaitSign | null = null
+
+/** No page will come, and no try is made: `only` stands in its place. */
+function showOnly(only: Message): void {
+  endAwaiting()
+  ring?.drop()
+  message.value = only
+}
+
+/** A page is there, or none will come: the wait sign ends. */
+function endAwaiting(): void {
+  awaiting = false
+  sign?.end()
+}
 
 /**
  * The status changed, or the frame shows another page. The floating status is
  * for a page of the shared site. A listing, which is agent-tunnel's own page,
  * has its cards for it (utils/status-cards), filled here. Until the first
  * page loads, it is not known which of the 2 comes, so nothing floats while
- * all goes well: only a connection in trouble shows.
+ * all goes well. Before a page is seen, the wait sign says what is wrong.
  */
 function setStatus(patch: Partial<BarModel> = {}): void {
   const next = { ...status.value, ...patch }
   const doc = siteFrame?.contentDocument
   const inCards = doc ? fillStatusCards(doc, next, transfer) : false
-  status.value = { ...next, inPage: inCards || (!pageShown && goesWell(next)) }
+  status.value = { ...next, inPage: inCards || (!pageShown && (awaiting || goesWell(next))) }
 }
 
 /**
@@ -113,12 +139,19 @@ let started = false
  * the page.
  */
 export function startViewer(frame: HTMLIFrameElement): void {
-  const route = shellRoute(location.pathname)
-  if (started || !route) return
+  if (started) return
   started = true
-  siteFrame = frame
+  const route = shellRoute(location.pathname)
   const element = document.querySelector('#wait')
-  if (element) ring = loadingSign(element)
+  if (element) {
+    ring = loadingSign(element)
+    // It is on, in the HTML.
+    ring.open((window as { agentTunnelOpened?: number }).agentTunnelOpened)
+    sign = waitSign(ring, (next) => (message.value = next))
+  }
+  // Below the frame of another share, or a link with a part missing.
+  if (!route || !isTicket(route.hash)) return showOnly(route ? WRONG_LINK : inShareMessage(new URL(location.href)))
+  siteFrame = frame
   // Where a page in the frame finds it.
   Object.assign(window, { agentTunnelWait: ring })
   // A reload of the shell loads the frame's page anew, which can not tell: the first one is told.
@@ -126,7 +159,10 @@ export function startViewer(frame: HTMLIFrameElement): void {
   Object.assign(window, { agentTunnelReloaded: load?.type === 'reload' })
   frame.addEventListener('load', () => {
     // Not the empty page the frame starts with.
-    if (frame.getAttribute('src')) Object.assign(window, { agentTunnelReloaded: false })
+    if (!frame.getAttribute('src')) return
+    Object.assign(window, { agentTunnelReloaded: false })
+    // The files, after a saved one.
+    if (message.value?.name === 'saved' && frame.contentDocument?.URL !== 'about:blank') message.value = null
   })
   // A page that never ends it, as an old renderer from the browser's cache.
   frame.addEventListener('load', () => {
@@ -134,12 +170,10 @@ export function startViewer(frame: HTMLIFrameElement): void {
     if (frame.getAttribute('src')) ring?.limit(BACKSTOP_MS)
   })
   const frameId = tabFrameId(route.hash)
-  if (isMarkdownName(fileName(route.path))) signUntilLoaded(frame)
-  // A link to a file: the browser may save it, and show no page.
-  if (!route.path.endsWith('/')) {
-    const folder = new URL('.', new URL(route.path, location.origin)).pathname
-    first = { path: route.path, folder: sitePath(route.hash, frameId, folder) }
-  }
+  asked = route.path
+  askedFolder = sitePath(route.hash, frameId, asked.slice(0, asked.lastIndexOf('/') + 1))
+  const markdown = isMarkdownName(fileName(route.path))
+  signUntilSeen(frame, markdown)
   // Answered at once, even before the tunnel is up: the worker asks every
   // shell of a hash, and a slow answer holds up the requests of the other tabs.
   navigator.serviceWorker.addEventListener('message', (event) => {
@@ -149,79 +183,115 @@ export function startViewer(frame: HTMLIFrameElement): void {
     if (isStaleNotice(event.data) && frame.contentWindow?.location.href === event.data.url) frame.contentWindow.location.reload()
   })
   // Back online, or back in view (a laptop that slept): try now, not at the end of the backoff.
-  window.addEventListener('online', () => wait.wake())
+  window.addEventListener('online', () => {
+    sign?.network()
+    wait.wake()
+  })
+  window.addEventListener('offline', () => sign?.network())
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') wait.wake()
   })
   void run(frame, route.hash, route.path, frameId).catch((error: unknown) => {
     console.error(error)
+    endAwaiting()
     ring?.drop()
     setStatus({ state: 'disconnected' })
   })
 }
 
 /**
- * A link to a Markdown file shows black until the tunnel brings it: the ring
- * says so once that takes a moment. The file's page takes it over, and ends it
- * once drawn. A page that is no file of ours ends it as it loads.
+ * The ring of the open stays until the page is painted. A Markdown file's page
+ * takes the ring over, and ends it once drawn. `markdown`: the link names such a
+ * file, whose page is known by its load. Any other page ends it at its first
+ * paint, not at its load: a large image can hold that up.
  */
-function signUntilLoaded(frame: HTMLIFrameElement): void {
-  ring?.start()
-  const loaded = () => {
-    // Not the empty page the frame starts with.
-    if (!frame.getAttribute('src')) return
-    frame.removeEventListener('load', loaded)
+function signUntilSeen(frame: HTMLIFrameElement, markdown: boolean): void {
+  const seen = () => {
+    if (!awaiting) return
+    endAwaiting()
     const ours = frame.contentDocument?.querySelector(`${HOST_TAG}, #${SOURCE_ID}`)
     if (!ours) void ring?.done()
   }
-  frame.addEventListener('load', loaded)
+  // Not the empty page the frame starts with.
+  // A moment for its paint, which may come after the load.
+  frame.addEventListener('load', () => frame.getAttribute('src') && setTimeout(seen, markdown ? 0 : PAINT_MS))
+  if (markdown) return
+  const look = () => {
+    if (!awaiting) return
+    // `null` for a page whose policy keeps it apart: its load tells.
+    const view = frame.contentDocument?.defaultView
+    if (view?.performance.getEntriesByName('first-contentful-paint').length) seen()
+    else requestAnimationFrame(look)
+  }
+  look()
 }
+
+/** After its load, how long a page is waited for to paint. An empty one never does. */
+const PAINT_MS = 200
 
 /** After the frame's load: the limit a page has for itself, and more. */
 const BACKSTOP_MS = HELD_MS + 2000
 
 /** The shell's loading ring, which the pages in the frame use too. */
 let ring: Ring | null = null
-/** The file a link asked for, and its folder's frame URL, until the file's first answer. */
-let first: { path: string; folder: string } | null = null
+/** The path that the link asks for, or the one that its answer leads to. */
+let asked = ''
+/** The frame's URL of the folder that it is in. */
+let askedFolder = ''
+
+/**
+ * The answer for the link has begun, with `status` and `head`; `sent` resolves
+ * when it is all sent. If the frame is still empty after a moment, no page
+ * comes: the browser saves the file. No header says which files that is, and
+ * each browser has its own types. A message says so while the rest of the file
+ * is on its way, then the folder shows behind it.
+ */
+async function askedCame(request: FetchRequest, status: number, head: [string, string][], sent: Promise<void>): Promise<void> {
+  if (!awaiting || request.path.split('?', 1)[0] !== asked) return
+  const header = (name: string) => head.find(([each]) => each.toLowerCase() === name)?.[1]
+  // A redirect is no answer yet: the one it leads to is.
+  const moved = status >= 300 && status < 400 ? header('location') : undefined
+  if (moved !== undefined) {
+    asked = new URL(moved, new URL(asked, location.origin)).pathname
+    return
+  }
+  let whole = false
+  void sent.then(() => (whole = true))
+  await new Promise((resolve) => setTimeout(resolve, SAVE_MS))
+  if (!awaiting || !frameEmpty()) return
+  endAwaiting()
+  // An answer with no file.
+  if (NO_FILE.has(status)) return void ring?.done()
+  // Only a share of files says how it reads them, and it has a list.
+  const listed = header(MODE_HEADER) !== undefined
+  if (listed) askedFolder += `?${LISTING_QUERY}`
+  if (!whole) {
+    await ring?.done()
+    // Or a page that came late after all.
+    if (!frameEmpty()) return
+    message.value = savedMessage(downloadName(header('content-disposition') ?? null, fileName(asked)), listed)
+  }
+  await sent
+  // Not at once: a navigation in the task of the file's last bytes may end the save.
+  await new Promise((resolve) => setTimeout(resolve, SAVE_MS))
+  // Not for the link of a folder, whose own answer is the file: it would be saved again.
+  if (frameEmpty() && !asked.endsWith('/')) seeFiles()
+  void ring?.done()
+}
+
+/** The frame is still on the empty page that it starts with. `false` for a page that keeps the shell out. */
+const frameEmpty = () => siteFrame?.contentDocument?.URL === 'about:blank'
+
+/** No Content, and Reset Content: the browser stays where it is. */
+const NO_FILE = new Set([204, 205])
+
+/** The folder that the saved file is in, in the frame: the shell stays, and so does the save. */
+function seeFiles(): void {
+  if (siteFrame) siteFrame.src = askedFolder
+}
 
 /** What a browser has to show a file, or to start a save, before the frame goes on. */
 const SAVE_MS = 1000
-
-/**
- * The first answer for the frame. Returns what leaves the file's folder behind
- * a file that the browser saved, once the file is all sent. No header says
- * which that is, and each browser has its own types: only the frame, still on
- * the empty page it starts with, does.
- */
-function firstAnswer(request: FetchRequest, status: number, head: [string, string][]): (() => void) | null {
-  if (!first || request.path.split('?', 1)[0] !== first.path) return null
-  // A redirect is no answer yet: the one it leads to is.
-  if (status >= 300 && status < 400) {
-    const location = head.find(([name]) => name.toLowerCase() === 'location')?.[1]
-    if (location) first.path = new URL(location, new URL(first.path, window.location.origin)).pathname
-    return null
-  }
-  const { folder } = first
-  first = null
-  // No content: nothing to show, and nothing to save.
-  if (status === 204 || status === 205) return null
-  // Not at once: a navigation in the task of the file's last bytes may end the save.
-  return () => setTimeout(() => leaveSaved(folder), SAVE_MS)
-}
-
-/** Show `folder`, if the frame shows no page: its file was saved. */
-function leaveSaved(folder: string): void {
-  try {
-    if (!siteFrame || siteFrame.contentWindow?.location.href !== 'about:blank') return
-  } catch {
-    // A page that keeps the shell out is shown all the same.
-    return
-  }
-  // No page loads for the file, to end the ring.
-  void ring?.done()
-  siteFrame.src = folder
-}
 
 async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId: string): Promise<void> {
   await Promise.all([registerWorker(), loadWasm()])
@@ -239,10 +309,13 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
   for (let first = true; ; first = false) {
     const open = await connect(hash, first)
     tunnel = open
+    if (awaiting) sign?.connected()
     for (const resolve of waiting) resolve(open)
     waiting = []
     // The sharer's dashboard names this viewer after its key: the same name here.
     setStatus({ state: 'connected', trying: false, name: viewerName(open.localId) })
+    // For the sharer's preview, which this page may be in.
+    Object.assign(window, { agentTunnelViewer: open.localId })
     sample()
     if (first) {
       frame.addEventListener('load', () => followFrame(frame))
@@ -264,15 +337,55 @@ async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId
   }
 }
 
+/** Try to connect now: beside the try that runs, or in place of the wait for the next one. */
+let tryNow = () => {}
+
+/** The button of the message. */
+export function pressMessage(): void {
+  if (message.value?.name === 'saved') return seeFiles()
+  sign?.again()
+  tryNow()
+}
+
 /** A tunnel to `hash`, tried until 1 opens. `first`: the shell has not been connected yet. */
 async function connect(hash: string, first: boolean): Promise<Tunnel> {
-  for (let attempt = 0; ; attempt++) {
+  const close = (late: Tunnel) => late.close()
+  // 1 long try always runs, for a slow connection, and the ones beside it are short.
+  let long = false
+  const tryOnce = async () => {
+    if (long) return withTimeout(Tunnel.connect(hash, QUICK_TIMEOUT_MS + 3000), QUICK_TIMEOUT_MS, close)
+    long = true
     try {
-      return await withTimeout(Tunnel.connect(hash, CONNECT_LIMIT_MS), CONNECT_TIMEOUT_MS, (late) => late.close())
-    } catch (error) {
-      console.warn('agent-tunnel: no connection, trying again', error)
+      return await withTimeout(Tunnel.connect(hash, CONNECT_LIMIT_MS), CONNECT_TIMEOUT_MS, close)
+    } finally {
+      long = false
     }
-    const waitMs = retryDelayMs(attempt)
+  }
+  const began = Date.now()
+  for (let attempt = 0; ; attempt++) {
+    if (awaiting) sign?.trying()
+    const { result, again } = tries(tryOnce, close)
+    tryNow = again
+    let timer: ReturnType<typeof setTimeout>
+    const beat = () => {
+      if (message.value !== null && document.visibilityState === 'visible') again()
+      timer = setTimeout(beat, beatMs(Date.now() - began))
+    }
+    timer = setTimeout(beat, beatMs(0))
+    try {
+      return await result
+    } catch (error) {
+      // No ticket: a part of the link is missing, and no try can succeed.
+      if (awaiting && String(error).includes('decode the hash')) {
+        showOnly(WRONG_LINK)
+        return new Promise(() => {})
+      }
+      console.warn('agent-tunnel: no connection, trying again', error)
+    } finally {
+      clearTimeout(timer)
+    }
+    tryNow = () => wait.wake()
+    const waitMs = awaiting ? retryDelayMs(attempt, FIRST_WAIT_MS) : retryDelayMs(attempt)
     setStatus({ state: first ? 'connecting' : 'disconnected', trying: false, detail: retryText(waitMs) })
     await wait.sleep(waitMs)
     setStatus({ trying: true, detail: first ? pathText(null) : 'reconnecting…' })
@@ -493,6 +606,8 @@ function followFrame(frame: HTMLIFrameElement): void {
   // A listing shows the status in its own cards; any other page, floating.
   pageShown = true
   setStatus()
+  // First: a file of another share is for its own viewer.
+  openShares(view)
   openFilesInTab(view)
   const sync = () => {
     const link = addressFor(window, view, new URL(view.location.href))
@@ -531,12 +646,16 @@ function isInPlaceState(state: unknown): state is InPlaceState {
   return typeof agentTunnelFile === 'string' && typeof layer === 'string'
 }
 
+/** The share is of files, not of a server: an answer said how it reads them. */
+let sharesFiles = false
+
 /** What a link to `url` shows in place: an image, text, or nothing (it opens as a link does). */
-function inPlaceKind(url: URL): 'image' | 'text' | 'markdown' | null {
+function inPlaceKind(url: URL): 'image' | 'text' | 'code' | 'markdown' | null {
   if (!siteRequest(url)) return null
   const name = fileName(url.pathname)
   if (name === '') return null
-  return isMarkdownName(name) ? 'markdown' : pageKind(contentType(name))
+  if (isMarkdownName(name)) return 'markdown'
+  return sharesFiles && isCodeName(name) ? 'code' : pageKind(contentType(name))
 }
 
 /** The layer of the file at `src`: black, over the whole page. */
@@ -575,7 +694,7 @@ function fileLayer(view: Window, src: string, id: string, sync: () => void, pass
     'margin:0;padding:max(20px, env(safe-area-inset-top)) 20px 96px;font:14px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text',
   )
   element.append(text)
-  return { element, ready: fillText(view, src, text) }
+  return { element, ready: fillText(view, src, text, kind === 'code') }
 }
 
 /**
@@ -631,17 +750,26 @@ function openFilesInPlace(view: Window, sync: () => void): void {
   })
 }
 
-/** The text of `src` into `into`, through the frame's fetch: JSON indented, and past 2 MB cut. */
-async function fillText(view: Window, src: string, into: HTMLElement): Promise<void> {
+/**
+ * The text of `src` into `into`, through the frame's fetch: JSON indented, and
+ * past 2 MB cut. A file with the name of `code` may be no text, such as a video
+ * `.ts`: that one opens as its link does without us.
+ */
+async function fillText(view: Window, src: string, into: HTMLElement, code: boolean): Promise<void> {
   try {
     // The file as it is now, not a kept copy: a layer stays as it is drawn.
-    const response = await view.fetch(src, { cache: 'no-cache' })
+    const answered = await view.fetch(src, { cache: 'no-cache' })
+    const response = code ? await codeAsText(fileName(new URL(src).pathname), answered) : answered
+    if (code && response.ok && !isPlainText(response)) {
+      void response.body?.cancel()
+      if (await leaveLayer(view, into)) view.location.assign(src)
+      return
+    }
     const text = await response.text()
     const cut = text.length > TEXT_PAGE_MAX_BYTES
     const shown = cut ? `${text.slice(0, TEXT_PAGE_MAX_BYTES)}\n\n… cut: the file is longer.` : text
-    into.textContent = response.ok
-      ? formatText(response.headers.get('content-type'), shown)
-      : `${response.status}: the file did not open.`
+    if (response.ok) into.textContent = formatText(response.headers.get('content-type'), shown)
+    else sayIn(into, `${response.status}: the file did not open.`)
     // The rest is 1 tap away: the file in a tab of its own, whole, as the browser shows it.
     if (response.ok && cut) {
       const whole = into.ownerDocument.createElement('a')
@@ -651,13 +779,33 @@ async function fillText(view: Window, src: string, into: HTMLElement): Promise<v
       whole.textContent = 'Open the whole file'
       whole.setAttribute(
         'style',
-        'display:block;padding:0 20px 96px;margin-top:-72px;font:16px/1.5 system-ui,sans-serif;color:#0091ff',
+        'display:block;padding:0 20px 96px;margin-top:-72px;font:17px/22px system-ui,sans-serif;color:#0091ff;text-decoration-color:rgb(0 145 255 / 0.5);text-underline-offset:0.18em',
       )
       into.after(whole)
     }
   } catch (error) {
-    into.textContent = `The file did not open: ${(error as Error).message}`
+    sayIn(into, `The file did not open: ${(error as Error).message}`)
   }
+}
+
+/** Our words in place of a file's text: the size of our text, not of the file's. */
+function sayIn(into: HTMLElement, message: string): void {
+  into.style.fontSize = '17px'
+  into.style.lineHeight = '22px'
+  into.textContent = message
+}
+
+/**
+ * Back to the page that linked the file, or `false` if the reader left it
+ * first. Settled only once the entry is left, so the empty layer never shows.
+ */
+async function leaveLayer(view: Window, layer: HTMLElement): Promise<boolean> {
+  if (!layer.isConnected) return false
+  await new Promise((resolve) => {
+    view.addEventListener('popstate', resolve, { once: true })
+    view.history.back()
+  })
+  return true
 }
 
 /**
@@ -675,13 +823,7 @@ async function saveDownload(
     console.error(error)
     return null
   })
-  if (!layer.isConnected) return
-  // Settled only once the entry is left, so the empty layer never shows.
-  await new Promise((resolve) => {
-    view.addEventListener('popstate', resolve, { once: true })
-    view.history.back()
-  })
-  if (!file) return
+  if (!(await leaveLayer(view, layer)) || !file) return
   const link = view.document.createElement('a')
   link.href = URL.createObjectURL(file)
   link.download = downloadName(response.headers.get('content-disposition'), name)
@@ -721,7 +863,7 @@ async function fillMarkdown(
     const text = layer.ownerDocument.createElement('pre')
     text.setAttribute(
       'style',
-      'margin:0;padding:20px;color:#fff;font:14px/1.5 monospace;white-space:pre-wrap;height:100%;overflow:auto',
+      'margin:0;padding:20px;color:#fff;font:17px/22px monospace;white-space:pre-wrap;height:100%;overflow:auto',
     )
     text.textContent = message
     layer.append(text)
@@ -815,16 +957,25 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     }
     const head: [string, string][] = JSON.parse(response.headersJson)
     reply({ type: 'head', status: response.status, headers: head })
-    const saved = firstAnswer(request, response.status, head)
+    const { status } = response
+    let allSent = () => {}
+    const sent = new Promise<void>((resolve) => (allSent = resolve))
+    let begun = false
+    const came = () => {
+      if (!begun) void askedCame(request, status, head, sent)
+      begun = true
+    }
     // How the share reads its files, for the status: a file or listing reply says it.
     const mode = head.find(([name]) => name.toLowerCase() === MODE_HEADER)?.[1]
     if (mode === 'live' || mode === 'snapshot') setStatus({ live: mode === 'live' })
     file = mode !== undefined
+    if (file) sharesFiles = true
     const print = new Fingerprint(response.status)
     for await (const bytes of bodyOf(response)) {
       if (cancelled) break
       if (compared) print.add(bytes)
       reply({ type: 'chunk', bytes }, [bytes.buffer])
+      came()
     }
     response.free()
     if (compared) {
@@ -832,7 +983,8 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
       else remember(String(print))
     }
     if (!cancelled) reply({ type: 'end' })
-    saved?.()
+    came()
+    allSent()
   } catch (error) {
     if (compared && !cancelled) remember(null)
     reply({ type: 'error', message: String(error) })

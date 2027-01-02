@@ -1,16 +1,20 @@
 /**
- * The Home page, the landing page at `/`: the hero with the picker, which
- * starts a share in place, the install steps, the features and the footer.
+ * The Home page, the landing page at `/`: the hero, which leads to the
+ * app and the docs, the install steps, the features and the footer. It starts no share, and
+ * a share of this tab runs on while it shows.
  */
 import { component } from 'visage-dom'
+import { Routing } from 'visage-router'
+import { SiteFeatures, type SiteFeatureList } from 'visage/site-features'
 
-import { Picker } from '../../components/picker/index.tsx'
+import { SiteBar } from '../../components/site-bar/index.tsx'
 import { CopyButton } from '../../components/copy-button/index.tsx'
-import { StatusBadge } from '../../components/status-badge/index.tsx'
-import { session } from '../../state.ts'
+import { tunnelLarge } from '../../components/tunnels/index.ts'
+import { app, docs } from '../../routes.tsx'
+import { screenLink } from '../../screen.ts'
 
 const STEPS = [
-  { label: 'Install the binary', command: 'cargo install --git https://github.com/agent-habilis/agent-tunnel agent-tunnel' },
+  { label: 'Install the binary', command: 'brew install agent-habilis/tap/agent-tunnel' },
   { label: 'Share a folder of static files', command: 'agent-tunnel folder ./site' },
   { label: 'Or share a local HTTP server', command: 'agent-tunnel port 3000' },
 ]
@@ -21,53 +25,23 @@ const PIPE_STEPS = [
   { label: 'Or connect a command in both directions', command: 'agent-tunnel pipe open -- some-stdio-server' },
 ]
 
-/** 8 cards in rows of 4, then 2 `wide` ones that fill a row of their own. */
-const FEATURES = [
-  {
-    icon: 'network',
-    title: 'Peer to peer',
-    text: 'The bytes go from the provider to the viewer. The web server sends only the app.',
-  },
-  { icon: 'lock', title: 'Encrypted', text: 'Every tunnel runs over QUIC with TLS 1.3, peer to peer.' },
+/** 3, 6 or 9 cards: rows of 3. */
+const FEATURES: SiteFeatureList = [
+  { icon: 'network', title: 'Peer to peer', text: 'Data goes from the provider to the viewer. Our web server never sees it.' },
+  { icon: 'lock', title: 'Encrypted', text: 'Every tunnel uses QUIC with TLS 1.3, encrypted from one end to the other.' },
   {
     icon: 'globe',
     title: 'No install to view',
-    text: 'A viewer needs only a browser. The address bar follows the pages of the shared site.',
+    text: 'A viewer needs only a browser. Each page of the site keeps its own address.',
   },
   { icon: 'folders', title: 'Folder or port', text: 'Share a folder of static files, or put a local HTTP server behind a link.' },
-  { icon: 'devices', title: 'Terminal or tab', text: ['The provider is the ', 'agent-tunnel', ' binary, or this browser tab.'] },
-  {
-    icon: 'reload',
-    title: 'Live reload',
-    text: 'An edit on disk reloads the open pages, from the binary or a live folder in this tab. A CSS edit swaps the styles in place.',
-  },
-  {
-    icon: 'film',
-    title: 'Media',
-    text: 'Byte ranges get a 206, so audio and video seek. A folder with no index gets a file listing.',
-  },
-  {
-    icon: 'earth',
-    title: 'Multi-machine',
-    text: 'Same host, the local network, or across the public internet, with a relay as the fallback.',
-  },
-  {
-    icon: 'terminal',
-    title: 'Pipe between agents',
-    text: 'Pipe a command on one machine into a command on another, or connect 2 commands in both directions. Agents can chat over it too.',
-    wide: true,
-  },
+  { icon: 'devices', title: 'Terminal or tab', text: 'Share from the terminal with the binary, or straight from a browser tab.' },
   {
     icon: 'bot',
     title: 'Agent apps',
-    text: [
-      '',
-      'agent-tunnel mcp',
-      ' gives Claude, Codex, Cursor and opencode the shares as tools: an agent shares what it made, and hands you the link.',
-    ],
-    wide: true,
+    text: 'Claude, Codex, Cursor and opencode can share their work and give you a link.',
   },
-] as const
+]
 
 /** Numbered commands, each with its copy button. */
 const steps = (items: readonly { label: string; command: string }[]) => (
@@ -86,94 +60,82 @@ const steps = (items: readonly { label: string; command: string }[]) => (
 
 const hidden = { 'aria-hidden': 'true' }
 
-/** This tab shares: the dashboard's badge, over the lead. Its own component, so a share starting or stopping re-renders it alone. */
-const SharingBadge = component(function* () {
-  yield () => (session.value ? <StatusBadge hue="green">Sharing</StatusBadge> : null)
-})
+/** The tunnel of the logo, large. */
+const tunnels = () => <div class="hero-tunnel">{tunnelLarge()}</div>
+
+type Link = { href: string; onclick: (event: MouseEvent) => void }
+
+const hero = (toApp: Link, toDocs: Link) => (
+  <section class="card card--solid span-12 hero" id="overview" attrs={{ 'aria-labelledby': 'h-hero' }}>
+    <div class="hero-text">
+      <h1 class="poster" id="h-hero">
+        agent-
+        <br />
+        tunnel
+      </h1>
+      <div class="lead">
+        The elegant, secure, and fast way to share data between agents and humans. Encrypted, peer to peer, and opened with just a
+        link.
+      </div>
+      <div class="row row--wrap fill-row">
+        <a class="btn btn--dark btn--lg" id="open-app" {...toApp}>
+          <span class="i i-layout-grid" attrs={hidden}></span>
+          App
+        </a>
+        <a class="btn btn--lg" id="open-docs" {...toDocs}>
+          <span class="i i-book-open" attrs={hidden}></span>
+          Docs
+        </a>
+      </div>
+    </div>
+    {tunnels()}
+  </section>
+)
 
 /**
- * The landing page. Its text is in divs, not paragraphs: Safari offers Reader
- * for a page that reads as an article (enough prose in <p>), and this one is
- * an app. There is no way to turn Reader off; this only makes Safari less
- * likely to offer it.
+ * The landing page: the hero, then the site bar, which sticks to the top once
+ * the hero is gone, then a box for each section. Its text is in divs, not
+ * paragraphs: Safari offers Reader for a page that reads as an article (enough
+ * prose in <p>), and this one is an app. There is no way to turn Reader off;
+ * this only makes Safari less likely to offer it.
  */
 export const HomePage = component(function* HomePage() {
+  const routing = this.inject(Routing)
+  const link = (to: typeof app) => ({ href: routing.href(to), onclick: screenLink(routing, to) })
   yield () => (
-    <main class="bento" id="main">
-      <section class="card span-12 hero" id="overview" attrs={{ 'aria-labelledby': 'h-hero' }}>
-        <div class="row row--between row--top">
-          <h1 class="poster" id="h-hero">
-            agent-
-            <br />
-            tunnel
-          </h1>
-          <span class="i-badge i-badge--lg hero-mark" attrs={hidden}>
-            <span class="i i-tram"></span>
-          </span>
-        </div>
-        <div class="stack hero-body">
-          <div class="stack">
-            <SharingBadge />
-            <div class="lead">
-              Pick a folder or a few files and get a link. Viewers load them peer to peer, straight from this tab. No server
-              stores a byte.
+    <>
+      <div class="bento landing">{hero(link(app), link(docs))}</div>
+      {/* Not inside main: it sticks for as long as its parent, down to the footer. */}
+      <SiteBar />
+      <main class="bento landing" id="main" attrs={{ tabindex: '-1' }}>
+        <section class="card span-12 install" id="install" attrs={{ 'aria-labelledby': 'h-install' }}>
+          <div class="install-head">
+            <h2 class="h2" id="h-install">
+              Install
+            </h2>
+            <div class="quiet">To share from a terminal, a folder or a local HTTP server.</div>
+          </div>
+          {steps(STEPS)}
+          <div class="quiet">Each command prints the link, and runs until ctrl-c.</div>
+        </section>
+        <section class="card span-12 install" id="pipe" attrs={{ 'aria-labelledby': 'h-pipe' }}>
+          <div class="install-head">
+            <h2 class="h2" id="h-pipe">
+              Pipe
+            </h2>
+            <div class="quiet">
+              Pipe a command on one machine into a command on another. The bytes go peer to peer, encrypted, and nothing is
+              stored.
             </div>
           </div>
-          <Picker landing />
-        </div>
-      </section>
-
-      <div class="span-12 section-head" id="install">
-        <h2 class="h1" id="h-install">
-          Install
-        </h2>
-      </div>
-      <section class="card card--spread install span-12" attrs={{ 'aria-labelledby': 'h-install' }}>
-        <div>To share from a terminal, a folder or a local HTTP server:</div>
-        {steps(STEPS)}
-        <div class="quiet">Each command prints the link, and runs until ctrl-c.</div>
-      </section>
-
-      <div class="span-12 section-head" id="pipe">
-        <h2 class="h1" id="h-pipe">
-          Pipe between agents
-        </h2>
-      </div>
-      <section class="card card--spread install span-12" attrs={{ 'aria-labelledby': 'h-pipe' }}>
-        <div>
-          Pipe a command on one machine into a command on another. The bytes go peer to peer, encrypted, and nothing is stored.
-        </div>
-        {steps(PIPE_STEPS)}
-        <div class="quiet">
-          The first command prints the ticket. A ticket works once. A transfer that fails can leave a part of the files: use{' '}
-          <code>set -o pipefail</code>, and check the exit status first.
-        </div>
-      </section>
-
-      <div class="span-12 section-head" id="features">
-        <h2 class="h1">Features</h2>
-      </div>
-      {FEATURES.map((feature) => (
-        <section class={`card feature ${'wide' in feature ? 'span-6' : 'span-3'} md-3`}>
-          <span class="i-badge" dataset={{ hue: 'blue' }} attrs={hidden}>
-            <span class={`i i-${feature.icon}`}></span>
-          </span>
-          <div class="stack stack--sm">
-            <h3 class="h3">{feature.title}</h3>
-            <div class="quiet">
-              {typeof feature.text === 'string' ? (
-                feature.text
-              ) : (
-                <>
-                  {feature.text[0]}
-                  <code>{feature.text[1]}</code>
-                  {feature.text[2]}
-                </>
-              )}
-            </div>
+          {steps(PIPE_STEPS)}
+          <div class="quiet">
+            The first command prints the ticket. A ticket works once. A transfer that fails can leave a part of the files: use{' '}
+            <code>set -o pipefail</code>, and check the exit status first.
           </div>
         </section>
-      ))}
-    </main>
+        <SiteFeatures features={FEATURES} class="span-12" />
+      </main>
+    </>
   )
 })

@@ -16,14 +16,6 @@ const ICON: SvgAttrs<'svg'> = {
 }
 const path = (d: string) => svg.path({ d })
 
-/** The symbol of the project: tram-front. */
-export const tunnelIcon = () =>
-  svg.svg(
-    ICON,
-    svg.rect({ width: 16, height: 16, x: 4, y: 3, rx: 2 }),
-    ...['M4 11h16', 'M12 3v8', 'm8 19-2 3', 'm18 22-2-3', 'M8 15h.01', 'M16 15h.01'].map(path),
-  )
-
 /** arrow-up-right: the link leaves the page. */
 export const arrowIcon = () => svg.svg(ICON, path('M7 7h10v10'), path('M7 17 17 7'))
 

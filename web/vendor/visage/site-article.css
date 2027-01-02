@@ -1,0 +1,23 @@
+/* Copied from visage's system.css, commit cfd24614c4b660f9f81fca4629622e8c3e41d1e8. Do not edit it here. It goes when the whole new system.css comes. */
+/* ---------- table of an article: start ----------
+   As wide as the text, with no class or option. Put the table in a .table-box, which has
+   the ground and the corners and scrolls a wider one: the table stays a real one. */
+.table-box { overflow-x: auto; border-radius: var(--radius-md); background: var(--bg2); }
+:is(.article, .table-box) table { width: 100%; border-collapse: collapse; font-size: var(--type-body); line-height: var(--type-body-line); }
+:is(.article, .table-box) :is(th, td) { padding: var(--space-3) var(--space-4); text-align: left; vertical-align: top; }
+:is(.article, .table-box) th { color: var(--text-quiet); font-size: var(--type-footnote); line-height: var(--type-footnote-line); }
+:is(.article, .table-box) tbody td { border-top: 0.5px solid var(--separator); }
+/* ---------- table of an article: end ---------- */
+
+/* ---------- code box of an article: start ----------
+   The first line and the copy button are level, and 1 line stands in the middle of its
+   box: the room over the text is what the button needs, and 16px at least. */
+.code-block {
+  --code-line: calc(var(--type-subhead) * var(--type-subhead-line));
+  --code-pad: max(var(--space-4), (var(--control) + 2 * var(--space-2) - var(--code-line)) / 2);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
+  border-radius: var(--radius-md); background: var(--bg2);
+}
+.code-block pre { margin: 0 var(--space-3) 0 0; padding: var(--code-pad) 0 var(--code-pad) var(--space-5); border-radius: inherit; font: var(--type-subhead) / var(--type-subhead-line) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-block .icon-btn { margin: calc(var(--code-pad) + (var(--code-line) - var(--control)) / 2) var(--space-2) var(--space-2) 0; background: var(--bg3); }
+/* ---------- code box of an article: end ---------- */

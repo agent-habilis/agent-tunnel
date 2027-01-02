@@ -1,9 +1,59 @@
 import { expect, test } from 'bun:test'
 
-import { retryDelayMs, retryText, Wait, withTimeout } from './index.ts'
+import { beatMs, FIRST_WAIT_MS, retryDelayMs, retryText, tries, Wait, withTimeout } from './index.ts'
 
 test('the backoff doubles from 1 s and stays at 15 s', () => {
-  expect([0, 1, 2, 3, 4, 5, 50].map(retryDelayMs)).toEqual([1000, 2000, 4000, 8000, 15_000, 15_000, 15_000])
+  expect([0, 1, 2, 3, 4, 5, 50].map((attempt) => retryDelayMs(attempt))).toEqual([1000, 2000, 4000, 8000, 15_000, 15_000, 15_000])
+})
+
+test('before the first page the backoff stays shorter', () => {
+  expect([0, 1, 2, 3, 50].map((attempt) => retryDelayMs(attempt, FIRST_WAIT_MS))).toEqual([1000, 2000, 4000, 4000, 4000])
+})
+
+/** Tries that the test ends by hand, and the values that came too late. */
+function handTries() {
+  const made: PromiseWithResolvers<string>[] = []
+  const late: string[] = []
+  const both = tries(
+    () => {
+      const one = Promise.withResolvers<string>()
+      made.push(one)
+      return one.promise
+    },
+    (value) => void late.push(value),
+  )
+  return { ...both, made, late }
+}
+
+test('new tries while the message shows: each 5 s, and less often after 5 minutes', () => {
+  expect([0, 299_000, 300_000].map(beatMs)).toEqual([5000, 5000, 15_000])
+})
+
+test('3 tries run side by side, and no more', () => {
+  const { again, made } = handTries()
+  again()
+  again()
+  again()
+  expect(made.length).toBe(3)
+})
+
+test('the first try that succeeds is the result, and the other goes to late', async () => {
+  const { result, again, made, late } = handTries()
+  again()
+  made[0]!.resolve('slow but good')
+  expect(await result).toBe('slow but good')
+  made[1]!.resolve('second')
+  await Bun.sleep(0)
+  expect(late).toEqual(['second'])
+})
+
+test('tries fail only once none is left', async () => {
+  const { result, again, made } = handTries()
+  again()
+  made[1]!.reject(new Error('second'))
+  await Bun.sleep(0)
+  made[0]!.reject(new Error('first'))
+  await expect(result).rejects.toThrow('first')
 })
 
 test('the bar counts whole seconds up', () => {
