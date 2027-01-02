@@ -16,6 +16,12 @@ const NAME: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'~');
 
+/// `name` as 1 segment of a URL path: a link to a file or folder ends with it.
+#[must_use]
+pub fn encode_name(name: &str) -> String {
+    utf8_percent_encode(name, NAME).to_string()
+}
+
 /// The page's stylesheet, inline: the page loads nothing else.
 const CSS: &str = include_str!("listing.css");
 
@@ -73,7 +79,7 @@ pub fn render_listing(path: &str, entries: &[ListEntry]) -> String {
     }
     for entry in shown {
         let slash = if entry.dir { "/" } else { "" };
-        let href = format!("{}{slash}", utf8_percent_encode(&entry.name, NAME));
+        let href = format!("{}{slash}", encode_name(&entry.name));
         let name = format!("{}{slash}", escape(&entry.name));
         let modified = entry.modified.map_or_else(|| "-".into(), format_modified);
         let size = if entry.dir {

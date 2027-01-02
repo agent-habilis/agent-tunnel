@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use agent_tunnel::listing;
 use agent_tunnel::origin::Origin;
 use agent_tunnel::provider::{Provider, ProviderOpts, Reach};
 use agent_tunnel::site::Site;
@@ -99,6 +100,9 @@ struct Entry {
     key: Key,
     what: String,
     watch: bool,
+    /// What the link opens, below `/share/<ticket>/`: a file's encoded
+    /// name, else empty.
+    page: String,
 }
 
 /// The list itself.
@@ -112,6 +116,9 @@ struct Open {
 pub(crate) struct Shares {
     web_url: String,
     any_host: bool,
+    /// Where each provider can be reached from: a function, as a `Reach`
+    /// is spent on 1 provider.
+    reach: fn() -> Reach,
     open: Mutex<Open>,
 }
 
@@ -122,6 +129,7 @@ impl Shares {
         Self {
             web_url: web_url.trim_end_matches('/').to_owned(),
             any_host,
+            reach: internet,
             open: Mutex::new(Open {
                 shares: Vec::new(),
                 next: 1,
@@ -179,12 +187,14 @@ impl Shares {
             (true, Some(name)) => Some(Watcher::start_file(site.root(), name)?),
         };
         let changes = watcher.as_ref().map(Watcher::changes);
-        let provider = spawn(Origin::Folder(site), changes).await?;
+        let page = site.only().map(listing::encode_name).unwrap_or_default();
+        let provider = spawn(Origin::Folder(site), changes, (self.reach)()).await?;
         let entry = Entry {
             kind,
             key,
             what,
             watch,
+            page,
         };
         self.add(entry, provider, watcher).await
     }
@@ -206,12 +216,13 @@ impl Shares {
         if let Some((open, _)) = self.find(&key) {
             return Ok((open, answers));
         }
-        let provider = spawn(Origin::Port(Upstream::new(target)), None).await?;
+        let provider = spawn(Origin::Port(Upstream::new(target)), None, (self.reach)()).await?;
         let entry = Entry {
             kind: "port",
             key,
             what,
             watch: false,
+            page: String::new(),
         };
         Ok((self.add(entry, provider, None).await?, answers))
     }
@@ -237,11 +248,12 @@ impl Shares {
             key,
             what,
             watch,
+            page,
         } = entry;
         let ticket = provider.ticket();
         let relay = ticket.relay.is_some();
         let ticket = ticket.encode();
-        let link = format!("{}/share/{ticket}/", self.web_url);
+        let link = format!("{}/share/{ticket}/{page}", self.web_url);
         let (view, spare) = {
             let mut open = self.lock();
             let existing = open.shares.iter().find(|share| share.key == key);
@@ -331,14 +343,22 @@ async fn stop_provider(provider: Provider) {
     }
 }
 
-/// A provider on the relay list, as the CLI starts one.
-async fn spawn(origin: Origin, changes: Option<broadcast::Sender<Change>>) -> Result<Provider> {
+/// The internet, on the relay list, as the CLI starts a provider.
+fn internet() -> Reach {
+    Reach::Internet {
+        relays: relay_list(),
+    }
+}
+
+async fn spawn(
+    origin: Origin,
+    changes: Option<broadcast::Sender<Change>>,
+    reach: Reach,
+) -> Result<Provider> {
     let options = ProviderOpts {
         origin,
         changes,
-        reach: Reach::Internet {
-            relays: relay_list(),
-        },
+        reach,
         ice: IceConfig::default(),
     };
     Ok(Provider::spawn(options).await?)
@@ -346,6 +366,101 @@ async fn spawn(origin: Origin, changes: Option<broadcast::Sender<Change>>) -> Re
 
 #[cfg(test)]
 mod tests {
+    use agent_tunnel::provider::Reach;
+    use agent_tunnel::target::Target;
+    use percent_encoding::percent_decode_str;
+
+    use super::{ShareView, Shares};
+
+    const WEB: &str = "https://web.test";
+
+    /// Shares that no relay or lookup serves.
+    fn shares() -> Shares {
+        Shares {
+            reach: || Reach::Local,
+            ..Shares::new(WEB, false)
+        }
+    }
+
+    /// What follows `/share/<ticket>/` in the link of `view`.
+    fn page(view: &ShareView) -> &str {
+        let rest = view.link.strip_prefix("https://web.test/share/");
+        let parts = rest.and_then(|rest| rest.split_once('/'));
+        parts.map_or("no /share/<ticket>/", |(_, page)| page)
+    }
+
+    /// A folder with 1 file, `name`, and that file's canonical path.
+    fn one_file(name: &str) -> anyhow::Result<(tempfile::TempDir, std::path::PathBuf)> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(dir.path().join(name), "text")?;
+        let file = dir.path().canonicalize()?.join(name);
+        Ok((dir, file))
+    }
+
+    #[tokio::test]
+    async fn only_a_file_link_goes_past_the_ticket() -> anyhow::Result<()> {
+        let (dir, file) = one_file("report.pdf")?;
+        let shares = shares();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let target: Target = listener
+            .local_addr()?
+            .to_string()
+            .parse()
+            .map_err(anyhow::Error::msg)?;
+        let shared_file = shares.file(&file, false).await?;
+        let folder = shares.folder(dir.path(), false).await?;
+        let (port, _) = shares.port(target).await?;
+        assert_eq!(
+            page(&shared_file),
+            "report.pdf",
+            "a file's link opens the file"
+        );
+        assert!(
+            folder.link.ends_with('/') && page(&folder).is_empty(),
+            "a folder's link opens the folder: {}",
+            folder.link
+        );
+        assert!(
+            port.link.ends_with('/') && page(&port).is_empty(),
+            "a port's link opens the server's root: {}",
+            port.link
+        );
+        shares.stop_all().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_file_name_is_encoded_in_its_link() -> anyhow::Result<()> {
+        let name = "my plan #1? 50% é.txt";
+        let (_dir, file) = one_file(name)?;
+        let shares = shares();
+        let view = shares.file(&file, false).await?;
+        assert_eq!(
+            page(&view),
+            "my%20plan%20%231%3F%2050%25%20%C3%A9.txt",
+            "a raw space, #, ? or % would end or change the path"
+        );
+        assert_eq!(
+            percent_decode_str(page(&view)).decode_utf8()?,
+            name,
+            "the provider decodes the path back to the file's name"
+        );
+        shares.stop_all().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_file_shared_again_has_the_same_link() -> anyhow::Result<()> {
+        let (_dir, file) = one_file("a b.txt")?;
+        let shares = shares();
+        let first = shares.file(&file, false).await?;
+        let second = shares.file(&file, false).await?;
+        assert_eq!(second.link, first.link, "1 file has 1 open share");
+        assert_eq!(page(&second), "a%20b.txt", "and its link opens the file");
+        shares.stop_all().await;
+        Ok(())
+    }
+
     #[test]
     fn only_this_machine_is_loopback() {
         for host in [

@@ -222,7 +222,7 @@ app runs the server, and stops with it.
 - `share_folder` refuses the disk, your home folder and the folders above
   it, hidden folders (`~/.ssh`), `~/Library`, and the system's folders.
 - `share_folder` also takes 1 file, and shares it alone: nothing else in
-  its folder is served or listed, and its link opens a list of that file. A hidden file, or one in a hidden folder,
+  its folder is served or listed, and its link opens the file itself. A hidden file, or one in a hidden folder,
   `~/Library` or a system folder, is refused.
 - `share_port` reaches servers on this machine only. `agent-tunnel mcp
 --any-host` lets it reach other machines on your network.
