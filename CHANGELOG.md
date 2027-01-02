@@ -1,3 +1,10 @@
+## 0.1.9 (2027-01-02)
+
+### Fixes
+
+- A link to a file that the browser saves, such as a .zip, shows its folder behind the save, not a black page
+- An agent can share 1 file, and links straight to it when the viewer can show it
+
 ## 0.1.8 (2026-12-31)
 
 ### Fixes
