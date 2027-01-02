@@ -126,8 +126,9 @@ export function startViewer(frame: HTMLIFrameElement): void {
     if (frame.getAttribute('src')) ring?.limit(BACKSTOP_MS)
   })
   const frameId = tabFrameId(route.hash)
-  if (isMarkdownName(fileName(route.path))) {
-    signUntilLoaded(frame)
+  if (isMarkdownName(fileName(route.path))) signUntilLoaded(frame)
+  // A link to a file: the browser may save it, and show no page.
+  if (!route.path.endsWith('/')) {
     const folder = new URL('.', new URL(route.path, location.origin)).pathname
     first = { path: route.path, folder: sitePath(route.hash, frameId, folder) }
   }
@@ -173,26 +174,45 @@ const BACKSTOP_MS = HELD_MS + 2000
 
 /** The shell's loading ring, which the pages in the frame use too. */
 let ring: Ring | null = null
-/** The Markdown file a link asked for, and its folder's frame URL, until the file's first answer. */
+/** The file a link asked for, and its folder's frame URL, until the file's first answer. */
 let first: { path: string; folder: string } | null = null
 
-/** What a browser has to start a save, before the frame goes on. */
+/** What a browser has to show a file, or to start a save, before the frame goes on. */
 const SAVE_MS = 1000
 
 /**
- * The first answer for the frame. For a file that is saved, not
- * shown, returns what leaves its folder behind it, once the file is all sent.
+ * The first answer for the frame. Returns what leaves the file's folder behind
+ * a file that the browser saved, once the file is all sent. No header says
+ * which that is, and each browser has its own types: only the frame, still on
+ * the empty page it starts with, does.
  */
-function firstAnswer(request: FetchRequest, head: [string, string][]): (() => void) | null {
+function firstAnswer(request: FetchRequest, status: number, head: [string, string][]): (() => void) | null {
   if (!first || request.path.split('?', 1)[0] !== first.path) return null
+  // A redirect is no answer yet: the one it leads to is.
+  if (status >= 300 && status < 400) {
+    const location = head.find(([name]) => name.toLowerCase() === 'location')?.[1]
+    if (location) first.path = new URL(location, new URL(first.path, window.location.origin)).pathname
+    return null
+  }
   const { folder } = first
   first = null
-  const disposition = head.find(([name]) => name.toLowerCase() === 'content-disposition')?.[1]
-  if (!isDownload(disposition ?? null)) return null
-  // No page loads for it, to end the ring.
-  void ring?.done()
+  // No content: nothing to show, and nothing to save.
+  if (status === 204 || status === 205) return null
   // Not at once: a navigation in the task of the file's last bytes may end the save.
-  return () => setTimeout(() => siteFrame && (siteFrame.src = folder), SAVE_MS)
+  return () => setTimeout(() => leaveSaved(folder), SAVE_MS)
+}
+
+/** Show `folder`, if the frame shows no page: its file was saved. */
+function leaveSaved(folder: string): void {
+  try {
+    if (!siteFrame || siteFrame.contentWindow?.location.href !== 'about:blank') return
+  } catch {
+    // A page that keeps the shell out is shown all the same.
+    return
+  }
+  // No page loads for the file, to end the ring.
+  void ring?.done()
+  siteFrame.src = folder
 }
 
 async function run(frame: HTMLIFrameElement, hash: string, path: string, frameId: string): Promise<void> {
@@ -787,7 +807,7 @@ async function answer(open: Tunnel, request: FetchRequest, port: MessagePort): P
     }
     const head: [string, string][] = JSON.parse(response.headersJson)
     reply({ type: 'head', status: response.status, headers: head })
-    const saved = firstAnswer(request, head)
+    const saved = firstAnswer(request, response.status, head)
     // How the share reads its files, for the status: a file or listing reply says it.
     const mode = head.find(([name]) => name.toLowerCase() === MODE_HEADER)?.[1]
     if (mode === 'live' || mode === 'snapshot') setStatus({ live: mode === 'live' })
