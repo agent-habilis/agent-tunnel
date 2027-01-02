@@ -20,7 +20,7 @@ export const SiteBar = component(function* SiteBar() {
           </span>
           agent-tunnel
         </a>
-        {routing.location.value.pathname === routing.href(home) && (
+        {routing.location.value.pathname === home.pattern && (
           <span class="sitebar-links row row--tight">
             <a class="pill" href="#overview">
               Overview

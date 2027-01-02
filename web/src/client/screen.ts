@@ -26,7 +26,8 @@ export function changeScreen(change: () => void): Promise<void> {
 
 /** Move to `to`, and run `also` in the same transition. */
 export async function moveTo(routing: RoutingApi, to: Route, also: () => void = () => {}): Promise<void> {
-  await loadRoute(ROUTES, routing.href(to))
+  // The pattern, not the href, which has the base of a shared site in it (app.tsx).
+  await loadRoute(ROUTES, to.pattern)
   await changeScreen(() => {
     routing.navigate(to)
     also()
